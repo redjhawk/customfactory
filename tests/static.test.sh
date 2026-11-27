@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+# Static checks of the factory's text: skills, prompts and documentation agree with each other and with the code.
+# Offline and free; the behaviour of the text is measured by evals/ (real agents).
+set -uo pipefail
+
+ROOT=$(cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$ROOT" || exit 1
+PASS=0 FAILS=0
+ok() { PASS=$((PASS + 1)); printf '  ok   %s\n' "$1"; }
+ko() { FAILS=$((FAILS + 1)); printf '  FAIL %s\n' "$1"; }
+expect() { local name=$1 problems=$2; if [ -z "$problems" ]; then ok "$name"; else ko "$name"; sed 's/^/       /' <<<"$problems"; fi; }
+front() { awk 'NR == 1 && $0 != "---" {exit} NR > 1 && $0 == "---" {exit} NR > 1' "$1"; } # frontmatter lines
+field() { front "$1" | sed -n "s/^$2:[[:space:]]*//p" | head -1; }
+
+# The skills a person invokes by hand: no description in the agent's context, never fired by the model.
+USER_INVOKED="factory-request factory-decision"
+
+echo "skills"
+p=""
+for d in skills/*/; do
+  s=$(basename "$d") f="$d/SKILL.md"
+  [ -f "$f" ] || { p+="$s: no SKILL.md"$'\n'; continue; }
+  [ "$(head -1 "$f")" = --- ] || p+="$s: no frontmatter"$'\n'
+  [ "$(field "$f" name)" = "$s" ] || p+="$s: name is '$(field "$f" name)', not the folder name"$'\n'
+  case $s in factory-*) ;; *) p+="$s: not prefixed factory- (it could collide with a project skill)"$'\n' ;; esac
+  [ -n "$(field "$f" description)" ] || p+="$s: empty description"$'\n'
+  if [[ " $USER_INVOKED " == *" $s "* ]]; then
+    [ "$(field "$f" disable-model-invocation)" = true ] || p+="$s: interactive, so it must be user-invoked (disable-model-invocation: true)"$'\n'
+  else
+    [ -z "$(field "$f" disable-model-invocation)" ] || p+="$s: model-invoked skills keep their description reachable"$'\n'
+  fi
+done
+expect "every skill has a valid frontmatter, its folder's name and the factory- prefix" "$p"
+
+p=""
+for f in skills/*/*.md core/docs/*.md README.md; do
+  for link in $(grep -oE '\]\([^)#: ]+\)' "$f" | sed 's/^](//; s/)$//'); do
+    [ -e "$(dirname "$f")/$link" ] || p+="$f: broken link $link"$'\n'
+  done
+done
+expect "relative links resolve" "$p"
+
+p=""
+for f in $(grep -rlE 'Copied from mattpocock/skills' skills core); do
+  [ -f "$(dirname "$f")/LICENSE.md" ] || [[ $f == core/* ]] || p+="$f: copied text without LICENSE.md beside it"$'\n'
+done
+for f in skills/*/LICENSE.md; do grep -q 'Permission is hereby granted' "$f" || p+="$f: not the license text"$'\n'; done
+expect "copied third-party text travels with its license" "$p"
+
+echo "prompts"
+used=$( { grep -ohE 'run_(agent|stage) [a-z-]+' core/bin/*.sh | awk '{print $2}'
+          grep -q 'for a in spec standards' core/bin/factory.sh && grep -q 'run_agent "review-\$a"' core/bin/factory.sh && printf 'review-spec\nreview-standards\n'
+          grep -ohE 'prompts/[a-z-]+\.md' core/bin/*.sh | sed 's|prompts/||; s|\.md$||'; } | sort -u)
+p=""
+for f in core/prompts/*.md; do n=$(basename "$f" .md); [ "$n" = common ] || grep -qx "$n" <<<"$used" || p+="core/prompts/$n.md is used by no script"$'\n'; done
+for n in $used; do [ "$n" = '$name' ] || [ -f "core/prompts/$n.md" ] || p+="the scripts run prompt '$n', which does not exist"$'\n'; done
+expect "every prompt is used, and every prompt the scripts run exists" "$p"
+
+p=""
+listed=$(sed -n 's/.*that stage.s prompt (\(.*\))\..*/\1/p' templates/local/README.md | grep -oE '`[a-z-]+`' | tr -d '`' | sort)
+actual=$(ls core/prompts | sed 's/\.md$//' | grep -vx common | sort)
+[ "$listed" = "$actual" ] || p="local/README.md lists: $(tr '\n' ' ' <<<"$listed")"$'\n'"core/prompts has:    $(tr '\n' ' ' <<<"$actual")"
+expect "the local extensions README names every stage prompt" "$p"
+
+# The JSON an agent is told to write and the JSON the scripts read must have the same keys.
+keys_in_prompt() { grep -E '^`[{[]' "core/prompts/$1.md" | grep -oE '"[a-z_]+":' | tr -d '":' | sort -u; }
+keys_in_code() { # keys the named functions read: .key after a jq path
+  bash -c "source core/bin/lib.sh; source core/bin/gates.sh; FACTORY_BIN=core/bin; $(sed -n '/^stage_[a-z]*() {/,/^}/p; /^post_review() {/,/^}/p; /^create_followups() {/,/^}/p' core/bin/factory.sh); declare -f $2" |
+    grep -oE '\.(\[\])?\.?[a-z_]+' | grep -oE '[a-z_]+$' | sort -u
+}
+contract() { # contract <prompt> <functions> <keys the code needs>
+  local need=$3 k p=""
+  for k in $need; do keys_in_prompt "$1" | grep -qx "$k" || p+="$1.md does not ask for '$k', which the code reads"$'\n'; done
+  for k in $(keys_in_prompt "$1"); do keys_in_code "$1" "$2" | grep -qx "$k" || p+="$1.md asks for '$k', which no code in $2 reads"$'\n'; done
+  printf '%s' "$p"
+}
+expect "triage: prompt and validator agree" "$(contract triage 'validate_triage create_followups stage_triage' 'id blocking reason followup consequence title todo')"
+expect "verify: prompt and gate agree" "$(contract verify 'gate_verify stage_verify' 'steps findings status blocking body')"
+for a in review-spec review-standards; do
+  expect "$a: prompt and the posted review agree" "$(contract "$a" 'post_review stage_triage merge_reviews' 'file line category body')"
+done
+
+echo "evaluations"
+p=""
+covered=$(sed -n 's/^COVERS="\(.*\)"/\1/p' evals/scenarios/*/scenario.sh | tr ' ' '\n' | sort -u)
+for f in core/prompts/*.md; do grep -qx "prompt:$(basename "$f" .md)" <<<"$covered" || p+="prompt $(basename "$f" .md) has no evaluation scenario"$'\n'; done
+for d in skills/*/; do grep -qx "skill:$(basename "$d")" <<<"$covered" || p+="skill $(basename "$d") has no evaluation scenario"$'\n'; done
+for c in $covered; do
+  case $c in
+    prompt:*) [ -f "core/prompts/${c#prompt:}.md" ] || p+="a scenario covers $c, which does not exist"$'\n' ;;
+    skill:*) [ -d "skills/${c#skill:}" ] || p+="a scenario covers $c, which does not exist"$'\n' ;;
+    *) p+="unknown cover $c"$'\n' ;;
+  esac
+done
+for f in evals/scenarios/*/scenario.sh; do
+  grep -q '^COVERS=' "$f" || p+="$f declares no COVERS"$'\n'
+  for fn in setup act check; do grep -q "^$fn() {" "$f" || p+="$f has no $fn()"$'\n'; done
+done
+expect "every prompt and every skill has at least one evaluation scenario" "$p"
+
+echo "documentation"
+p=""
+for s in $(sed -n 's/^STAGES=(\(.*\))/\1/p' core/bin/factory.sh); do grep -q "\`$s\`" core/docs/WORKFLOW.md || p+="WORKFLOW.md does not describe stage $s"$'\n'; done
+expect "WORKFLOW.md describes every stage" "$p"
+p=$(diff <(tail -n +4 templates/config.sh) <(tail -n +3 templates/config.example.sh) | head -5)
+expect "the config seed and the config reference carry the same settings" "$p"
+p=""
+for v in $(grep -ohE '\$\{?FACTORY_[A-Z_]+' core/bin/*.sh core/bin/supervisor.mjs | tr -d '${' | sort -u) $(grep -ohE 'process\.env\.FACTORY_[A-Z_]+' core/bin/supervisor.mjs | sed 's/process\.env\.//' | sort -u); do
+  case $v in FACTORY_HOME|FACTORY_BIN|FACTORY_PUSH|FACTORY_GH_TOKEN|FACTORY_MARKER|FACTORY_SKILLS_DIR) continue ;; esac
+  grep -q "$v" templates/config.example.sh core/docs/WORKFLOW.md templates/github/workflows/*.yml || p+="$v is read by the code but documented nowhere"$'\n'
+done
+expect "every setting the code reads is documented" "$p"
+
+echo "evaluation fixtures (no agent)"
+out=$(evals/run.sh --setup-only 2>&1); rc=$?
+expect "every scenario's fixture builds" "$( [ $rc = 0 ] || grep -E '^  (fail|infra)' <<<"$out")"
+
+printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
+[ "$FAILS" -eq 0 ]

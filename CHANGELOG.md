@@ -10,4 +10,5 @@ First version.
 - Non-destructive installer with manifest, `*.factory-new` for edited files, marked blocks, dry run, uninstall.
 - Skills: `factory-request`, `factory-decision`, `factory-testing-rules` and `factory-writing-for-agents` (from mattpocock/skills, MIT).
 - `factory doctor` health check.
-- Offline tests: installer, gates, end-to-end run with stub agents, supervisor.
+- Offline tests: installer, gates, end-to-end run with stub agents, supervisor, static checks of the text.
+- Behavioural evaluations with real agents: 24 scenarios covering every stage prompt and every skill (`evals/`), run on pull requests that change them.

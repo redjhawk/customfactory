@@ -102,9 +102,14 @@ What was fixed on the way:
 
 ## Development
 
-```sh
-tests/run.sh   # syntax, installer, gates, an end-to-end run with stub agents, supervisor — offline
-```
+Two layers of tests, because the factory is code and text:
+
+| Layer | What it proves | Run |
+|---|---|---|
+| `tests/` (offline, free, every push) | the scripts: installer guarantees, gates, a whole run with stub agents, supervisor decisions; and that the text agrees with the code (skill frontmatter, prompt ↔ validator JSON contracts, documented settings, every prompt and skill covered by an evaluation) | `tests/run.sh` |
+| `evals/` (real agents, costs tokens, on PRs that touch `core/` or `skills/`) | the text: each stage prompt and skill makes a real agent do what it says, through the factory's own `run_agent`, checked by script (gates, mutation testing, planted bugs, twin scenarios against false alarms) | `evals/run.sh` ([evals/README.md](evals/README.md)) |
+
+A prompt or a skill without an evaluation fails the offline tests ([ADR 0004](docs/adr/0004-every-prompt-and-skill-has-an-evaluation.md)).
 
 Decisions about this project are in [docs/adr/](docs/adr/). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
