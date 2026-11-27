@@ -1,0 +1,19 @@
+name: ci
+on:
+  push:
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - name: Tools
+        run: sudo apt-get update -q && sudo apt-get install -y -q jq shellcheck
+      - name: Shellcheck
+        run: shellcheck -x -S error install.sh core/bin/*.sh core/bin/factory tests/*.sh
+      - name: Tests
+        run: tests/run.sh

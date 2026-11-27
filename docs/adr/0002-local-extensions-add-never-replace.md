@@ -1,0 +1,3 @@
+# Project extensions add to the core; they never replace it
+
+Without this record, a competent agent would customise a project by editing `.factory/core/` (or copying a core prompt into `.factory/local/` to override it), and the project would stop receiving core fixes: the installer keeps edited files and every later update turns into a manual merge. Local prompts are appended after the core prompt, local gates run after the core gate, and the repair agent writes only to `.factory/local/`. The cost is that a project cannot remove a core rule, only add to it; a core rule that is wrong is fixed in this repository.

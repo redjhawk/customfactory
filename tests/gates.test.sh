@@ -1,0 +1,124 @@
+#!/usr/bin/env bash
+# Tests of lib.sh and gates.sh on a throw-away repository with an origin. Offline: no GitHub, no Claude.
+set -euo pipefail
+
+ROOT=$(cd -- "$(dirname -- "$0")/.." && pwd)
+WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
+PASS=0 FAILS=0
+ok() { PASS=$((PASS + 1)); printf '  ok   %s\n' "$1"; }
+ko() { FAILS=$((FAILS + 1)); printf '  FAIL %s\n' "$1"; [ -z "${2:-}" ] || printf '       got: %s\n' "$2"; }
+eq() { if [ "$2" = "$3" ]; then ok "$1"; else ko "$1" "$2"; fi; }
+check() { local name=$1; shift; if "$@" >/dev/null 2>&1; then ok "$name"; else ko "$name"; fi; }
+nope() { ! "$@"; }
+G() { git -c user.name=t -c user.email=t@t "$@"; }
+
+# A repository with the factory installed and a change branch.
+git init -q --bare "$WORK/origin.git"
+R=$WORK/repo; mkdir -p "$R"; cd "$R"
+G init -q -b main
+mkdir -p .agents/skills/team-style docs/specifications/cart src
+printf -- '---\nname: team-style\ndescription: "Our style rules."\n---\nTabs.\n' >.agents/skills/team-style/SKILL.md
+printf '| FR-CART-001 | existing |\n' >docs/specifications/cart/functional.md
+echo 'export const a = 1' >src/a.ts
+G add -A; G commit -q -m init; G remote add origin "$WORK/origin.git"; G push -q origin main
+"$ROOT/install.sh" --from "$ROOT" --target "$R" >/dev/null
+cat >.factory/config.sh <<'EOF'
+FACTORY_BASE_BRANCH=main
+FACTORY_CODE_PATHS=("src/**" "tests/**")
+FACTORY_CODE_COMMANDS=("Bash(npm test:*)")
+project_tests() { [ ! -f FAIL ]; }
+EOF
+mkdir -p .factory/local/prompts; echo "Always cite the ticket." >.factory/local/prompts/spec.md
+G add -A; G commit -q -m factory; G push -q origin main
+G switch -q -c ai-dev/issue-7
+
+FACTORY_BIN=$R/.factory/core/bin
+# shellcheck source=../core/bin/lib.sh
+source "$FACTORY_BIN/lib.sh"
+load_config
+# shellcheck source=../core/bin/gates.sh
+source "$FACTORY_BIN/gates.sh"
+ISSUE=7 CHANGE_DIR=docs/changes/2026-11-27-1200-issue-7-x; mkdir -p "$CHANGE_DIR"
+
+echo "configuration"
+eq "defaults fill what config.sh leaves out" "$FACTORY_DOCS $FACTORY_LABEL" "docs ai-dev"
+check "verify is disabled without project_start" nope verify_enabled
+
+echo "project skills"
+skills=$(project_skills)
+check "the project's skills are listed with their description" grep -qF '`.agents/skills/team-style/SKILL.md`: Our style rules.' <<<"$skills"
+check "the factory's own skills are listed apart" nope grep -q factory- <<<"$skills"
+
+echo "prompts"
+p=$(stage_prompt spec)
+check "a local addition extends the stage prompt" grep -q 'Always cite the ticket.' <<<"$p"
+check "the core prompt is still there" grep -q 'Functional specifier' <<<"$p"
+check "other stages do not get it" nope grep -q 'Always cite' <<<"$(stage_prompt tests)"
+
+echo "tool profiles"
+eq "code agents edit only the configured paths" "$(tools_for code | tr ',' '\n' | grep '^Edit' | tr '\n' ' ')" \
+  "Edit(docs/specifications/**) Edit(src/**) Edit(tests/**) Edit($CHANGE_DIR/**) "
+eq "code agents run only the configured commands" "$(tools_for code | tr ',' '\n' | grep '^Bash' | grep -v '^Bash(git \|^Bash(date' | tr '\n' ' ')" "Bash(npm test:*) "
+check "only the spec stage may write the glossary and the decisions" test -z "$(denied_for spec)"
+eq "the other stages are denied them" "$(denied_for docs)" "Edit(docs/GLOSSARY.md),Edit(docs/adr/**)"
+
+echo "single writer"
+G commit -q --allow-empty -m base
+echo "**Cart**: a basket" >docs/GLOSSARY.md; mkdir -p docs/adr; echo x >docs/adr/0001-x.md
+restore_single_writer 2>/dev/null
+check "a glossary or decision written by another stage is put back" test ! -e docs/GLOSSARY.md -a ! -e docs/adr/0001-x.md
+
+echo "sensitive paths"
+for p in .github/workflows/x.yml .factory/core/bin/lib.sh .agents/skills/team-style/SKILL.md AGENTS.md CLAUDE.md package.json go.sum .claude/settings.json; do
+  check "$p is sensitive" is_sensitive "$p"
+done
+check "src/a.ts is not sensitive" nope is_sensitive src/a.ts
+
+echo "requirements and gates"
+printf '| FR-CART-001 | existing, reworded |\n| FR-CART-002 | new, see FR-USER-009 |\n' >docs/specifications/cart/functional.md
+eq "defined and modified requirements, not cross-references" "$(requirement_ids | tr '\n' ' ')" "FR-CART-001 FR-CART-002 "
+check "gate_spec passes" gate_spec
+printf '| TC-001 | FR-CART-001 |\n' >"$CHANGE_DIR/testcases.md"
+eq "gate_testcases names the uncovered requirement" "$(gate_testcases)" "requirement FR-CART-002 has no test case"
+printf '| TC-001 | FR-CART-001 |\n| TC-002 | FR-CART-002 |\n' >"$CHANGE_DIR/testcases.md"
+check "gate_testcases passes when all are covered" gate_testcases
+echo 'test("TC-001 adds", () => {}); test("TC-002 removes", () => {})' >src/cart.test.ts
+touch FAIL
+check "gate_red locks the tests when the suite fails" gate_red
+check "tests.lock lists the new test" grep -q 'src/cart.test.ts' "$CHANGE_DIR/tests.lock"
+rm FAIL
+eq "gate_red refuses tests that already pass" "$(gate_red | tail -1)" "the tests pass before implementing: they do not test the new behaviour"
+local_gate_spec() { echo "local rule failed"; return 1; }
+eq "a local gate makes a gate stricter" "$(run_gate gate_spec)" "local rule failed"
+unset -f local_gate_spec
+
+echo "one-way doors"
+G add -A; G commit -q -m change
+mkdir -p db/migrations; echo 'CREATE TABLE cart (id int);' >db/migrations/001.sql
+echo '// drop table in a test is fine: DROP TABLE x' >src/x.test.ts
+G add -A; G commit -q -m migration
+oneway=$(one_way_changes)
+check "a migration path is a one-way door" grep -qx 'db/migrations/001.sql (path)' <<<"$oneway"
+check "schema statements are found by content" grep -qx 'db/migrations/001.sql (content)' <<<"$oneway"
+check "test files are not one-way doors" nope grep -q x.test.ts <<<"$oneway"
+
+echo "reviews and triage"
+echo '[{"file":"a","line":1,"category":"spec","body":"x","axis":"spec"}]' >"$WORK/s.json"
+echo '[{"file":"b","line":2,"category":"nit","body":"y","axis":"standards"},{"file":"c","line":3,"category":"nit","body":"z","axis":"standards"}]' >"$WORK/q.json"
+merge_reviews 4 "$WORK/r.json" "$WORK/s.json" "$WORK/q.json"
+eq "findings of both axes get unique ids" "$(jq -r '[.[] | .id + ":" + .axis] | join(" ")' "$WORK/r.json")" "R4-01:spec R4-02:standards R4-03:standards"
+good='[{"id":"R4-01","blocking":true,"reason":"r"},{"id":"R4-02","blocking":false,"reason":"r","followup":"note","todo":"t"},{"id":"R4-03","blocking":false,"reason":"r","followup":"issue","consequence":"c","title":"t","todo":"t"}]'
+echo "$good" >"$WORK/t.json"; check "a complete triage is valid" validate_triage "$WORK/r.json" "$WORK/t.json"
+jq '.[2].consequence = ""' <<<"$good" >"$WORK/t.json"
+check "an issue without a named consequence is refused" nope validate_triage "$WORK/r.json" "$WORK/t.json"
+jq 'del(.[1])' <<<"$good" >"$WORK/t.json"
+check "a missing decision is refused" nope validate_triage "$WORK/r.json" "$WORK/t.json"
+
+echo "verify report"
+echo '{"steps":[{"step":"add","status":"pass"}],"findings":[{"blocking":false,"body":"slow"}]}' >"$CHANGE_DIR/verify.json"
+check "a passing feature path passes" gate_verify
+echo '{"steps":[{"step":"add","status":"fail"}],"findings":[]}' >"$CHANGE_DIR/verify.json"
+check "a failed step fails" nope gate_verify
+
+printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
+[ "$FAILS" -eq 0 ]

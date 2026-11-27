@@ -1,0 +1,113 @@
+# Agent factory
+
+An autonomous software factory for a GitHub repository: label an issue, and agents take it from functional specification to a merged pull request (tests first, verification on the running system, two-axis review, triage), stopping to ask only when a functional decision is missing. A supervisor resumes interrupted runs, repairs technical stops and feeds the next issue.
+
+It installs into an existing repository **without removing or rewriting anything that is already there**: your skills, `AGENTS.md`, `CLAUDE.md` and rules stay as they are, and every agent reads them.
+
+```
+issue ─► spec ─► use cases ─► test cases ─► tech spec ─► tests (red) ─► implement (green) ─► verify ─► PR
+                                                                              ▲                        │
+                                                                              └── blocking ── triage ◄─ review (spec ‖ standards)
+                                                                                                │
+                                                                                     merge ◄────┘ nothing blocks
+```
+
+The full reference is [core/docs/WORKFLOW.md](core/docs/WORKFLOW.md) (installed as `.factory/core/docs/WORKFLOW.md`).
+
+## Install
+
+Requirements: `bash` 4+, `git`, `jq`, `sha256sum` (or `shasum`), `gh` and the `claude` CLI; on Linux `bwrap` and `socat` (the Claude Code sandbox).
+
+```sh
+# from a checkout of this repository (offline), in a clean working tree of your project:
+/path/to/agent-factory/install.sh --target /path/to/your-project --with-github --dry-run   # see the plan
+/path/to/agent-factory/install.sh --target /path/to/your-project --with-github
+
+# or a pinned release, verified:
+curl -fsSL https://raw.githubusercontent.com/<owner>/<repo>/v0.1.0/install.sh |
+  bash -s -- --ref v0.1.0 --repo https://github.com/<owner>/<repo> --sha256 <sha256 of the archive> --with-github
+```
+
+Then:
+
+1. Edit `.factory/config.sh`: the stack, the test command (`project_tests`), the paths and commands the agents may use, and `project_start` if you want the verify stage. [examples/go-react/config.sh](examples/go-react/config.sh) is a complete one.
+2. Run `.factory/core/bin/factory doctor`: it checks tools, configuration, workflows, and lists the project skills the agents will read.
+3. Commit the result: everything the installer did is one reviewable diff.
+4. For GitHub Actions: secrets `FACTORY_TOKEN` (contents, pull requests, issues) and `CLAUDE_CODE_OAUTH_TOKEN`; optional variables `FACTORY_RUNNER`, `FACTORY_BASE_BRANCH`, `FACTORY_LABEL`, `FACTORY_MAX_ACTIVE`, `FACTORY_SUPERVISOR`.
+5. Prepare issues with the owner using `/factory-request`, then label them `ai-dev` (or let the supervisor's queue pick them up).
+
+## What the installer writes
+
+| Path | Owner | On update |
+|---|---|---|
+| `.factory/core/` (scripts, prompts, docs, licenses) | the factory | replaced when you did not edit it; an edited file is kept and the new version written beside it as `*.factory-new` |
+| `.factory/config.example.sh` | the factory | same |
+| `.factory/config.sh`, `.factory/local/` | **you** | never touched after the first install |
+| `.agents/skills/factory-*`, `.claude/skills/factory-*` | the factory | same as the core; your own skills in those folders are never touched |
+| `.github/workflows/factory*.yml` (with `--with-github`) | the factory | same as the core; a workflow you deleted stays deleted |
+| a marked block in `AGENTS.md`, `CLAUDE.md` (only when it does not import `AGENTS.md` already) and `.gitignore` | the factory | the block only; the rest of each file is yours and never changes |
+| `.factory/manifest.tsv` | the factory | the list of the above with the hash of what was installed |
+
+The installer's guarantees, each covered by [tests/install.test.sh](tests/install.test.sh):
+
+- It writes only the files of its manifest and its marked blocks. A file that already existed where it wants to write is kept, and the factory's version goes to `*.factory-new`.
+- It removes a file only when it installed it, the new version no longer ships it, and nobody edited it. It never runs `rm -r` in the repository, and never replaces a folder with a link.
+- It refuses a dirty working tree (`--allow-dirty` to override), works offline with `--from`, verifies a downloaded release with `--sha256`, and `--dry-run` writes nothing.
+- `--uninstall` removes what it installed and nobody edited, takes its blocks out of `AGENTS.md`, `CLAUDE.md` and `.gitignore` (leaving them as they were), and keeps your `config.sh` and `local/`.
+
+## Extend it without forking
+
+Everything project-specific lives in files the updates never touch:
+
+| To… | Use |
+|---|---|
+| set commands, paths, stack, protected files, one-way doors | `.factory/config.sh` |
+| add a rule to one stage or to all | `.factory/local/prompts/<stage>.md`, `.factory/local/prompts/common.md` (appended to the core prompt) |
+| make a gate stricter | a `local_gate_<name>` function in `.factory/local/gates.sh` |
+| run something around a stage | `hook_before_<stage>` / `hook_after_<stage>` in `.factory/local/hooks.sh` |
+| skip optional stages | `FACTORY_SKIP_STAGES="usecases techspec"` |
+| keep kinds of review finding out | `.factory/local/out-of-scope.md` |
+| add knowledge the agents use | your own skills, in any folder of `FACTORY_SKILL_DIRS`: they are listed in every prompt |
+
+The repair agent follows the same rule: it fixes recurring agent mistakes in `.factory/local/prompts/`, never in the core or in your skills. A bug in the core is fixed here, once, and every project gets it on its next update.
+
+## Where it comes from
+
+This factory combines three sources, keeping what each does best and fixing what an earlier review found wrong in them.
+
+**The pricetracker factory** (same owner) gives the engine: deterministic gates between stages, FR → TC traceability checked by script, tests locked after the red gate, independent review and triage agents, agents without credentials, resumable state, the merge agent, base-bug handling, the supervisor with its queue, and automatic repair. Here it is generalised: every stack-specific command, path and name moved to `config.sh`.
+
+**mattpocock/skills** (MIT) gives the review and writing discipline: the two-axis review (spec and standards in separate agents, so one cannot mask the other) with the code-smell baseline, the rules against weak tests (`factory-testing-rules`), the guide for writing agent instructions (`factory-writing-for-agents`, used by the repair agent), the interview in rounds and vertical slicing (`factory-request`), the one-paragraph ADR, the one-way door of the PR skill.
+
+**PDSF** (no license, so only its ideas, rewritten) gives: the feature path driven on the real system by an agent (the `verify` stage), the rule that a decision is recorded only when it names the mistake it prevents, the single writer of the glossary and decisions (here enforced by permissions, not only stated), the health check (`factory doctor`), the business-story layout of `factory-request`.
+
+What was fixed on the way:
+
+| Problem found | Here |
+|---|---|
+| PDSF has no license | MIT; third-party text only from MIT sources, with its notice (`THIRD_PARTY_NOTICES.md`, `LICENSE.md` in each copied skill) |
+| PDSF has no versions or checksum | `VERSION`, tags, `--ref` + `--sha256`, the manifest records the source |
+| PDSF's installer deletes the skills in `.agents/skills/` and `rm -rf .claude/skills` | manifest-based installer that never deletes what it did not install, never overwrites edits; tested |
+| PDSF overwrites local edits on reinstall | edits kept, new version as `*.factory-new`; `doctor` lists them |
+| PDSF imposes a branch model in every session | one configurable base branch and one work branch per issue; no branch model in the prompts |
+| PDSF auto-merges on the agent's own word | deterministic gates decide; sensitive files and one-way doors always wait for a human |
+| PDSF's skills fire on their own, one deletes docs | factory skills are prefixed `factory-`; the interactive ones are user-invoked only; no agent can delete a file directly |
+| PDSF's skills wait for answers in unattended runs | stage prompts are non-interactive; only the spec stage asks, through the issue, and the run stops |
+| PDSF's internal contradictions, nobody runs it end to end | an end-to-end test runs the whole factory with stub agents in CI |
+| pricetracker's prompt told agents to "ignore" parts of the skills | the factory runs the process parts; the skills' technical rules always apply |
+| pricetracker opened an issue for every non-blocking finding | an issue only when triage names the consequence; notes go to the change's `followups.md` |
+| pricetracker merged schema changes on its own | one-way doors (`FACTORY_ONE_WAY_*`) wait for a human; the PR states the door and the blast radius |
+| pricetracker's frontend and backend never met in a test | the verify stage drives the feature path on the running system |
+| mattpocock/skills updates itself as a plugin | copied and pinned (commit `6f7f783`); updates come as reviewable diffs |
+
+## Development
+
+```sh
+tests/run.sh   # syntax, installer, gates, an end-to-end run with stub agents, supervisor — offline
+```
+
+Decisions about this project are in [docs/adr/](docs/adr/). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+
+## License
+
+MIT, see [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

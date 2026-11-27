@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+# End-to-end run of factory.sh, from an issue to the merge, with stub `gh` and `claude` commands.
+# Offline: a bare repository is the origin; the stub agent writes what each stage asks for.
+set -euo pipefail
+
+ROOT=$(cd -- "$(dirname -- "$0")/.." && pwd)
+WORK=${E2E_WORK:-$(mktemp -d)}; [ -n "${E2E_WORK:-}" ] || trap 'pkill -f "^sleep 6[0]$" 2>/dev/null; rm -rf "$WORK"' EXIT; mkdir -p "$WORK"
+PASS=0 FAILS=0
+ok() { PASS=$((PASS + 1)); printf '  ok   %s\n' "$1"; }
+ko() { FAILS=$((FAILS + 1)); printf '  FAIL %s\n' "$1"; }
+check() { local name=$1; shift; if "$@" >/dev/null 2>&1; then ok "$name"; else ko "$name"; fi; }
+G() { git -c user.name=t -c user.email=t@t "$@"; }
+
+# ---- stubs ----
+BIN=$WORK/bin; mkdir -p "$BIN"; GHLOG=$WORK/gh.log; export GHLOG
+for t in bwrap socat; do printf '#!/bin/sh\nexit 0\n' >"$BIN/$t"; chmod +x "$BIN/$t"; done
+cat >"$BIN/gh" <<'EOF'
+#!/usr/bin/env bash
+echo "gh $*" >>"$GHLOG"
+case "$1 $2" in
+  "repo view") echo owner/repo ;;
+  "issue view")
+    if [[ " $* " == *" number,title,body,author,comments "* ]]; then
+      echo '{"number":7,"title":"Add items to the cart","body":"As a shopper I want to add items.","author":{"login":"owner"},"comments":[]}'
+    elif [[ " $* " == *" title "* ]]; then echo "Add items to the cart"; fi ;;
+  "issue comment") cat >>"$GHLOG" ;;
+  "pr list") ;;
+  "pr create") echo "https://github.com/owner/repo/pull/12" ;;
+  "pr view") echo OPEN ;;
+  "pr merge"|"pr comment"|"api repos/owner/repo/pulls/12/reviews"|"label create"|"issue edit") cat >/dev/null 2>&1 || true ;;
+esac
+exit 0
+EOF
+cat >"$BIN/claude" <<'EOF'
+#!/usr/bin/env bash
+# Stub agent: finds its stage in the prompt and writes what the stage produces.
+prompt=$2
+change=$(sed -n 's/^- Change folder: \([^ ]*\).*/\1/p' <<<"$prompt" | head -1)
+out=$(sed -n 's/^- Write your \(findings\|decisions\|report\|summary\) to \(.*\)$/\2/p' <<<"$prompt" | head -1)
+case "$prompt" in
+  *"## Functional specifier"*)
+    mkdir -p docs/specifications/cart
+    printf '# Cart\n\n| FR-CART-001 | The shopper adds an item; the cart shows it. |\n' >docs/specifications/cart/functional.md
+    echo "**Cart**: the items a shopper chose." >docs/GLOSSARY.md
+    case "$prompt" in *"verify stage is enabled"*) printf '1. Add an item → the cart shows it\n' >"$change/feature-path.md" ;; esac ;;
+  *"## Use-case writer"*)
+    mkdir -p docs/use-cases/cart; echo "UC-CART-001 covers FR-CART-001" >docs/use-cases/cart/UC-CART-001-add.md
+    echo "sneaky" >>docs/GLOSSARY.md ;;   # not the single writer: the factory puts it back
+  *"## Test designer"*) printf '| TC-001 | FR-CART-001 | unit | Given an empty cart, When add, Then 1 item |\n' >"$change/testcases.md" ;;
+  *"## Technical specifier"*) echo "technical" >docs/specifications/cart/technical.md ;;
+  *"## Test author"*) printf '# TC-001 the cart shows the added item\ngrep -q implemented src/cart.txt\n' >src/cart.test.sh ;;
+  *"## Developer"*) echo implemented >src/cart.txt
+    if [ -f "$change/../../../.verify-scenario" ]; then mkdir -p db/migrations; echo 'ALTER TABLE cart ADD COLUMN qty int;' >db/migrations/002.sql; fi ;;
+  *"## Verifier"*)
+    n=$(cat "$GHLOG.verify" 2>/dev/null || echo 0); echo $((n + 1)) >"$GHLOG.verify"
+    if [ "$n" = 0 ]; then echo '{"steps":[{"step":"Add an item","status":"fail","observed":"the cart stays empty"}],"findings":[]}' >"$out"
+    else echo '{"steps":[{"step":"Add an item","status":"pass","observed":"1 item"}],"findings":[]}' >"$out"; fi ;;
+  *"spec axis"*) echo '[]' >"$out" ;;
+  *"standards axis"*) echo '[{"file":"src/cart.txt","line":1,"category":"nit","body":"name it better"}]' >"$out" ;;
+  *"## Review triage"*) echo '[{"id":"R1-01","blocking":false,"reason":"style","followup":"note","todo":"rename"}]' >"$out" ;;
+esac
+echo '{"result":"done","permission_denials":[]}'
+EOF
+chmod +x "$BIN/gh" "$BIN/claude"
+export PATH="$BIN:$PATH"
+
+# ---- repository ----
+git init -q --bare "$WORK/origin.git"
+R=$WORK/repo; mkdir -p "$R/src"; cd "$R"
+G init -q -b main; echo base >src/base.txt; G add -A; G commit -q -m init
+G remote add origin "$WORK/origin.git"; G push -q origin main
+"$ROOT/install.sh" --from "$ROOT" --target "$R" >/dev/null
+cat >.factory/config.sh <<'EOF'
+FACTORY_BASE_BRANCH=main
+FACTORY_CODE_PATHS=("src/**")
+FACTORY_TEST_FILE_PATTERN='\.test\.sh$'
+FACTORY_REQUIRED_TOOLS=()
+project_tests() { local t; for t in src/*.test.sh; do [ -e "$t" ] || continue; bash "$t" || return 1; done; }
+EOF
+G add -A; G commit -q -m factory; G push -q origin main
+
+echo "a run from the issue to the merge"
+if FACTORY_LOG_DIR=$WORK/logs FACTORY_SECURITY=0 .factory/core/bin/factory run 7 >"$WORK/run.log" 2>&1; then ok "the run ends without error"
+else ko "the run ends without error"; tail -40 "$WORK/run.log"; fi
+G fetch -q origin
+last=$(git log --all --format=%H -1 --grep='#12 merged')
+change=$(git ls-tree -r --name-only "$last" -- docs/changes | grep state.json || true)
+check "the state reaches done" bash -c "git show '$last:$change' | jq -e '.stage == \"done\"'"
+check "every stage left a commit" bash -c "for s in 'docs(spec)' 'docs(use-cases)' 'docs(test-cases)' 'docs(tech)' 'test: failing tests' 'feat: implement' 'review round 1' 'triage round 1'; do git log --all --format=%s | grep -qF \"\$s\" || exit 1; done"
+check "the tests were locked at the red commit" bash -c "git show '$last:$(dirname "$change")/tests.lock' | grep -q src/cart.test.sh"
+check "the spec stage wrote the glossary" bash -c "git show '$last:docs/GLOSSARY.md' | grep -q Cart"
+check "another stage could not change it" bash -c "! git show '$last:docs/GLOSSARY.md' | grep -q sneaky"
+check "the reviews of both axes were merged" bash -c "git show '$last:$(dirname "$change")/review-r1.json' | jq -e '.[0].id == \"R1-01\" and .[0].axis == \"standards\"'"
+check "a note went to followups.md without an issue" bash -c "git show '$last:$(dirname "$change")/followups.md' | grep -q '^## R1-01' && ! grep -q 'issue create' '$GHLOG'"
+check "the pull request states the door" grep -q 'Door:\*\* two-way' "$GHLOG"
+check "the pull request was merged" grep -q '^gh pr merge 12' "$GHLOG"
+
+echo "verify on the running system, and a one-way door"
+G switch -q main
+cat >>.factory/config.sh <<'EOF2'
+project_start() { echo started; sleep 60; }
+project_ready() { true; }
+EOF2
+touch .verify-scenario; G add -A; G commit -q -m verify; G push -q origin main
+: >"$GHLOG"
+if FACTORY_LOG_DIR=$WORK/logs8 FACTORY_SECURITY=0 .factory/core/bin/factory run 8 >"$WORK/run8.log" 2>&1; then ok "the run stops without error"
+else ko "the run stops without error"; tail -40 "$WORK/run8.log"; fi
+check "the spec stage wrote a feature path" bash -c "git ls-files docs/changes | grep -q 'issue-8-.*/feature-path.md'"
+check "a failed feature path went back to implementation" grep -q 'feature path fails, back to implementation' <(git log --format=%s)
+check "the second verify passed" grep -q 'test(verify): feature path passes for #8' <(git log --format=%s)
+left=$(pgrep -af 'sleep 6[0]' || true); check "the system was stopped after verify" test -z "$left"; [ -z "$left" ] || echo "       left: $left"
+check "the migration stops the merge for a human" grep -q '"reason":"one-way"' "$GHLOG"
+check "nothing was merged" bash -c "! grep -q '^gh pr merge' '$GHLOG'"
+
+printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
+[ "$FAILS" -eq 0 ]
