@@ -28,6 +28,7 @@ FACTORY_LOCKED_EXTRA=("vitest.config.*" "playwright.config.*")
 # ---- what the factory never merges on its own ----
 # Always protected: CI, the factory, agent instructions and skills, dependency manifests. Add your own (regex):
 FACTORY_SENSITIVE_PATTERN='^(deploy/|infra/|Dockerfile$)'
+# FACTORY_DEPENDENCY_PATTERN='(^|/)(package(-lock)?\.json|go\.(mod|sum)|...)$'   # dependency manifests (default: the common ones of npm, Go, Rust, Python, Ruby, PHP)
 # FACTORY_SENSITIVE_EXCEPT='^deploy/README\.md$'   # narrows your own patterns (never the core list or the skills)
 # One-way doors: hard to undo after the merge, so a human merges them (regex on paths / on added lines).
 # FACTORY_ONE_WAY_PATHS='(^|/)migrations?/'

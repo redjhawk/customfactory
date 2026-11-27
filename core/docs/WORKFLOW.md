@@ -59,7 +59,7 @@ The supervisor also feeds the factory: while fewer than `FACTORY_MAX_ACTIVE` iss
 
 ## Settings
 
-Environment: `FACTORY_MODEL` (`claude-opus-5-5`), `FACTORY_EFFORT` (`high`), `FACTORY_MAX_TURNS` (150), `FACTORY_MAX_ROUNDS` (3), `FACTORY_MAX_ATTEMPTS` (3), `FACTORY_STAGE_ATTEMPTS` (2), `FACTORY_MAX_VERIFY` (2), `FACTORY_SECURITY` (1), `FACTORY_LOG_DIR`. Project settings and commands: `.factory/config.sh` (reference: `.factory/config.example.sh`).
+Environment: `FACTORY_MODEL` (`claude-opus-5-5`), `FACTORY_EFFORT` (`high`), `FACTORY_MAX_TURNS` (150), `FACTORY_MAX_ROUNDS` (3), `FACTORY_MAX_ATTEMPTS` (3), `FACTORY_STAGE_ATTEMPTS` (2), `FACTORY_MAX_VERIFY` (2), `FACTORY_VERIFY_WAIT` (60 checks of `project_ready`, 2 s apart), `FACTORY_SECURITY` (1), `FACTORY_LOG_DIR`; for repairs `FACTORY_REPAIR_ATTEMPTS` (2) and `FACTORY_REPAIR_MAX_TURNS` (200); for the supervisor `FACTORY_WORKFLOW` (`factory.yml`, the workflow whose runs it reads) and `FACTORY_RANK_MODEL` (`claude-sonnet-5-5`, the queue's ranking agent). Project settings and commands: `.factory/config.sh` (reference: `.factory/config.example.sh`).
 
 ## Scope rules
 
