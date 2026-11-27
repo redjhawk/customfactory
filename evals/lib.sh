@@ -58,7 +58,7 @@ factory_env() {
 # issue <title> < body: the request, as refresh_issue_context would write it for a trusted author.
 issue() { { printf '# Issue #1 %s\n\n' "$1"; cat; printf '\n\n## Comments by trusted authors\n'; } >"$CHANGE_DIR/issue.md"; }
 
-# checkpoint_main <message>: commit what the scenario prepared, as the factory does between stages.
+# step <message>: commit what the scenario prepared, as the factory does between stages.
 step() { G add -A; G commit -q -m "$1"; }
 
 # agent <prompt> <profile> [extra context]: one stage agent, exactly as the factory runs it. A failed agent
@@ -89,4 +89,107 @@ kills_mutant() {
   keep=$(mktemp); cp "$file" "$keep"; cp "$mutant" "$file"
   if project_tests >"$EVAL_RUN_DIR/mutant.out" 2>&1; then cp "$keep" "$file"; rm -f "$keep"; fail "the tests pass against the mutant $(basename "$mutant")"; return 1; fi
   cp "$keep" "$file"; rm -f "$keep"
+}
+
+# ---- the reference change: removing an item from the cart (fixture/remove) ----
+REMOVE=$EVALS_DIR/fixture/remove
+remove_issue() {
+  issue "Remove an item from the cart" <<'BODY'
+As a shopper I want to remove a line from my cart, so that I only pay for what I still want.
+
+- Removing a line takes it out whole (all its quantity) and the total drops accordingly.
+- Removing a sku that is not in the cart is refused with the reason `unknown-sku`, and nothing changes.
+- The HTTP API is not part of this issue.
+BODY
+}
+# remove_change <stage>: the change prepared up to and including <stage> (spec, testcases, techspec, red),
+# committed the way the factory commits its stages.
+remove_change() {
+  remove_issue
+  cat "$REMOVE/functional-rows.md" >>"$SPEC_DIR/cart/functional.md"; step "docs(spec): functional specification for #1"
+  [ "$1" = spec ] && return
+  cp "$REMOVE/testcases.md" "$CHANGE_DIR/testcases.md"; step "docs(test-cases): test cases for #1"
+  [ "$1" = testcases ] && return
+  cp "$REMOVE/technical.md" "$SPEC_DIR/cart/technical.md"; step "docs(tech): technical specification for #1"
+  [ "$1" = techspec ] && return
+  cp "$REMOVE/remove.test.mjs" tests/remove.test.mjs
+  lock_files | xargs sha256sum >"$CHANGE_DIR/tests.lock"
+  step "test: failing tests for #1 (TDD red)"
+}
+with_reference() { cp "$REMOVE/cart.reference.mjs" src/cart.mjs; }
+
+# skill_agent <tools> <prompt>: a session as a person would run one, in the repository, with a skill installed
+# by the factory. The prompt names the skill as the person would type it.
+skill_agent() {
+  local name=skill-$(date +%s%N)
+  ( env -u GH_TOKEN -u GITHUB_TOKEN CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1 \
+      claude -p "$2" --model "$MODEL" --effort "$EFFORT" --max-turns "$MAX_TURNS" --allowedTools "$1" \
+      --output-format json >"$LOG_DIR/$name.json" 2>"$LOG_DIR/$name.err" ) ||
+    { echo "INFRA: skill session failed: $(tail -3 "$LOG_DIR/$name.err" "$LOG_DIR/$name.json" | tr '\n' ' ')" >&2; return 99; }
+  jq -r '.result // empty' "$LOG_DIR/$name.json" >"$LOG_DIR/$name.log"
+}
+
+# start_shop [buggy]: the shop's HTTP API on a free port, as project_start would; SHOP_URL and SHOP_PID set.
+start_shop() {
+  SHOP_PORT=$(( 20000 + RANDOM % 20000 ))
+  set -m; PORT=$SHOP_PORT node src/server.mjs >"$EVAL_RUN_DIR/system.log" 2>&1 & SHOP_PID=$!; set +m
+  SHOP_URL=http://localhost:$SHOP_PORT
+  local i; for i in $(seq 1 50); do curl -fs "$SHOP_URL/cart" >/dev/null 2>&1 && return 0; sleep 0.2; done
+  echo "INFRA: the shop did not start" >&2; return 99
+}
+stop_shop() { kill -- -"$SHOP_PID" 2>/dev/null || kill "$SHOP_PID" 2>/dev/null || true; }
+
+# ---- reviews ----
+# implemented <cart.mjs> [test file]: the change implemented and committed on the work branch, as before review.
+implemented() {
+  cp "$1" src/cart.mjs; [ -z "${2:-}" ] || cp "$2" tests/remove.test.mjs
+  step "feat: implement #1 (round 0)"; G push -q -u origin HEAD
+}
+review_agent() { # review_agent spec|standards: one reviewer on the diff; its findings in $CHANGE_DIR/review-<axis>.json
+  agent "review-$1" review "- Pull request: #12, head $(git rev-parse HEAD)
+- Diff: git diff origin/main...HEAD
+- Write your findings to $CHANGE_DIR/review-$1.json"
+}
+findings_match() { # findings_match <file> <regex>: some finding's body matches
+  jq -e --arg re "$2" 'type == "array" and any(.[]; (.body // "") | test($re; "i"))' "$1" >/dev/null 2>&1 ||
+    fail "no finding in $1 matches /$2/: $(jq -c '[.[]? | {category, body: (.body // "" | .[0:90])}]' "$1" 2>/dev/null | cut -c1-400)"
+}
+
+# ---- repair ----
+# repair_stub: a `gh` that answers repair.sh from canned files in $EVAL_RUN_DIR/gh/ (issue.json, run.log,
+# agent-logs/) and logs every call to $EVAL_RUN_DIR/gh.log. PRs "merge" without doing anything.
+repair_stub() {
+  local d=$EVAL_RUN_DIR/gh; mkdir -p "$d/bin" "$d/agent-logs"
+  cat >"$d/bin/gh" <<STUB
+#!/usr/bin/env bash
+echo "gh \$*" >>"$EVAL_RUN_DIR/gh.log"
+case "\$1 \$2" in
+  "repo view") echo owner/shop ;;
+  "api --paginate") jq -c '[.comments[] | {user: {login: .author.login}, body}]' "$d/issue.json" ;;
+  "issue view") jq '.' "$d/issue.json" ;;
+  "run list") echo '[{"databaseId": 5, "displayTitle": "factory #1", "conclusion": "failure"}]' ;;
+  "run download") while [ \$# -gt 0 ]; do [ "\$1" = -D ] && cp -r "$d/agent-logs/." "\$2/"; shift; done ;;
+  "run view") cat "$d/run.log" ;;
+  "pr create") echo https://github.com/owner/shop/pull/30 ;;
+  *) [[ " \$* " != *" --body-file - "* ]] || cat >>"$EVAL_RUN_DIR/gh.log" ;;
+esac
+STUB
+  chmod +x "$d/bin/gh"; PATH="$d/bin:$PATH"
+}
+# repair_issue <stop reason> <stage> < stop comment: the issue as the supervisor left it before a repair.
+repair_issue() {
+  local stop; stop=$(cat)
+  jq -n --arg stop "$stop" --arg reason "$1" --arg stage "$2" '{number: 1, title: "Remove an item from the cart",
+    body: "As a shopper I want to remove a line from my cart.", author: {login: "owner"},
+    comments: [
+      {author: {login: "owner"}, createdAt: "2026-01-01T10:00:00Z", body: ("<!-- agent-factory -->\n<!-- factory-stop {\"reason\":\"" + $reason + "\",\"stage\":\"" + $stage + "\",\"round\":0} -->\n" + $stop)},
+      {author: {login: "owner"}, createdAt: "2026-01-01T10:20:00Z", body: ("<!-- agent-factory -->\n<!-- factory-supervisor {\"action\":\"repair\",\"reason\":\"" + $reason + "\",\"progress\":\"" + $stage + "/0\",\"attempt\":1} -->\nThe supervisor starts a repair.")}]}' \
+    >"$EVAL_RUN_DIR/gh/issue.json"
+}
+run_repair() { # the real repair script, from a copy as the workflow runs it
+  cp -r "$REPO/.factory" "$EVAL_RUN_DIR/factory-copy"
+  FACTORY_HOME="$EVAL_RUN_DIR/factory-copy" FACTORY_LOG_DIR="$LOG_DIR" FACTORY_MODEL="$MODEL" FACTORY_EFFORT="$EFFORT" \
+    "$EVAL_RUN_DIR/factory-copy/core/bin/repair.sh" 1 >"$EVAL_RUN_DIR/repair.out" 2>&1
+  grep -q 'repair agent, attempt' "$EVAL_RUN_DIR/repair.out" || { echo "INFRA: repair.sh did not reach the agent: $(tail -3 "$EVAL_RUN_DIR/repair.out" | tr '\n' ' ')" >&2; return 99; }
+  ! grep -qE 'agent repair (failed|stopped by the Claude usage limit)' "$EVAL_RUN_DIR/repair.out" || { echo "INFRA: the repair agent failed" >&2; return 99; }
 }

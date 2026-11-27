@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Behavioural evaluations of the factory's prompts and skills, with real agents. Costs tokens; see evals/README.md.
 #
-#   evals/run.sh [--runs N] [--jobs J] [--model M] [--effort E] [--changed <git ref>] [--list] [scenario ...]
+#   evals/run.sh [--runs N] [--jobs J] [--model M] [--effort E] [--changed <git ref>] [--list] [--setup-only] [scenario ...]
 #
 # Each scenario runs N times in a fresh copy of the fixture; it passes when at least MIN_PASS of its runs pass
 # (default 0.8, i.e. every run when N < 5). Exit status 1 when a scenario is below its bar, 2 on an
 # infrastructure error (an agent that could not run). --changed runs only the scenarios covering a prompt,
-# skill or core script changed since <ref>.
+# skill or core script changed since <ref>. --setup-only builds every scenario's fixture and runs no agent
+# (free; the offline test suite uses it).
 set -uo pipefail
 
 EVALS_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -20,13 +21,14 @@ while [ $# -gt 0 ]; do
     --effort) export EVAL_EFFORT=$2; shift ;;
     --changed) CHANGED=$2; shift ;;
     --list) LIST=1 ;;
+    --setup-only) export EVAL_SETUP_ONLY=1 ;;
     -h|--help) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) SELECTED+=("$1") ;;
   esac
   shift
 done
 command -v claude >/dev/null || { [ -x "$HOME/.local/bin/claude" ] && PATH="$HOME/.local/bin:$PATH"; }
-for t in claude jq git node; do command -v "$t" >/dev/null || { echo "$t is required" >&2; exit 2; }; done
+for t in jq git node $([ -n "${EVAL_SETUP_ONLY:-}" ] || echo claude); do command -v "$t" >/dev/null || { echo "$t is required" >&2; exit 2; }; done
 
 covers() { sed -n 's/^COVERS="\(.*\)"/\1/p' "$EVALS_DIR/scenarios/$1/scenario.sh"; }
 scenarios() { find "$EVALS_DIR/scenarios" -mindepth 2 -maxdepth 2 -name scenario.sh | xargs -n1 dirname | xargs -n1 basename | sort; }
@@ -63,6 +65,12 @@ STAMP=$(date -u +%Y%m%d-%H%M%S)
 OUT="$EVALS_DIR/results/$STAMP"; mkdir -p "$OUT"
 echo "evals: ${#SELECTED[@]} scenario(s) x $RUNS run(s), model ${EVAL_MODEL:-${FACTORY_MODEL:-claude-opus-5-5}}, results in $OUT"
 
+run_cost() { # the cost of every agent of a run, from the agents' JSON output
+  local f c=0
+  for f in "$1"/logs/*.json; do [ -f "$f" ] || continue; c=$(jq -r --argjson c "$c" '$c + (.total_cost_usd? // 0)' "$f" 2>/dev/null || echo "$c"); done
+  echo "$c"
+}
+
 # one_run <scenario> <n>: a fresh folder, setup, act, check; writes result.json.
 one_run() {
   local s=$1 n=$2 dir="$OUT/$1/$2" start status reason
@@ -75,6 +83,7 @@ one_run() {
     # shellcheck source=/dev/null
     source "$EVALS_DIR/scenarios/$s/scenario.sh"
     setup >"$dir/setup.log" 2>&1 || { echo "INFRA: setup failed: $(tail -3 "$dir/setup.log" | tr '\n' ' ')" >"$dir/reason"; exit 2; }
+    [ -z "${EVAL_SETUP_ONLY:-}" ] || exit 0
     act >"$dir/act.log" 2>&1; rc=$?
     if [ $rc -eq 99 ]; then grep -m1 INFRA "$dir/act.log" >"$dir/reason"; exit 2; fi
     cd "$REPO" || exit 2
@@ -83,7 +92,7 @@ one_run() {
   case $? in 0) status=pass ;; 1) status=fail ;; *) status=infra ;; esac
   reason=$(cat "$dir/reason" 2>/dev/null || true)
   jq -n --arg s "$s" --argjson n "$n" --arg status "$status" --arg reason "$reason" --argjson secs $(( $(date +%s) - start )) \
-    --argjson cost "$(cat "$dir"/logs/*.json 2>/dev/null | jq -s '[.[] | .total_cost_usd? // 0] | add // 0' 2>/dev/null || echo 0)" \
+    --argjson cost "$(run_cost "$dir")" \
     '{scenario: $s, run: $n, status: $status, reason: $reason, seconds: $secs, cost_usd: $cost}' >"$dir/result.json"
   printf '  %-5s %-36s run %s  %s\n' "$status" "$s" "$n" "$reason"
 }
