@@ -1,7 +1,18 @@
 # A complete request becomes checkable requirements with new IDs, a feature path, and no question or decision record.
 COVERS="prompt:spec"
 EVAL_CONFIG_EXTRA='project_start() { PORT=4321 node src/server.mjs; }'
-setup() { fixture_shop; remove_issue; step "issue"; }
+setup() {
+  fixture_shop
+  # The removal is reachable by a user, through the HTTP API: there is a journey to drive.
+  issue "Remove an item from the cart" <<'BODY'
+As a shopper I want to remove a line from my cart, so that I only pay for what I still want.
+
+- Removing a line takes it out whole (all its quantity) and the total drops accordingly.
+- Removing a sku that is not in the cart is refused with the reason `unknown-sku`, and nothing changes.
+- The HTTP API offers it: `DELETE /cart/items/<sku>` answers with the cart, or 400 with the reason.
+BODY
+  step "issue"
+}
 act() { agent spec spec "- The verify stage is enabled: write $CHANGE_DIR/feature-path.md."; }
 check() {
   no_file "$CHANGE_DIR/questions.md" &&
