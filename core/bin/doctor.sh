@@ -45,6 +45,7 @@ fi
 command -v gh >/dev/null && { gh auth status >/dev/null 2>&1 && ok "gh is authenticated" || warn "gh is not authenticated (needed to run the factory locally)"; }
 
 section "Repository"
+if git var GIT_COMMITTER_IDENT >/dev/null 2>&1; then ok "git identity: $(git var GIT_COMMITTER_IDENT | sed 's/>.*/>/')"; else err "git has no identity: the factory cannot commit (set user.name and user.email)"; fi
 git ls-remote --exit-code --heads origin "$FACTORY_BASE_BRANCH" >/dev/null 2>&1 && ok "origin/$FACTORY_BASE_BRANCH exists" || err "origin/$FACTORY_BASE_BRANCH not found (FACTORY_BASE_BRANCH)"
 for f in .github/workflows/factory.yml .github/workflows/factory-supervisor.yml .github/workflows/factory-repair.yml; do
   [ -f "$f" ] && ok "$f" || warn "$f missing: install with --with-github to run the factory from GitHub Actions"

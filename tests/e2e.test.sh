@@ -10,6 +10,8 @@ ok() { PASS=$((PASS + 1)); printf '  ok   %s\n' "$1"; }
 ko() { FAILS=$((FAILS + 1)); printf '  FAIL %s\n' "$1"; }
 check() { local name=$1; shift; if "$@" >/dev/null 2>&1; then ok "$name"; else ko "$name"; fi; }
 G() { git -c user.name=t -c user.email=t@t "$@"; }
+# The factory commits; on a machine without a git identity (CI) it must come from the environment.
+export GIT_AUTHOR_NAME=factory GIT_AUTHOR_EMAIL=factory@example.com GIT_COMMITTER_NAME=factory GIT_COMMITTER_EMAIL=factory@example.com
 
 # ---- stubs ----
 BIN=$WORK/bin; mkdir -p "$BIN"; GHLOG=$WORK/gh.log; export GHLOG

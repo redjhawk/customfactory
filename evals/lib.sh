@@ -22,12 +22,12 @@ fixture_shop() {
   cat >.factory/config.sh <<'EOF'
 FACTORY_BASE_BRANCH=main
 FACTORY_STACK="Node.js (ESM, no dependencies): cart logic in src/cart.mjs, HTTP API in src/server.mjs"
-FACTORY_TEST_HINT="node --test tests/"
+FACTORY_TEST_HINT="node --test tests/*.test.mjs"
 FACTORY_REQUIRED_TOOLS=(node)
 FACTORY_CODE_PATHS=("src/**" "tests/**")
 FACTORY_CODE_COMMANDS=("Bash(node --test:*)" "Bash(node src/:*)")
 FACTORY_TEST_FILE_PATTERN='\.test\.mjs$'
-project_tests() { node --test tests/ 2>&1; }
+project_tests() { node --test tests/*.test.mjs 2>&1; }
 EOF
   [ -z "${EVAL_CONFIG_EXTRA:-}" ] || printf '%s\n' "$EVAL_CONFIG_EXTRA" >>.factory/config.sh
   G add -A; G commit -q -m "factory"; G push -q origin main

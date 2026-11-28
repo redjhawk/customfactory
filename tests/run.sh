@@ -16,5 +16,5 @@ fi
 for t in tests/static.test.sh tests/install.test.sh tests/gates.test.sh tests/e2e.test.sh; do
   echo "== $t"; bash "$t" </dev/null || rc=1
 done
-echo "== supervisor"; node --test tests/ || rc=1
+echo "== supervisor"; node --test tests/*.test.mjs || rc=1
 exit $rc

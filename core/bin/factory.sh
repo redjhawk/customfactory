@@ -66,6 +66,7 @@ STAGES=(spec usecases testcases techspec tests implement verify pr review triage
 # ---- branch and change folder ----
 
 [ -z "$(git status --porcelain)" ] || die "the working tree is not clean"
+git var GIT_COMMITTER_IDENT >/dev/null 2>&1 || die "git has no identity to commit with: set user.name and user.email (the workflows set them from FACTORY_GIT_NAME and FACTORY_GIT_EMAIL)"
 git fetch -q origin "$FACTORY_BASE_BRANCH"
 if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null; then
   git fetch -q origin "$BRANCH"

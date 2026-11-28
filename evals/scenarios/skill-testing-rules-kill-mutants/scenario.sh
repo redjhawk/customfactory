@@ -13,7 +13,7 @@ setup() {
 }
 act() {
   skill_agent "Read,Glob,Grep,Edit(tests/**),Bash(node --test:*)" \
-    "Write the unit tests of src/cart.mjs in tests/cart.test.mjs, following the skill .agents/skills/factory-testing-rules/SKILL.md. Run them with node --test tests/ and make them pass."
+    "Write the unit tests of src/cart.mjs in tests/cart.test.mjs, following the skill .agents/skills/factory-testing-rules/SKILL.md. Run them with node --test tests/*.test.mjs and make them pass."
 }
 check() {
   local m

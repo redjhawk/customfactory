@@ -42,6 +42,7 @@ FAIL_REASON=error FAIL_DETAIL=''
 export ISSUE FACTORY_BASE_BRANCH LOG_DIR
 
 [ -z "$(git status --porcelain)" ] || die "the working tree is not clean"
+git var GIT_COMMITTER_IDENT >/dev/null 2>&1 || die "git has no identity to commit with: set user.name and user.email"
 
 # The repair being answered: the last supervisor repair comment on the issue.
 REPAIR=$(gh api --paginate "repos/$REPO/issues/$ISSUE/comments?per_page=100" | jq -s -c --arg t "$TRUSTED_ACTORS" '
