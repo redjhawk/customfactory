@@ -8,12 +8,12 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: {node-version: 22}
       - name: Tools
         run: sudo apt-get update -q && sudo apt-get install -y -q jq shellcheck
       - name: Shellcheck
-        run: shellcheck -x -S error install.sh core/bin/*.sh core/bin/factory tests/*.sh
+        run: shellcheck -x -S warning install.sh core/bin/*.sh core/bin/factory tests/*.sh evals/*.sh evals/scenarios/*/scenario.sh
       - name: Tests
         run: tests/run.sh
