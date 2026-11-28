@@ -668,7 +668,8 @@ $oos
   if jq -e 'any(.[]; .blocking)' "$triage" >/dev/null; then
     jq -r --slurpfile r "$review" '"# Blocking review findings (round '"$round"')\n" +
       ([.[] | select(.blocking) | .id as $id | ($r[0][] | select(.id == $id)) as $c |
-        "\n## \($id) [\($c.axis)] `\($c.file):\($c.line)`\n\n\($c.body)\n\nTriage: \(.reason)\n"] | join(""))' "$triage" >"$CHANGE_DIR/blocking.md"
+        "\n## \($id) [\($c.axis)] `\($c.file):\($c.line)`\n\n\($c.body)\n\nTriage: \(.reason)\n"] | join(""))' "$triage" |
+      sed 's/[[:space:]]*$//' >"$CHANGE_DIR/blocking.md"
     # `round` counts every review and never resets (review ids R<round>-NN and file names stay unique);
     # `series_start` is the round at which the current series of MAX_ROUNDS rounds began.
     local series extra_series
@@ -699,13 +700,16 @@ Answer with how to resolve them; the next run returns to implementation with $MA
 create_followups() {
   local pr=$1 triage=$2 file="$CHANGE_DIR/followups.md" id title body url
   [ -f "$file" ] || printf '# Follow-ups of #%s\n\nNon-blocking review findings. Issues were opened only for those with a named consequence.\n' "$ISSUE" >"$file"
+  # Lines of the files the factory writes never end with whitespace: a project's lint would fail on them.
   for id in $(jq -r '.[] | select((.blocking | not) and .followup != "none") | .id' "$triage"); do
     [[ "$id" =~ ^R[0-9]+-[0-9]+$ ]] || die "unsafe review id: $id"
     grep -q "^## $id " "$file" && continue # done by an earlier run
-    title=$(jq -r --arg id "$id" '.[] | select(.id == $id) | .title // "Note"' "$triage")
-    body=$(jq -r --arg id "$id" '.[] | select(.id == $id) | .todo' "$triage")
+    # A title is never empty: the triage's, else the first line of its todo, else "Note".
+    title=$(jq -r --arg id "$id" '.[] | select(.id == $id) | [(.title // ""), ((.todo // "") | split("\n")[])] |
+      map(gsub("^[\\s#>*-]+|\\s+$"; "")) | map(select(length > 0)) | (first // "Note") | .[0:90]' "$triage")
+    body=$(jq -r --arg id "$id" '.[] | select(.id == $id) | .todo' "$triage" | sed 's/[[:space:]]*$//')
     if [ "$(jq -r --arg id "$id" '.[] | select(.id == $id) | .followup' "$triage")" = issue ]; then
-      body+=$'\n\n'"**If left as is:** $(jq -r --arg id "$id" '.[] | select(.id == $id) | .consequence' "$triage")"
+      body+=$'\n\n'"**If left as is:** $(jq -r --arg id "$id" '.[] | select(.id == $id) | .consequence' "$triage" | sed 's/[[:space:]]*$//')"
       if url=$(gh issue create --title "$title" --body "$body
 
 From review finding $id on #$pr (\`$file\`)." 2>&1); then
@@ -718,6 +722,60 @@ From review finding $id on #$pr (\`$file\`)." 2>&1); then
       printf '\n## %s %s\n\n%s\n' "$id" "$title" "$body" >>"$file"
     fi
   done
+}
+
+# pr_checks <pr>: wait for the pull request's checks on its head commit and print the failed ones (name, link,
+# end of the log), one block each. Exit status 0 when every check passed or none exists, 1 when one failed,
+# 2 when they are still running after FACTORY_CHECKS_TIMEOUT minutes. Checks that do not appear within
+# FACTORY_CHECKS_GRACE seconds (no CI on pull requests) count as none.
+pr_checks() {
+  local pr=$1 started out job
+  started=$(date +%s)
+  while :; do
+    out=$(gh pr checks "$pr" --json name,bucket,link 2>/dev/null) || out='[]'
+    jq -e 'type == "array"' <<<"$out" >/dev/null 2>&1 || out='[]'
+    if jq -e 'length == 0' <<<"$out" >/dev/null; then
+      [ $(( $(date +%s) - started )) -lt "${FACTORY_CHECKS_GRACE:-60}" ] || return 0
+    elif ! jq -e 'any(.[]; .bucket == "pending")' <<<"$out" >/dev/null; then
+      jq -e 'any(.[]; .bucket == "fail" or .bucket == "cancel")' <<<"$out" >/dev/null || return 0
+      jq -r '.[] | select(.bucket == "fail" or .bucket == "cancel") | "\(.name)\t\(.link // "")"' <<<"$out" |
+        while IFS=$'\t' read -r name link; do
+          printf '### %s\n\n%s\n\n' "$name" "$link"
+          job=$(grep -oE '/job/[0-9]+' <<<"$link" | grep -oE '[0-9]+' || true)
+          [ -z "$job" ] || { printf '```\n'; gh api "repos/$REPO/actions/jobs/$job/logs" 2>/dev/null |
+            sed -E 's/^[0-9T:.-]+Z //' | gate_log | grep -vE '^##\[(group|endgroup)\]' | tail -40; printf '```\n\n'; }
+        done
+      return 1
+    fi
+    [ $(( $(date +%s) - started )) -lt $(( ${FACTORY_CHECKS_TIMEOUT:-30} * 60 )) ] || return 2
+    sleep "${FACTORY_CHECKS_POLL:-30}"
+  done
+}
+
+# checks_gate <pr>: the project's own CI on the pull request. A failed check goes back to implementation with its
+# log (FACTORY_MAX_CHECKS times; returns 1, and the run goes on from implement), then the run stops for the owner;
+# checks that never finish stop it too.
+checks_gate() {
+  local pr=$1 rc=0 failed returns
+  [ "${FACTORY_CHECKS:-1}" = 1 ] || return 0
+  failed=$(pr_checks "$pr") || rc=$?
+  [ "$rc" != 0 ] || return 0
+  if [ "$rc" = 2 ]; then
+    stop_for_user needs-input checks "The checks of PR #$pr were still running after ${FACTORY_CHECKS_TIMEOUT:-30} minutes. Answer in a comment once they finish; the next run checks them again."
+  fi
+  printf '# Failed checks of PR #%s\n\nThe project'"'"'s own CI fails on this change. Fix the cause in the code (or in the change folder, for a file the factory wrote):\n\n%s\n' "$pr" "$failed" |
+    sed 's/[[:space:]]*$//' >"$CHANGE_DIR/blocking.md"
+  returns=$(state_get checks_returns)
+  if [ "${returns:-0}" -ge "${FACTORY_MAX_CHECKS:-2}" ]; then
+    state_set stage implement
+    stop_for_user needs-input checks "The checks of PR #$pr still fail after ${FACTORY_MAX_CHECKS:-2} returns to implementation:
+
+$failed
+Answer with how to proceed; the next run returns to implementation with these checks."
+  fi
+  state_set checks_returns $(( ${returns:-0} + 1 ))
+  goto_stage implement "chore(factory): the checks of #$pr fail, back to implementation"
+  return 1
 }
 
 stage_merge() {
@@ -748,6 +806,7 @@ $(tail -30 <<<"$scan")
   fi
   [ "${FACTORY_PUSH:-1}" = 1 ] || { log "--no-push: not merging"; exit 0; }
   checkpoint "chore(factory): ready to merge #$pr"
+  checks_gate "$pr" || return 0
   if [ "$(gh pr view "$pr" --json state -q .state)" != MERGED ]; then
     local out
     if ! out=$(gh pr merge "$pr" --squash --match-head-commit "$(git rev-parse HEAD)" 2>&1); then

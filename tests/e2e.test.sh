@@ -10,6 +10,8 @@ ok() { PASS=$((PASS + 1)); printf '  ok   %s\n' "$1"; }
 ko() { FAILS=$((FAILS + 1)); printf '  FAIL %s\n' "$1"; }
 check() { local name=$1; shift; if "$@" >/dev/null 2>&1; then ok "$name"; else ko "$name"; fi; }
 G() { git -c user.name=t -c user.email=t@t "$@"; }
+# Checks that do not appear count as none at once (no 60-second wait for a CI that this fixture does not have).
+export FACTORY_CHECKS_GRACE=0 FACTORY_CHECKS_POLL=0
 # The factory commits; on a machine without a git identity (CI) it must come from the environment.
 export GIT_AUTHOR_NAME=factory GIT_AUTHOR_EMAIL=factory@example.com GIT_COMMITTER_NAME=factory GIT_COMMITTER_EMAIL=factory@example.com
 
@@ -29,6 +31,13 @@ case "$1 $2" in
   "pr list") ;;
   "pr create") echo "https://github.com/owner/repo/pull/12" ;;
   "pr view") echo OPEN ;;
+  "pr checks")
+    # mode checks: the first call reports a failed lint job, the next ones pass
+    if [ "$(cat "$GHLOG.mode" 2>/dev/null)" = checks ] && [ ! -e "$GHLOG.checked" ]; then
+      touch "$GHLOG.checked"
+      echo '[{"name":"lint","bucket":"fail","link":"https://github.com/owner/repo/actions/runs/5/job/77"},{"name":"tests","bucket":"pass","link":""}]'
+    else echo '[{"name":"lint","bucket":"pass","link":""}]'; fi ;;
+  "api repos/owner/repo/actions/jobs/77/logs") printf '2026-11-28T10:00:00.0000000Z ##[group]Run lint\n2026-11-28T10:00:01.0000000Z src/cart.txt:1: trailing whitespace\n' ;;
   "pr merge"|"pr comment"|"api repos/owner/repo/pulls/12/reviews"|"label create"|"issue edit") cat >/dev/null 2>&1 || true ;;
 esac
 exit 0
@@ -65,7 +74,9 @@ case "$prompt" in
     if [ "$mode" = limit ]; then echo "You've hit your session limit · resets 11:10pm (UTC)"; exit 1; fi
     echo '[]' >"$out" ;;
   *"standards axis"*) echo '[{"file":"src/cart.txt","line":1,"category":"nit","body":"name it better"}]' >"$out" ;;
-  *"## Review triage"*) echo '[{"id":"R1-01","blocking":false,"reason":"style","followup":"note","todo":"rename"}]' >"$out" ;;
+  *"## Review triage"*)
+    review=$(sed -n 's/^- Review to triage: //p' <<<"$prompt" | head -1)
+    jq '[.[] | {id, blocking: false, reason: "style", followup: "note", title: "", todo: "rename it  "}]' "$review" >"$out" ;;
 esac
 echo '{"result":"done","permission_denials":[]}'
 EOF
@@ -102,6 +113,17 @@ check "the reviews of both axes were merged" bash -c "git show '$last:$(dirname 
 check "a note went to followups.md without an issue" bash -c "git show '$last:$(dirname "$change")/followups.md' | grep -q '^## R1-01' && ! grep -q 'issue create' '$GHLOG'"
 check "the pull request states the door" grep -q 'Door:\*\* two-way' "$GHLOG"
 check "the pull request was merged" grep -q '^gh pr merge 12' "$GHLOG"
+
+echo "the project's own checks fail on the pull request"
+echo checks >"$GHLOG.mode"; : >"$GHLOG"; rm -f "$GHLOG.checked"
+if FACTORY_LOG_DIR=$WORK/logs10 FACTORY_SECURITY=0 .factory/core/bin/factory run 10 >"$WORK/run10.log" 2>&1; then ok "the run ends without error"
+else ko "the run ends without error"; tail -30 "$WORK/run10.log"; fi
+rm -f "$GHLOG.mode" "$GHLOG.checked"
+check "a failed check sends the change back to implementation" grep -q 'the checks of #12 fail, back to implementation' <(git log --all --format=%s)
+check "with the check's log as the blocking finding" bash -c "git log --all -p --format= -- 'docs/changes/*issue-10-*/blocking.md' | grep -q 'trailing whitespace'"
+check "and the change is merged once the checks pass" grep -q '^gh pr merge 12' "$GHLOG"
+trailing=$(for b in $(git for-each-ref --format='%(refname)' refs/remotes/origin/ai-dev); do git grep -nE '[[:space:]]$' "$b" -- docs/changes; done)
+check "no file the factory writes ends a line with whitespace (a project's lint would fail)" test -z "$trailing"
 
 echo "verify on the running system, and a one-way door"
 G switch -q main

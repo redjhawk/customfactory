@@ -201,7 +201,7 @@ refresh_issue_context() {
     "\n\n## Comments by trusted authors\n" +
     ([.comments[] | select(.author.login as $a | $t | index($a)) |
       select(.body | (contains("<!-- agent-factory -->") or contains("<!-- factory-supervisor ")) | not) |
-      "\n### \(.author.login) at \(.createdAt)\n\n\(.body)\n"] | join(""))' >"$CHANGE_DIR/issue.md"
+      "\n### \(.author.login) at \(.createdAt)\n\n\(.body)\n"] | join(""))' | sed 's/[[:space:]]*$//' >"$CHANGE_DIR/issue.md"
 }
 
 # ---- agents ----
