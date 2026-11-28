@@ -76,6 +76,7 @@ for p in spec docs code review verify merge; do
 done
 
 echo "merge conflicts in single-writer files"
+# shellcheck disable=SC2034 # read by tools_for
 MERGE_FILES="docs/GLOSSARY.md src/a.ts"
 check "the merge agent may resolve a conflict in the glossary" grep -qF 'Edit(docs/GLOSSARY.md)' <<<"$(tools_for merge)"
 check "it is not denied it" nope grep -q 'GLOSSARY' <<<"$(denied_for merge)"
