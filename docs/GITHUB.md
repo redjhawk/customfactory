@@ -1,0 +1,68 @@
+# Running the factory on GitHub
+
+This guide takes a repository with the factory installed (`install.sh --with-github`) to its first issue built by the factory. `factory doctor` checks most of it; run it after each step.
+
+## The two secrets
+
+**`CLAUDE_CODE_OAUTH_TOKEN`**: the Claude account the agents run on. Create a long-lived token on your machine and store it without printing it:
+
+```sh
+claude setup-token
+gh secret set CLAUDE_CODE_OAUTH_TOKEN -R <owner>/<repo>   # paste the token when asked
+```
+
+**`FACTORY_TOKEN`**: a GitHub token of the repository's owner, used only by the factory's scripts (agents never see it). Create a **fine-grained** personal access token (Settings → Developer settings → Fine-grained tokens) with access to **this repository only**, an expiry date, and these repository permissions:
+
+| Permission | Access | What needs it |
+|---|---|---|
+| Contents | Read and write | pushing the work branches, merging pull requests |
+| Pull requests | Read and write | opening the pull request, posting the review, merging |
+| Issues | Read and write | comments, stage labels, follow-up and base-bug issues, reading issue dependencies |
+| Actions | Read and write | the supervisor reads the factory's runs and dispatches its own next run; a repair downloads the agents' logs |
+| Checks | Read | waiting for the pull request's checks before merging |
+| Commit statuses | Read | the same, for CI that reports statuses instead of checks |
+| Workflows | Read and write | only for update pull requests that change `.github/workflows/` (see [UPDATING.md](UPDATING.md)) |
+| Metadata | Read | always granted |
+
+```sh
+gh secret set FACTORY_TOKEN -R <owner>/<repo>
+```
+
+Why not the workflow's own `GITHUB_TOKEN`: comments and labels made with it do not start other workflows, and the factory relies on that (the supervisor relaunches a run with a comment, launches an issue with a label). Runs dispatched with it also ended in `startup_failure` in practice.
+
+## Repository variables
+
+All optional (Settings → Secrets and variables → Actions → Variables):
+
+| Variable | Default | Effect |
+|---|---|---|
+| `FACTORY_LABEL` | `ai-dev` | the label that starts the factory on an issue |
+| `FACTORY_BASE_BRANCH` | `main` | the branch the workflows check out and the factory merges into (keep it equal to `.factory/config.sh`) |
+| `FACTORY_RUNNER` | `ubuntu-latest` | the runner label of the factory's jobs |
+| `FACTORY_MAX_ACTIVE` | `1` | issues in development at a time; `0` stops new launches, keeps relaunches |
+| `FACTORY_SUPERVISOR` | on | `off` stops the supervisor entirely |
+| `FACTORY_SUPERVISOR_LOOP` | on | `off` keeps the supervisor on events and on GitHub's schedule, without the job that waits 13 minutes to dispatch the next run (see costs below) |
+| `FACTORY_QUEUE_LABEL` | none | a label an issue must carry to be launched, e.g. `ready-for-agent` |
+| `FACTORY_QUEUE_SKIP_LABELS` | none | more labels that keep an issue out of the queue (comma-separated) |
+| `FACTORY_LIMIT_PATTERN` | none | more account-limit messages for the supervisor's probe (extended regex) |
+| `FACTORY_MODEL` | `claude-opus-5-5` | the agents' model |
+| `FACTORY_CLAUDE_VERSION` | `latest` | the Claude Code version the workflows install; pin it so a new release changes your agents only when you decide |
+| `FACTORY_GIT_NAME`, `FACTORY_GIT_EMAIL` | `agent-factory` | the author of the factory's commits |
+
+## Runners
+
+**GitHub-hosted** (`ubuntu-latest`, the default) works as is: the workflows install the Claude CLI, `bubblewrap` and `socat` when they are missing, and the image has git, jq, gh, Node and the usual toolchains. Each job starts clean, which is also the safest setup (see [SECURITY.md](SECURITY.md)).
+
+**Self-hosted** (for example Actions Runner Controller on Kubernetes): set `FACTORY_RUNNER` to its label. Its image needs git, jq, gh, Node, the Claude CLI (or npm, to install it), `bubblewrap` and `socat` (the Claude Code sandbox), the project's own toolchain, and `sudo` only if any of these must be installed at run time. Prefer runners that start a fresh pod per job. On a public repository, read the self-hosted section of [SECURITY.md](SECURITY.md) first.
+
+## Costs
+
+- **Claude.** Every stage is an agent; a change through every stage, with one review round, takes roughly a dozen agent runs. The account's usage limits pause the factory (it resumes after the reset): see "Account limits" in `.factory/core/docs/WORKFLOW.md`.
+- **Actions minutes.** The factory's jobs run while agents work (minutes to an hour per stage on large changes). The supervisor's loop keeps a GitHub-hosted runner asleep for 13 of every 15 minutes: free on public repositories, about 37,000 minutes a month on a private one, against 2,000 in the free plan. On a private repository set `FACTORY_SUPERVISOR_LOOP=off`; the supervisor then runs whenever a factory or repair run ends, and on GitHub's 15-minute schedule (best effort: it can be late or skipped), so timed retries and usage-limit resumes may wait longer.
+
+## First issue
+
+1. Run `.factory/core/bin/factory doctor` and fix its errors.
+2. Write an issue with `/factory-request` (or by hand: intention, behaviour, rules, acceptance criteria, feature path).
+3. Add the label `ai-dev`. The `factory` workflow starts; the issue's `factory:<stage>` label shows where it is, and every stop is a comment that says why and what to do.
+4. Answer questions in a comment on the issue: any owner comment resumes the run.

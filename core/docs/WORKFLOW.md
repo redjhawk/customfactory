@@ -63,7 +63,7 @@ The supervisor also feeds the factory: while fewer than `FACTORY_MAX_ACTIVE` iss
 - no label excludes it: `factory-hold`, `factory-infra`, `question`, `wontfix`, `duplicate`, `invalid`, the triage labels `ready-for-human`, `needs-info` and `needs-triage`, and the repository variable `FACTORY_QUEUE_SKIP_LABELS` (comma-separated); when the variable `FACTORY_QUEUE_LABEL` is set (for example `ready-for-agent`), the issue must carry it;
 - **nothing it waits for is open**: neither the issues GitHub records as blocking it (issue dependencies) nor those its body names in a `Blocked by` or `Depends on` section, or on a line that starts with those words.
 
-The supervisor's summary lists every issue it left out and why (`blocked by #12`, `label ready-for-human`). Off switch: repository variable `FACTORY_SUPERVISOR=off`; `FACTORY_MAX_ACTIVE=0` stops only the launches; the label `factory-hold` excludes one issue; `factory supervise --dry-run` prints the decisions.
+The supervisor's summary lists every issue it left out and why (`blocked by #12`, `label ready-for-human`). Off switch: repository variable `FACTORY_SUPERVISOR=off`; `FACTORY_SUPERVISOR_LOOP=off` keeps it on events and the schedule without the job that dispatches the next run (that job costs Actions minutes on a private repository); `FACTORY_MAX_ACTIVE=0` stops only the launches; the label `factory-hold` excludes one issue; `factory supervise --dry-run` prints the decisions.
 
 ## Account limits
 

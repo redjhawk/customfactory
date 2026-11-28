@@ -4,6 +4,7 @@
 # relaunch does not cure, and, while fewer than FACTORY_MAX_ACTIVE issues are in development, launches the
 # next open issue of a trusted author.
 # Off switch: repository variable FACTORY_SUPERVISOR=off. FACTORY_MAX_ACTIVE=0 stops only the launches.
+# FACTORY_SUPERVISOR_LOOP=off keeps the supervisor on events and the schedule, without the sleeping job below.
 # The label factory-hold excludes one issue.
 # Installed by the agent factory installer. Local edits are kept on update (the new version goes to *.factory-new).
 name: factory-supervisor
@@ -53,7 +54,9 @@ jobs:
   next:
     # The loop: about 15 minutes after this run, dispatch the next one, unless a newer run already carries it.
     needs: supervisor
-    if: ${{ !cancelled() && needs.supervisor.result != 'skipped' && vars.FACTORY_SUPERVISOR != 'off' }}
+    # FACTORY_SUPERVISOR_LOOP=off removes this job: on a private repository it costs about 37,000 Actions minutes a
+    # month (a runner asleep 13 minutes out of 15); the supervisor then runs on events and on the schedule only.
+    if: ${{ !cancelled() && needs.supervisor.result != 'skipped' && vars.FACTORY_SUPERVISOR != 'off' && vars.FACTORY_SUPERVISOR_LOOP != 'off' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:

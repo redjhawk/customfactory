@@ -60,6 +60,25 @@ else
 fi
 grep -qF '.factory-repair/' .gitignore 2>/dev/null && ok ".gitignore ignores the repair context" || warn ".gitignore lacks .factory-repair/ (rerun the installer)"
 
+section "GitHub (secrets and variables of the repository)"
+if command -v gh >/dev/null && slug=$(gh repo view --json nameWithOwner,visibility -q '"\(.nameWithOwner) \(.visibility)"' 2>/dev/null); then
+  read -r repo_name visibility <<<"$slug"
+  if secrets=$(gh secret list -R "$repo_name" --json name -q '.[].name' 2>/dev/null); then
+    for s in FACTORY_TOKEN CLAUDE_CODE_OAUTH_TOKEN; do
+      grep -qx "$s" <<<"$secrets" && ok "secret $s" || err "secret $s missing: see docs/GITHUB.md of the factory"
+    done
+  else
+    warn "cannot list the secrets of $repo_name (needs admin access): check FACTORY_TOKEN and CLAUDE_CODE_OAUTH_TOKEN by hand"
+  fi
+  vars=$(gh variable list -R "$repo_name" --json name,value -q '.[] | "\(.name)=\(.value)"' 2>/dev/null || true)
+  [ -z "$vars" ] || ok "variables: $(tr '\n' ' ' <<<"$vars")"
+  if [ "$visibility" != PUBLIC ] && ! grep -qx 'FACTORY_SUPERVISOR_LOOP=off' <<<"$vars" && ! grep -qx 'FACTORY_SUPERVISOR=off' <<<"$vars"; then
+    warn "$repo_name is ${visibility,,}: the supervisor's loop costs about 37,000 Actions minutes a month there; set FACTORY_SUPERVISOR_LOOP=off"
+  fi
+else
+  warn "gh cannot read this repository on GitHub: secrets and variables not checked"
+fi
+
 section "Instructions and skills (the factory reads them; it never edits or removes them)"
 grep -q '<!-- factory:begin' AGENTS.md 2>/dev/null && ok "AGENTS.md has the factory block" || warn "AGENTS.md has no factory block (rerun the installer)"
 n=$(project_skills | grep -c . || true)

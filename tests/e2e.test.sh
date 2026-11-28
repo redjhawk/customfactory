@@ -22,7 +22,8 @@ cat >"$BIN/gh" <<'EOF'
 #!/usr/bin/env bash
 echo "gh $*" >>"$GHLOG"
 case "$1 $2" in
-  "repo view") echo owner/repo ;;
+  "repo view") if [[ " $* " == *visibility* ]]; then echo "owner/repo PUBLIC"; else echo owner/repo; fi ;;
+  "secret list") printf 'FACTORY_TOKEN\nCLAUDE_CODE_OAUTH_TOKEN\n' ;;
   "issue view")
     if [[ " $* " == *" number,title,body,author,comments "* ]]; then
       echo '{"number":7,"title":"Add items to the cart","body":"As a shopper I want to add items.","author":{"login":"owner"},"comments":[]}'
