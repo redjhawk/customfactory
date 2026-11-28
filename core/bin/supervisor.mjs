@@ -32,10 +32,10 @@
 
 import { execFileSync, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const FACTORY_MARKER = '<!-- agent-factory -->';
 // Names a repository can change: the trigger label, the factory workflow file and its run title, the base branch.
@@ -216,12 +216,22 @@ export function applyGlobalLimit(decisions, now) {
   return decisions.map((d) => (['relaunch', 'repair'].includes(d.action) ? { ...d, action: 'none', why: `usage limit until ${iso(until)}` } : d));
 }
 
+// The account limits of core/limits.tsv (one pattern per provider; lib.sh reads the same file), plus the project's
+// FACTORY_LIMIT_PATTERN.
+export function limitRows() {
+  const file = join(dirname(fileURLToPath(import.meta.url)), '..', 'limits.tsv');
+  return readFileSync(file, 'utf8').split('\n').filter((l) => l && !l.startsWith('#'))
+    .map((l) => l.split('\t')).filter((c) => c.length >= 2).map(([provider, pattern, example = '']) => ({ provider, pattern, example }));
+}
+export const limitRe = (env = process.env) =>
+  new RegExp([...limitRows().map((r) => r.pattern), ...(env.FACTORY_LIMIT_PATTERN ? [env.FACTORY_LIMIT_PATTERN] : [])].join('|'), 'i');
+
 /** Result of the probe agent: ok when it printed the nonce it could only read with Bash. */
-export function classifyProbe({ stdout = '', stderr = '', error } = {}, nonce) {
+export function classifyProbe({ stdout = '', stderr = '', error } = {}, nonce, env = process.env) {
   const out = `${stdout}\n${stderr}`;
   if (out.includes(nonce)) return { ok: true };
   const detail = (out.trim() || String(error ?? 'no output')).split('\n').slice(-30).join('\n');
-  return { ok: false, limit: /hit your (session|usage|weekly) limit/i.test(out), detail };
+  return { ok: false, limit: limitRe(env).test(out), detail };
 }
 
 // ---- launching new issues ----

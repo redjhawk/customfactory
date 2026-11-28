@@ -73,6 +73,8 @@ case "$prompt" in
     else echo '{"steps":[{"step":"Add an item","status":"pass","observed":"1 item"}],"findings":[]}' >"$out"; fi ;;
   *"spec axis"*)
     if [ "$mode" = limit ]; then echo "You've hit your session limit · resets 11:10pm (UTC)"; exit 1; fi
+    # As seen with Claude Code 2.1.332: exit status 0, the limit in an error result.
+    if [ "$mode" = limit-json ]; then echo '{"is_error":true,"result":"You'"'"'ve hit your 5-hour limit · resets 4:40pm (UTC)","api_error_status":429}'; exit 0; fi
     echo '[]' >"$out" ;;
   *"standards axis"*) echo '[{"file":"src/cart.txt","line":1,"category":"nit","body":"name it better"}]' >"$out" ;;
   *"## Review triage"*)
@@ -178,6 +180,12 @@ if FACTORY_LOG_DIR=$WORK/logs22 FACTORY_SECURITY=0 .factory/core/bin/factory run
 rm -f "$GHLOG.mode"
 check "it is reported as a usage limit, so the supervisor waits for the reset" grep -q '"reason":"usage-limit","stage":"review"' "$GHLOG"
 check "with the reset time" grep -q '"resets_at":"' "$GHLOG"
+# A run that dies mid-stage leaves its work uncommitted (on a runner, the checkout dies with it): start clean.
+git reset -q --hard; git clean -fdq
+echo limit-json >"$GHLOG.mode"; : >"$GHLOG"
+if FACTORY_LOG_DIR=$WORK/logs23 FACTORY_SECURITY=0 .factory/core/bin/factory run 23 >"$WORK/run23.log" 2>&1; then ko "an error result with exit status 0 ends the run too"; else ok "an error result with exit status 0 ends the run too"; fi
+rm -f "$GHLOG.mode"
+check "as a usage limit (a 5-hour limit, seen in practice)" grep -q '"reason":"usage-limit","stage":"review"' "$GHLOG"
 
 echo "an unknown stage in state.json"
 G switch -q -c ai-dev/issue-41 main

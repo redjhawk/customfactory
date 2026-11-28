@@ -111,6 +111,12 @@ for v in $(grep -ohE '\$\{?FACTORY_[A-Z_]+' core/bin/*.sh core/bin/supervisor.mj
 done
 expect "every setting the code reads is documented" "$p"
 
+p=""
+while IFS=$'\t' read -r provider _; do
+  grep -qF "| $provider |" core/docs/WORKFLOW.md || p+="limits.tsv names $provider, which WORKFLOW.md's account-limits table does not"$'\n'
+done < <(grep -v '^#' core/limits.tsv)
+expect "WORKFLOW.md lists every provider of limits.tsv" "$p"
+
 echo "evaluation fixtures (no agent)"
 out=$(evals/run.sh --setup-only 2>&1); rc=$?
 expect "every scenario's fixture builds" "$( [ $rc = 0 ] || grep -E '^  (fail|infra)' <<<"$out")"

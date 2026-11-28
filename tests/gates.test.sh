@@ -88,6 +88,21 @@ printf 'Done.\n\n## Permission denials\n- Write: {"file_path":"/abs/docs/x.md"}\
 eq "a retry is told which calls were refused" "$(refused_calls usecases | tr '\n' '|')" '- Write: {"file_path":"/abs/docs/x.md"}|- Bash: {"command":"cd docs"}|'
 eq "nothing when nothing was refused" "$(refused_calls absent)" ""
 
+echo "account limits"
+while IFS=$'\t' read -r provider _ example; do
+  printf '%s\n' "$example" >"$LOG_DIR/limited.log"
+  rc=0; out=$( (die_if_usage_limit limited) 2>&1 ) || rc=$?
+  if [ "$rc" = 1 ] && grep -q 'usage limit' <<<"$out"; then ok "$provider: a usage limit"; else ko "$provider: a usage limit" "$out"; fi
+done < <(grep -v '^#' "$FACTORY_BIN/../limits.tsv")
+for msg in "Error: Reached max turns (150)" "cargo test: 3 tests failed"; do
+  printf '%s\n' "$msg" >"$LOG_DIR/failed.log"
+  rc=0; ( die_if_usage_limit failed ) >/dev/null 2>&1 || rc=$?
+  eq "\"$msg\" is not a usage limit" "$rc" 0
+done
+printf 'my-gateway: budget spent\n' >"$LOG_DIR/gateway.log"
+rc=0; ( FACTORY_LIMIT_PATTERN='budget spent' die_if_usage_limit gateway ) >/dev/null 2>&1 || rc=$?
+eq "FACTORY_LIMIT_PATTERN adds a pattern" "$rc" 1
+
 echo "single writer"
 G commit -q --allow-empty -m base
 echo "**Cart**: a basket" >docs/GLOSSARY.md; mkdir -p docs/adr; echo x >docs/adr/0001-x.md

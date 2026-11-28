@@ -1,6 +1,17 @@
 # Shared helpers of the agent factory. Sourced by factory.sh, repair.sh and doctor.sh; not executable alone.
 # shellcheck shell=bash
 
+# Account limits of the AI behind the agents (Claude Code's "You've hit your 5-hour limit · resets 4:40pm (UTC)",
+# HTTP 429, the rate-limit and quota errors of the best-known providers): one pattern per line in core/limits.tsv,
+# plus the project's own FACTORY_LIMIT_PATTERN. Only the output of a failed agent is matched against it.
+limit_pattern() {
+  local file
+  file="$(dirname -- "${BASH_SOURCE[0]}")/../limits.tsv"
+  { [ ! -f "$file" ] || awk -F'\t' '!/^#/ && NF >= 2 {print $2}' "$file"
+    [ -z "${FACTORY_LIMIT_PATTERN:-}" ] || printf '%s\n' "$FACTORY_LIMIT_PATTERN"
+  } | paste -sd '|'
+}
+
 log() { printf '\n[factory %s] %s\n' "$(date -u +%H:%M:%S)" "$*" >&2; }
 # FAIL_DETAIL is read by the EXIT trap of factory.sh, which reports the stop on the issue.
 # shellcheck disable=SC2034
@@ -298,6 +309,8 @@ $extra"
     --output-format json >"$LOG_DIR/$name.json" 2>"$LOG_DIR/$name.err" \
     || { agent_log "$name"; agent_failed "$name"; }
   agent_log "$name"
+  # claude -p can exit 0 with an error result (a usage limit among them): that agent failed too.
+  if jq -e 'type == "object" and .is_error == true' "$LOG_DIR/$name.json" >/dev/null 2>&1; then agent_failed "$name"; fi
   case $profile in
     # Only the profiles that edit the project delete what they list and lose an edit of the single-writer files.
     # The spec stage is that writer; the merge agent may resolve a conflict in them (both sides kept); the
@@ -389,7 +402,7 @@ json_from_log() {
 die_if_usage_limit() {
   local name limit
   for name in "$@"; do
-    limit="$(grep -m1 -iE "hit your (session|usage|weekly) limit" "$LOG_DIR/$name.log" 2>/dev/null || true)"
+    limit="$(grep -m1 -iE "$(limit_pattern)" "$LOG_DIR/$name.log" 2>/dev/null || true)"
     [ -n "$limit" ] || continue
     # Read by the EXIT trap of factory.sh.
     # shellcheck disable=SC2034
