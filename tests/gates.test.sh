@@ -18,6 +18,9 @@ R=$WORK/repo; mkdir -p "$R"; cd "$R"
 G init -q -b main
 mkdir -p .agents/skills/team-style docs/specifications/cart src
 printf -- '---\nname: team-style\ndescription: "Our style rules."\n---\nTabs.\n' >.agents/skills/team-style/SKILL.md
+mkdir -p .agents/skills/grill-me .agents/skills/noisy
+printf -- '---\nname: grill-me\ndescription: Interview the user.\ndisable-model-invocation: true\n---\nAsk.\n' >.agents/skills/grill-me/SKILL.md
+printf -- '---\nname: noisy\ndescription: Not for this project.\n---\nX.\n' >.agents/skills/noisy/SKILL.md
 printf '| FR-CART-001 | existing |\n' >docs/specifications/cart/functional.md
 echo 'export const a = 1' >src/a.ts
 G add -A; G commit -q -m init; G remote add origin "$WORK/origin.git"; G push -q origin main
@@ -26,6 +29,7 @@ cat >.factory/config.sh <<'EOF'
 FACTORY_BASE_BRANCH=main
 FACTORY_CODE_PATHS=("src/**" "tests/**")
 FACTORY_CODE_COMMANDS=("Bash(npm test:*)")
+FACTORY_SKILL_EXCLUDE="noisy"
 project_tests() { [ ! -f FAIL ]; }
 EOF
 mkdir -p .factory/local/prompts; echo "Always cite the ticket." >.factory/local/prompts/spec.md
@@ -49,6 +53,10 @@ echo "project skills"
 skills=$(project_skills)
 check "the project's skills are listed with their description" grep -qF '`.agents/skills/team-style/SKILL.md`: Our style rules.' <<<"$skills"
 check "the factory's own skills are listed apart" nope grep -q factory- <<<"$skills"
+check "user-invoked skills are left out: an unattended stage cannot follow them" nope grep -q grill-me <<<"$skills"
+check "FACTORY_SKILL_EXCLUDE leaves a skill out" nope grep -q noisy <<<"$skills"
+eq "and both are known, with the reason" "$(all_skills | awk -F'\t' '$3 != "" {print $2 ":" $3}' | sort | tr '\n' ' ')" "grill-me:user-invoked noisy:FACTORY_SKILL_EXCLUDE "
+check "the run context names the test files that lock" grep -qF 'Test files: the paths that match the extended regex' <<<"$(ISSUE=7 run_context)"
 
 echo "prompts"
 p=$(stage_prompt spec)

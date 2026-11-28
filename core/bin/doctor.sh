@@ -60,8 +60,10 @@ grep -qF '.factory-repair/' .gitignore 2>/dev/null && ok ".gitignore ignores the
 section "Instructions and skills (the factory reads them; it never edits or removes them)"
 grep -q '<!-- factory:begin' AGENTS.md 2>/dev/null && ok "AGENTS.md has the factory block" || warn "AGENTS.md has no factory block (rerun the installer)"
 n=$(project_skills | grep -c . || true)
-if [ "$n" -gt 0 ]; then ok "$n project skill(s) found, listed in every agent prompt:"; project_skills | sed 's/^/          /'
-else warn "no project skill found in: $FACTORY_SKILL_DIRS (FACTORY_SKILL_DIRS)"; fi
+if [ "$n" -gt 0 ]; then ok "$n project skill(s) listed in every agent prompt:"; project_skills | sed 's/^/          /'
+else warn "no project skill to list, in: $FACTORY_SKILL_DIRS (FACTORY_SKILL_DIRS)"; fi
+left=$(all_skills | awk -F'\t' '$3 != "" {print $2 " (" $3 ")"}' | tr '\n' ' ')
+[ -z "$left" ] || ok "left out of the prompts: $left"
 for f in "$FACTORY_SKILLS_DIR"/factory-*/SKILL.md; do [ -f "$f" ] && ok "factory skill $f"; done
 for f in "$FACTORY_HOME"/local/prompts/*.md; do
   [ -f "$f" ] || continue

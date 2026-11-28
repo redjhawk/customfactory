@@ -79,20 +79,40 @@ skill_dir_pattern() { # the configured skill folders, as an anchored regex
 
 # ---- project skills ----
 #
-# The factory adapts to what the repository already has: every skill found in FACTORY_SKILL_DIRS is listed in
-# each agent's prompt with its description, and its rules apply. The factory's own skills (factory-*) are
-# listed apart. Nothing here edits or removes a skill.
-project_skills() {
-  local d f name desc
+# The factory adapts to what the repository already has: every skill found in FACTORY_SKILL_DIRS that an agent may
+# use on its own is listed in each agent's prompt with its description, and its rules apply. Left out: user-invoked
+# skills (disable-model-invocation: true), which are processes a person starts by hand and that an unattended
+# stage cannot follow; the names in FACTORY_SKILL_EXCLUDE; and the factory's own skills (factory-*), listed apart.
+# Nothing here edits or removes a skill.
+
+skill_field() { # skill_field <SKILL.md> <field>: a frontmatter value, unquoted
+  awk -v k="$2" 'NR == 1 && $0 != "---" {exit} NR > 1 && $0 == "---" {exit}
+    index($0, k ":") == 1 {v = substr($0, length(k) + 2); sub(/^[[:space:]]+/, "", v); gsub(/^["'"'"']|["'"'"']$/, "", v); print v; exit}' "$1"
+}
+
+# all_skills: "<path>\t<name>\t<why left out, or nothing>" for every project skill, once per name.
+all_skills() {
+  local d f name why
   for d in $FACTORY_SKILL_DIRS; do
     [ -d "$d" ] || continue
     find "$d" -mindepth 2 -maxdepth 3 -name SKILL.md -not -path '*/node_modules/*' 2>/dev/null
   done | sort -u | while IFS= read -r f; do
     name=$(basename "$(dirname "$f")")
     case $name in factory-*) continue ;; esac
-    desc=$(awk 'NR==1 && $0!="---" {exit} NR>1 && $0=="---" {exit} /^description:/ {sub(/^description:[[:space:]]*/, ""); gsub(/^["'\'']|["'\'']$/, ""); print; exit}' "$f")
+    why=""
+    if [ "$(skill_field "$f" disable-model-invocation)" = true ]; then why="user-invoked"
+    elif [[ " ${FACTORY_SKILL_EXCLUDE//,/ } " == *" $name "* ]]; then why="FACTORY_SKILL_EXCLUDE"; fi
+    printf '%s\t%s\t%s\n' "$f" "$name" "$why"
+  done | awk -F'\t' '!seen[$2]++'
+}
+
+project_skills() { # the skills listed in the agents' prompts, with their description
+  local f name why desc
+  all_skills | while IFS=$'\t' read -r f name why; do
+    [ -z "$why" ] || continue
+    desc=$(skill_field "$f" description)
     printf -- '- `%s`: %s\n' "$f" "${desc:-(no description)}"
-  done | awk '!seen[$0]++'
+  done
 }
 
 # ---- state (<change folder>/state.json on the work branch) ----
@@ -248,6 +268,7 @@ run_context() {
 - Documentation root: $FACTORY_DOCS (specifications in $SPEC_DIR, use cases in $USECASE_DIR, glossary $GLOSSARY, decisions $ADR_DIR)
 - API contract: ${FACTORY_API_CONTRACT:-none}
 - Paths the code stages may edit: ${FACTORY_CODE_PATHS[*]}
+- Test files: the paths that match the extended regex \`$FACTORY_TEST_FILE_PATTERN\`. They are locked after the tests stage, and a test in any other file is never locked or checked by the gates
 
 ## Project skills (their rules apply to your work)
 $(project_skills)

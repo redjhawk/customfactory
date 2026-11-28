@@ -500,6 +500,7 @@ $(tail -30 "$LOG_DIR/system.log")
 \`\`\`"
   fi
   run_agent verify verify "- System under test: ${FACTORY_VERIFY_URL:-started by project_start; see the stack description}
+- System log (its output since it started): $LOG_DIR/system.log
 - Feature path: $CHANGE_DIR/feature-path.md
 - Write your report to $CHANGE_DIR/verify.json"
   kill -- -"$pid" 2>/dev/null || kill "$pid" 2>/dev/null || true
