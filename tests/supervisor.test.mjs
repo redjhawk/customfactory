@@ -360,3 +360,11 @@ esac
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a declined request and a missing dependency wait for the owner: no retry, no repair', () => {
+  for (const reason of ['declined', 'dependency']) {
+    const d = decide(snapshot({ runs: [run(30, 'success')], comments: [stop(20, { reason, stage: reason === 'declined' ? 'spec' : 'implement', round: 0 })] }));
+    assert.deepEqual([d.action, d.busy], ['none', false], reason);
+    assert.match(d.why, /needs the owner/);
+  }
+});

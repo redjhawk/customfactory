@@ -151,6 +151,7 @@ stop_for_user() {
   case "$2" in
     base-bug) next="The supervisor resumes it when that issue is closed." ;;
     blocked-env|merge-failed) next="The supervisor retries it; you can also answer in a comment." ;;
+    dependency) next="Answer in a comment once the dependency is on the base branch." ;;
     *) next="Answer in a comment to resume it." ;;
   esac
   printf '%s\n\n_Agent factory, stage `%s`. %s_\n' "$3" "$(state_get stage)" "$next" | issue_comment "$(stop_marker "$2" "${4:-}")"
@@ -180,7 +181,7 @@ run_stage() {
   local name=$1 profile=$2 gate=$3 extra=${4:-} attempt out feedback=""
   for attempt in $(seq 1 "$STAGE_ATTEMPTS"); do
     run_agent "$name" "$profile" "$extra$feedback"
-    [ "$name" != spec ] || stop_if_questions
+    [ "$name" != spec ] || { stop_if_declined; stop_if_questions; }
     if out=$(run_gate "$gate" 2>&1); then return 0; fi
     log "attempt $attempt of $name failed $gate: $(gate_log <<<"$out" | tail -1)"
     feedback="
@@ -190,6 +191,15 @@ $(gate_log <<<"$out" | tail -40)
 \`\`\`"
   done
   gate_failed "$gate" "$out"
+}
+
+stop_if_declined() {
+  [ -s "$CHANGE_DIR/declined.md" ] || return 0
+  stop_for_user needs-input declined "## The specification stage declines this request
+
+$(cat "$CHANGE_DIR/declined.md")
+
+Answer in a comment (for example with the change that makes it buildable, or to confirm it should be built anyway) to resume it."
 }
 
 stop_if_questions() {
@@ -393,9 +403,16 @@ stage_implement() {
 $feedback"
     discard_test_edits
     if [ -s "$CHANGE_DIR/blocked.md" ]; then
-      # Not a test of this change: the environment or the base branch. Stay at implement.
+      # Not a test of this change: the environment, the base branch or a missing dependency. Stay at implement.
       blocked=$(cat "$CHANGE_DIR/blocked.md")
       rm -f "$CHANGE_DIR/blocked.md"
+      if grep -qiE '^Category:[[:space:]]*dependency' <<<"$blocked"; then
+        stop_for_user needs-human dependency "The developer needs a dependency the project does not have (dependency manifests are the owner's):
+
+$blocked
+
+Add it on \`$FACTORY_BASE_BRANCH\` (or say in a comment how to do without it), then answer here: the run resumes at \`implement\` with the same tests."
+      fi
       if grep -qiE '^Category:[[:space:]]*base-branch' <<<"$blocked"; then
         rc=0; out=$(base_suite 2>&1) || rc=$?
         case $rc in

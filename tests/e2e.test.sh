@@ -39,8 +39,10 @@ cat >"$BIN/claude" <<'EOF'
 prompt=$2
 change=$(sed -n 's/^- Change folder: \([^ ]*\).*/\1/p' <<<"$prompt" | head -1)
 out=$(sed -n 's/^- Write your \(findings\|decisions\|report\|summary\) to \(.*\)$/\2/p' <<<"$prompt" | head -1)
+mode=$(cat "$GHLOG.mode" 2>/dev/null)
 case "$prompt" in
   *"## Functional specifier"*)
+    if [ "$mode" = decline ]; then echo "Crosses SCOPE.md: payments are out of scope." >"$change/declined.md"; echo '{"result":"declined"}'; exit 0; fi
     mkdir -p docs/specifications/cart
     printf '# Cart\n\n| FR-CART-001 | The shopper adds an item; the cart shows it. |\n' >docs/specifications/cart/functional.md
     echo "**Cart**: the items a shopper chose." >docs/GLOSSARY.md
@@ -51,7 +53,9 @@ case "$prompt" in
   *"## Test designer"*) printf '| TC-001 | FR-CART-001 | unit | Given an empty cart, When add, Then 1 item |\n' >"$change/testcases.md" ;;
   *"## Technical specifier"*) echo "technical" >docs/specifications/cart/technical.md ;;
   *"## Test author"*) printf '# TC-001 the cart shows the added item\ngrep -q implemented src/cart.txt\n' >src/cart.test.sh ;;
-  *"## Developer"*) echo implemented >src/cart.txt
+  *"## Developer"*)
+    if [ "$mode" = dependency ]; then printf 'Category: dependency\nThe cart needs a money library (decimal.js 10) for FR-CART-001.\n' >"$change/blocked.md"; echo '{"result":"blocked"}'; exit 0; fi
+    echo implemented >src/cart.txt
     if [ -f "$change/../../../.verify-scenario" ]; then mkdir -p db/migrations; echo 'ALTER TABLE cart ADD COLUMN qty int;' >db/migrations/002.sql; fi ;;
   *"## Verifier"*)
     n=$(cat "$GHLOG.verify" 2>/dev/null || echo 0); echo $((n + 1)) >"$GHLOG.verify"
@@ -113,6 +117,19 @@ check "the second verify passed" grep -q 'test(verify): feature path passes for 
 left=$(pgrep -af 'sleep 6[0]' || true); check "the system was stopped after verify" test -z "$left"; [ -z "$left" ] || echo "       left: $left"
 check "the migration stops the merge for a human" grep -q '"reason":"one-way"' "$GHLOG"
 check "nothing was merged" bash -c "! grep -q '^gh pr merge' '$GHLOG'"
+
+echo "stops that only the owner can resolve"
+for mode in decline dependency; do
+  echo "$mode" >"$GHLOG.mode"; : >"$GHLOG"
+  n=$([ "$mode" = decline ] && echo 20 || echo 21)
+  if FACTORY_LOG_DIR=$WORK/logs$n FACTORY_SECURITY=0 .factory/core/bin/factory run "$n" >"$WORK/run$n.log" 2>&1; then ok "a $mode stop ends the run without error"
+  else ko "a $mode stop ends the run without error"; tail -20 "$WORK/run$n.log"; fi
+  cp "$GHLOG" "$WORK/gh-$mode.log"
+done
+rm -f "$GHLOG.mode"
+check "a declined request stops at spec, for the owner" grep -q '"reason":"declined","stage":"spec"' "$WORK/gh-decline.log"
+check "a missing dependency stops at implement, for a human" grep -q '"reason":"dependency","stage":"implement"' "$WORK/gh-dependency.log"
+check "with the label factory:needs-human" grep -q 'add-label factory:needs-human' "$WORK/gh-dependency.log"
 
 echo "doctor"
 G switch -q main
