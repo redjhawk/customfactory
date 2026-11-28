@@ -7,8 +7,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import {
-  applyGlobalLimit, classify, classifyProbe, decide, FACTORY_MARKER, freeSlots, HOLD_LABEL, labeledAt, launchCandidates,
-  launchQueue, parseRanking, rankPrompt,
+  applyGlobalLimit, blockersInBody, classify, classifyProbe, decide, FACTORY_MARKER, freeSlots, HOLD_LABEL, labeledAt, launchCandidates,
+  launchQueue, parseRanking, queueRules, rankPrompt, unblocked, blockersOf,
 } from '../core/bin/supervisor.mjs';
 
 const NOW = '2026-11-22T12:00:00Z';
@@ -231,7 +231,39 @@ test('only issues of trusted authors that never were in the factory and are not 
     issue(5, { labels: [HOLD_LABEL] }), issue(6, { labels: ['wontfix'] }), issue(7, { labels: ['question'] }),
     issue(8, { labels: ['factory-infra'] }), issue(9, { labels: ['bug', 'priority:high'] }),
   ];
-  assert.deepEqual(launchCandidates(issues, ['owner']).map((i) => i.number), [1, 9]);
+  assert.deepEqual(launchCandidates(issues, ['owner']).candidates.map((i) => i.number), [1, 9]);
+});
+
+test('issues triaged for a human or not ready are not launched, and say why', () => {
+  const issues = [issue(1, { labels: ['ready-for-agent'] }), issue(2, { labels: ['ready-for-human'] }), issue(3, { labels: ['needs-info'] }),
+    issue(4, { labels: ['needs-triage'] }), issue(5), issue(6, { labels: ['blocked-upstream'] })];
+  const plain = launchCandidates(issues, ['owner'], queueRules({}));
+  assert.deepEqual(plain.candidates.map((i) => i.number), [1, 5, 6]);
+  assert.deepEqual(plain.skipped, [{ number: 2, why: 'label ready-for-human' }, { number: 3, why: 'label needs-info' }, { number: 4, why: 'label needs-triage' }]);
+  const strict = launchCandidates(issues, ['owner'], queueRules({ FACTORY_QUEUE_LABEL: 'ready-for-agent', FACTORY_QUEUE_SKIP_LABELS: 'blocked-upstream, ' }));
+  assert.deepEqual(strict.candidates.map((i) => i.number), [1]);
+  assert.deepEqual(strict.skipped.find((s) => s.number === 5), { number: 5, why: 'no label ready-for-agent' });
+  assert.deepEqual(strict.skipped.find((s) => s.number === 6), { number: 6, why: 'label blocked-upstream' });
+});
+
+test('the blockers an issue body declares: sections and leading words, not other references', () => {
+  const body = [
+    'Builds on the registration of #12.',               // a reference, not a blocker
+    '', '## Blocked by', '', '- #12', '- #9 (merged)', '', '## Related', '', '- #40',
+    'Depends on #7 and #8', '**Blocked by** #3', 'See also #41; requires review',
+  ].join('\n');
+  assert.deepEqual(blockersInBody(body).sort((a, b) => a - b), [3, 7, 8, 9, 12]);
+  assert.deepEqual(blockersInBody('### Depends on\n#5\n### Notes\n#6'), [5]);
+  assert.deepEqual(blockersInBody(''), []);
+  assert.deepEqual(blockersInBody(undefined), []);
+});
+
+test('an issue with an open blocker waits; closed blockers and self-references do not block', () => {
+  const blockers = { 12: [{ number: 11, state: 'CLOSED' }], 13: [{ number: 12, state: 'OPEN' }, { number: 9, state: 'CLOSED' }],
+    14: [{ number: 14, state: 'OPEN' }], 15: [{ number: 12, state: 'OPEN' }, { number: 12, state: 'OPEN' }] };
+  const r = unblocked([issue(12), issue(13), issue(14), issue(15), issue(16)], (i) => blockers[i.number] ?? []);
+  assert.deepEqual(r.ready.map((i) => i.number), [12, 14, 16]);
+  assert.deepEqual(r.blocked, [{ number: 13, why: 'blocked by #12' }, { number: 15, why: 'blocked by #12' }]);
 });
 
 test('the owner\'s priority labels come before the agent\'s order, and age breaks what it left out', () => {
@@ -300,6 +332,31 @@ test('lib.sh deletes the files listed in delete.txt that the profile may edit, a
     assert.ok(!existsSync(join(dir, 'doc/changes/x/delete.txt')), 'the list is not committed');
     assert.equal(execFileSync('git', ['ls-files', 'internal'], { cwd: dir, encoding: 'utf8' }), 'internal/skills/s/SKILL.md\n');
   } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('blockers come from GitHub\'s dependencies and from the body, with the state of each', () => {
+  // A gh stub answering the two API calls the supervisor makes: an issue's native blockers and an issue's state.
+  const dir = mkdtempSync(join(tmpdir(), 'gh-deps-'));
+  writeFileSync(join(dir, 'gh'), `#!/usr/bin/env bash
+case "$2" in
+  repos/o/r/issues/13/dependencies/blocked_by) echo '[{"number": 12, "state": "open"}]' ;;
+  repos/o/r/issues/14/dependencies/blocked_by) echo 'Not Found' >&2; exit 1 ;;
+  repos/o/r/issues/20) echo '{"number": 20, "state": "closed"}' ;;
+  repos/o/r/issues/21) echo '{"number": 21, "state": "open"}' ;;
+  *) echo "unexpected $*" >&2; exit 1 ;;
+esac
+`, { mode: 0o755 });
+  const path = process.env.PATH;
+  process.env.PATH = `${dir}:${path}`;
+  try {
+    const of = blockersOf('o/r', [issue(13), issue(14), issue(30)]);
+    assert.deepEqual(of(issue(13, { body: '## Blocked by\n- #20\n- #30' })),
+      [{ number: 12, state: 'OPEN' }, { number: 20, state: 'CLOSED' }, { number: 30, state: 'OPEN' }], 'an open issue of the list needs no call');
+    assert.deepEqual(of(issue(14, { body: 'Depends on #21' })), [{ number: 21, state: 'OPEN' }], 'no dependencies API: the body still counts');
+  } finally {
+    process.env.PATH = path;
     rmSync(dir, { recursive: true, force: true });
   }
 });
