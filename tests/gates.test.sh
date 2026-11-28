@@ -60,8 +60,12 @@ echo "tool profiles"
 eq "code agents edit only the configured paths" "$(tools_for code | tr ',' '\n' | grep '^Edit' | tr '\n' ' ')" \
   "Edit(docs/specifications/**) Edit(src/**) Edit(tests/**) Edit($CHANGE_DIR/**) "
 eq "code agents run only the configured commands" "$(tools_for code | tr ',' '\n' | grep '^Bash' | grep -v '^Bash(git \|^Bash(date' | tr '\n' ' ')" "Bash(npm test:*) "
-check "only the spec stage may write the glossary and the decisions" test -z "$(denied_for spec)"
-eq "the other stages are denied them" "$(denied_for docs)" "Edit(docs/GLOSSARY.md),Edit(docs/adr/**)"
+check "only the spec stage may write the glossary and the decisions" nope grep -q 'GLOSSARY' <<<"$(denied_for spec)"
+eq "the other stages are denied them" "$(denied_for docs | tr ',' '\n' | grep '^Edit' | tr '\n' ' ')" "Edit(docs/GLOSSARY.md) Edit(docs/adr/**) "
+for p in spec docs code review verify merge; do
+  check "$p agents cannot read the environment of processes or the logins on the runner" \
+    grep -qF 'Read(//proc/**),Read(//sys/**),Read(~/.config/gh/**),Read(~/.git-credentials),Read(~/.claude/**)' <<<"$(denied_for "$p")"
+done
 
 echo "single writer"
 G commit -q --allow-empty -m base

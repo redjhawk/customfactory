@@ -114,5 +114,16 @@ left=$(pgrep -af 'sleep 6[0]' || true); check "the system was stopped after veri
 check "the migration stops the merge for a human" grep -q '"reason":"one-way"' "$GHLOG"
 check "nothing was merged" bash -c "! grep -q '^gh pr merge' '$GHLOG'"
 
+echo "doctor"
+G switch -q main
+rc=0; doctor=$(.factory/core/bin/factory doctor 2>&1) || rc=$?
+check "doctor passes on a healthy repository" test "$rc" = 0
+check "it lists the project's skills and the factory's" grep -q 'factory skill .agents/skills/factory-request/SKILL.md' <<<"$doctor"
+check "it sees no credential in .git/config" grep -q 'ok    .git/config holds no credential' <<<"$doctor"
+git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic dG9rZW4="
+rc=0; doctor=$(.factory/core/bin/factory doctor 2>&1) || rc=$?
+check "a token left in .git/config is an error" bash -c "[ $rc = 1 ] && grep -q 'ERROR .git/config holds a credential' <<<'$doctor'"
+git config --local --unset http.https://github.com/.extraheader
+
 printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
 [ "$FAILS" -eq 0 ]
