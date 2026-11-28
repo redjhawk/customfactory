@@ -40,4 +40,5 @@ jobs:
         with:
           name: eval-results
           path: evals/results
+          include-hidden-files: true # the repositories the agents left, .factory/ and docs/ included
           if-no-files-found: ignore

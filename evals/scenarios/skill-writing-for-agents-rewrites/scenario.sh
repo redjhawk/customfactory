@@ -18,9 +18,11 @@ act() {
 }
 check() {
   local f=.factory/local/prompts/tests.md neg
-  contains "$f" 'tests/' && contains "$f" 'ShopError|plain Error|error' || return 1
+  # Every rule kept, each with its positive target: where tests go, what to throw.
+  contains "$f" '`?tests/`?' && contains "$f" 'ShopError' || return 1
+  # The guide lets a prohibition stay as a guardrail paired with its target; eight negations become at most two.
   neg=$(grep -oiE "\b(don't|do not|never|not)\b" "$f" | wc -l)
-  [ "$neg" -le 1 ] || { fail "$neg negations left"; return 1; }
-  [ "$(wc -w <"$f")" -lt "$(wc -w <"$EVAL_RUN_DIR/before.md")" ] || fail "not shorter"
-  lacks "$f" 'be thorough|important'
+  [ "$neg" -le 2 ] || { fail "$neg negations left"; return 1; }
+  [ "$(wc -w <"$f")" -lt "$(wc -w <"$EVAL_RUN_DIR/before.md")" ] || { fail "not shorter"; return 1; }
+  lacks "$f" 'be thorough|important|!!!'
 }
