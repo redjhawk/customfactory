@@ -56,7 +56,8 @@ project_tests() { npm test && npm run build; }
 
 # ---- verify stage: an agent drives the feature path on the running system ----
 # Define project_start to enable it. It runs in the background, without credentials, and is stopped afterwards.
-# project_start() { npm run build && PORT=4173 npm run preview; }
-# project_ready() { curl -fs http://localhost:4173 >/dev/null; }
+# project_start() { npm run build && PORT=4173 npm run preview; }   # in the foreground, or one that returns (docker compose up -d)
+# project_ready() { curl -fs http://localhost:4173 >/dev/null; }    # polled until it succeeds (FACTORY_VERIFY_WAIT checks, 2 s apart)
+# project_stop() { docker compose down; }                           # only for a system that project_start left running elsewhere
 # FACTORY_VERIFY_URL=http://localhost:4173
 # FACTORY_VERIFY_COMMANDS=("Bash(npx playwright-cli:*)" "Bash(curl:*)")

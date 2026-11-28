@@ -32,6 +32,9 @@ for p in "${FACTORY_CODE_PATHS[@]}"; do
   case $p in *\**) q="${p%%\**}x" ;; *) q=$p ;; esac # a glob is checked through a path inside it
   is_sensitive "$q" && err "FACTORY_CODE_PATHS entry $p is a sensitive path: agents would edit what the factory never merges"
 done
+if declare -F project_start >/dev/null && ! declare -F project_ready >/dev/null; then
+  warn "project_start without project_ready: the verify stage takes the system as up when project_start still runs after 3 seconds"
+fi
 declare -F project_start >/dev/null && ok "verify stage enabled (project_start defined)" || warn "verify stage disabled: define project_start (and project_ready) to drive the feature path on the running system"
 [ -z "$FACTORY_SKIP_STAGES" ] || ok "skipped stages: $FACTORY_SKIP_STAGES"
 

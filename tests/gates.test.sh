@@ -75,6 +75,18 @@ for p in spec docs code review verify merge; do
     grep -qF 'Read(//proc/**),Read(//sys/**),Read(~/.config/gh/**),Read(~/.git-credentials),Read(~/.claude/**)' <<<"$(denied_for "$p")"
 done
 
+echo "merge conflicts in single-writer files"
+MERGE_FILES="docs/GLOSSARY.md src/a.ts"
+check "the merge agent may resolve a conflict in the glossary" grep -qF 'Edit(docs/GLOSSARY.md)' <<<"$(tools_for merge)"
+check "it is not denied it" nope grep -q 'GLOSSARY' <<<"$(denied_for merge)"
+unset MERGE_FILES
+
+echo "refused tool calls"
+mkdir -p "$WORK/logs"; LOG_DIR=$WORK/logs
+printf 'Done.\n\n## Permission denials\n- Write: {"file_path":"/abs/docs/x.md"}\n- Bash: {"command":"cd docs"}\n' >"$LOG_DIR/usecases.log"
+eq "a retry is told which calls were refused" "$(refused_calls usecases | tr '\n' '|')" '- Write: {"file_path":"/abs/docs/x.md"}|- Bash: {"command":"cd docs"}|'
+eq "nothing when nothing was refused" "$(refused_calls absent)" ""
+
 echo "single writer"
 G commit -q --allow-empty -m base
 echo "**Cart**: a basket" >docs/GLOSSARY.md; mkdir -p docs/adr; echo x >docs/adr/0001-x.md

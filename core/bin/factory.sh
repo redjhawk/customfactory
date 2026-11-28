@@ -96,6 +96,7 @@ FAIL_REASON=error FAIL_EXTRA='{}' FAIL_DETAIL='' FAIL_COMMAND=''
 report_failure() {
   local code=$? detail
   set +e
+  [ -z "${SYSTEM_PID:-}" ] || stop_system # a run that dies during verify leaves no system behind
   [ "$code" -ne 0 ] && [ "${FACTORY_PUSH:-1}" = 1 ] || return 0
   detail=${FAIL_DETAIL:-"\`${FAIL_COMMAND:-?}\` failed with exit status $code"}
   if [ "$FAIL_REASON" = usage-limit ]; then
@@ -112,7 +113,7 @@ run_link() { [ -z "${GITHUB_RUN_ID:-}" ] || echo "Run: $GITHUB_SERVER_URL/$GITHU
 set -E # the ERR trap also runs in functions
 trap 'FAIL_COMMAND=$BASH_COMMAND' ERR
 trap report_failure EXIT
-trap 'trap - EXIT; exit 130' INT TERM
+trap 'trap - EXIT; [ -z "${SYSTEM_PID:-}" ] || stop_system; exit 130' INT TERM
 
 # ---- stage transitions ----
 
@@ -178,7 +179,7 @@ $(gate_log <<<"$2" | tail -30)
 # An agent stage, run again with the gate's output while the gate fails (STAGE_ATTEMPTS): agents sometimes
 # miss one item that a gate checks, such as a requirement without a test case.
 run_stage() {
-  local name=$1 profile=$2 gate=$3 extra=${4:-} attempt out feedback=""
+  local name=$1 profile=$2 gate=$3 extra=${4:-} attempt out feedback="" refused
   for attempt in $(seq 1 "$STAGE_ATTEMPTS"); do
     run_agent "$name" "$profile" "$extra$feedback"
     [ "$name" != spec ] || { stop_if_declined; stop_if_questions; }
@@ -188,6 +189,12 @@ run_stage() {
 - Attempt $((attempt + 1)) of $STAGE_ATTEMPTS. The previous attempt failed the \`$gate\` gate. Keep its work and fix what the gate reports:
 \`\`\`
 $(gate_log <<<"$out" | tail -40)
+\`\`\`"
+    refused=$(refused_calls "$name")
+    [ -z "$refused" ] || feedback+="
+- These tool calls of the previous attempt were refused by its permissions. Use the paths and commands your stage is allowed, with paths relative to the repository root:
+\`\`\`
+$refused
 \`\`\`"
   done
   gate_failed "$gate" "$out"
@@ -393,7 +400,7 @@ EOF
 }
 
 stage_implement() {
-  local attempt feedback="" out blocked rc returns
+  local attempt feedback="" out blocked rc returns refused
   discard_test_edits
   sync_base
   [ ! -s "$CHANGE_DIR/blocking.md" ] || feedback="Fix the blocking findings in $CHANGE_DIR/blocking.md."
@@ -462,6 +469,12 @@ The next run rewrites the tests (stage \`tests\`)."
 $(cat "$LOG_DIR/green-gate.txt")
 \`\`\`
 "
+    refused=$(refused_calls implement)
+    [ -z "$refused" ] || feedback+="These tool calls of the previous attempt were refused by its permissions; use the commands and paths your stage is allowed (run context), with paths relative to the repository root:
+\`\`\`
+$refused
+\`\`\`
+"
     [ ! -s "$CHANGE_DIR/blocking.md" ] || feedback+="Also fix the blocking findings in $CHANGE_DIR/blocking.md."
   done
   stop_for_user needs-input gate "The implementation did not pass the tests after $MAX_ATTEMPTS attempts. Last gate output:
@@ -471,39 +484,65 @@ $(cat "$LOG_DIR/green-gate.txt")
 If a locked test is wrong, say how it should change." '{"gate": "gate_green"}'
 }
 
+# start_system: project_start in the background, without credentials, in its own process group (job control), and
+# wait until project_ready says it serves. project_start may keep running (a server in the foreground) or return
+# once the system runs elsewhere (docker compose up -d); then project_ready decides, and project_stop stops it.
+# Without project_ready, the system is taken as up when project_start is still running after a few seconds.
+SYSTEM_PID=""
+start_system() {
+  local ready=0 rc
+  set -m
+  ( unset -v GH_TOKEN GITHUB_TOKEN FACTORY_GH_TOKEN CLAUDE_CODE_OAUTH_TOKEN ANTHROPIC_API_KEY DEV_TOKEN
+    project_start ) >"$LOG_DIR/system.log" 2>&1 &
+  SYSTEM_PID=$!
+  set +m
+  for _ in $(seq 1 "${FACTORY_VERIFY_WAIT:-60}"); do
+    if declare -F project_ready >/dev/null; then
+      if project_ready >/dev/null 2>&1; then ready=1; break; fi
+      if ! kill -0 "$SYSTEM_PID" 2>/dev/null; then
+        rc=0; wait "$SYSTEM_PID" || rc=$?
+        [ "$rc" = 0 ] || break # project_start failed; a start that returned 0 may have started the system elsewhere
+      fi
+    else
+      sleep 3
+      kill -0 "$SYSTEM_PID" 2>/dev/null && ready=1
+      break
+    fi
+    sleep 2
+  done
+  [ $ready = 1 ] && return 0
+  stop_system
+  stop_for_user blocked blocked-env "The system did not start for the verify stage (project_start / project_ready in .factory/config.sh). Last lines of its log:
+\`\`\`
+$(tail -30 "$LOG_DIR/system.log")
+\`\`\`"
+}
+
+stop_system() {
+  if declare -F project_stop >/dev/null; then
+    ( unset -v GH_TOKEN GITHUB_TOKEN FACTORY_GH_TOKEN CLAUDE_CODE_OAUTH_TOKEN ANTHROPIC_API_KEY DEV_TOKEN
+      project_stop ) >>"$LOG_DIR/system.log" 2>&1 || log "project_stop failed (see $LOG_DIR/system.log)"
+  fi
+  [ -z "$SYSTEM_PID" ] || kill -- -"$SYSTEM_PID" 2>/dev/null || kill "$SYSTEM_PID" 2>/dev/null || true
+  SYSTEM_PID=""
+}
+
 # Verify: the system really runs, and an agent drives the change's feature path through its primary surface
 # (the UI, the CLI, the API). It catches what tests with mocks cannot: the tiers that never met.
 stage_verify() {
-  local pid ready=0 returns
+  local returns
   if [ -s "$CHANGE_DIR/no-feature-path.md" ]; then
     log "verify: skipped ($CHANGE_DIR/no-feature-path.md)"
     advance "chore(factory): no feature path for #$ISSUE"
     return
   fi
   rm -f "$CHANGE_DIR/verify.json"
-  # Job control gives the system its own process group, so stopping it stops every process it started.
-  set -m
-  ( unset -v GH_TOKEN GITHUB_TOKEN FACTORY_GH_TOKEN CLAUDE_CODE_OAUTH_TOKEN ANTHROPIC_API_KEY DEV_TOKEN
-    project_start ) >"$LOG_DIR/system.log" 2>&1 &
-  pid=$!
-  set +m
-  for _ in $(seq 1 "${FACTORY_VERIFY_WAIT:-60}"); do
-    if ! kill -0 "$pid" 2>/dev/null; then break; fi
-    if ! declare -F project_ready >/dev/null || project_ready >/dev/null 2>&1; then ready=1; break; fi
-    sleep 2
-  done
-  if [ $ready = 0 ]; then
-    kill -- -"$pid" 2>/dev/null || kill "$pid" 2>/dev/null || true
-    stop_for_user blocked blocked-env "The system did not start for the verify stage (project_start / project_ready in .factory/config.sh). Last lines of its log:
-\`\`\`
-$(tail -30 "$LOG_DIR/system.log")
-\`\`\`"
-  fi
+  start_system
   run_agent verify verify "- System under test: ${FACTORY_VERIFY_URL:-started by project_start; see the stack description}
 - System log (its output since it started): $LOG_DIR/system.log
 - Feature path: $CHANGE_DIR/feature-path.md
 - Write your report to $CHANGE_DIR/verify.json"
-  kill -- -"$pid" 2>/dev/null || kill "$pid" 2>/dev/null || true
+  stop_system
   json_from_log verify "$CHANGE_DIR/verify.json"
   if run_gate gate_verify >"$LOG_DIR/verify-gate.txt" 2>&1; then
     advance "test(verify): feature path passes for #$ISSUE"
@@ -576,7 +615,12 @@ stage_review() {
 - Write your findings to $CHANGE_DIR/review-r$round-$a.json" &
     pids+=($!)
   done
-  for a in "${pids[@]}"; do wait "$a" || die "a review agent failed (logs in $LOG_DIR)"; done
+  local failed=0
+  for a in "${pids[@]}"; do wait "$a" || failed=1; done
+  if [ $failed = 1 ]; then
+    die_if_usage_limit review-spec review-standards
+    die "a review agent failed (logs in $LOG_DIR: review-spec.log, review-standards.log)"
+  fi
   for a in spec standards; do
     json_from_log "review-$a" "$CHANGE_DIR/review-r$round-$a.json"
     jq -e 'type == "array"' "$CHANGE_DIR/review-r$round-$a.json" >/dev/null 2>&1 || die "review-$a did not write a JSON array"
@@ -725,6 +769,12 @@ Fix the cause (for example update the branch from \`$FACTORY_BASE_BRANCH\`) and 
 
 # ---- main loop ----
 
+# A stage this version does not know (renamed by an update, or edited by hand) stops the run before it changes
+# anything, with what to do.
+stage=$(state_get stage)
+if [ "$stage" != "done" ] && [[ " ${STAGES[*]} " != *" $stage "* ]]; then
+  die "state.json records the stage '$stage', which this version of the factory does not have (stages: ${STAGES[*]}). Set stage in $STATE to one of them, commit and push it, then run the factory again"
+fi
 refresh_issue_context
 while :; do
   stage=$(state_get stage)

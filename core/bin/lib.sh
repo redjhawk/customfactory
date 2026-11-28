@@ -239,7 +239,7 @@ SECRET_READS='Read(//proc/**),Read(//sys/**),Read(~/.config/gh/**),Read(~/.git-c
 # Deny rules win over allow rules: only the spec stage may write the glossary and the decision records.
 denied_for() {
   printf '%s' "$SECRET_READS"
-  [ "$1" = spec ] && return 0
+  case $1 in spec|merge) return 0 ;; esac
   printf ',Edit(%s),Edit(%s/**)' "$GLOSSARY" "$ADR_DIR"
 }
 
@@ -298,8 +298,14 @@ $extra"
     --output-format json >"$LOG_DIR/$name.json" 2>"$LOG_DIR/$name.err" \
     || { agent_log "$name"; agent_failed "$name"; }
   agent_log "$name"
-  apply_deletions "$tools"
-  [ "$profile" = spec ] || restore_single_writer
+  case $profile in
+    # Only the profiles that edit the project delete what they list and lose an edit of the single-writer files.
+    # The spec stage is that writer; the merge agent may resolve a conflict in them (both sides kept); the
+    # reviewers, the triage and the verifier only read, and run in parallel where git must not be touched.
+    docs|code) apply_deletions "$tools"; restore_single_writer ;;
+    spec|merge) apply_deletions "$tools" ;;
+    *) rm -f -- "$CHANGE_DIR/delete.txt" ;;
+  esac
 }
 
 # The glossary and the decision records have one writer, the spec stage: whatever another stage left in them
@@ -377,21 +383,32 @@ json_from_log() {
   log "agent $name did not write $file; taken from the JSON block of its answer"
 }
 
-# agent_failed <prompt name>: report a failed agent, telling a usage limit apart from an agent error.
-agent_failed() {
-  local name=$1 limit
-  tail -40 "$LOG_DIR/$name.log" >&2
-  limit="$(grep -m1 -iE "hit your (session|usage|weekly) limit" "$LOG_DIR/$name.log" || true)"
-  if [ -n "$limit" ]; then
+# die_if_usage_limit <prompt name>...: when one of these agents hit the Claude usage limit, stop the run as a usage
+# limit (the supervisor relaunches it after the reset), not as an error. Also used after agents that ran in
+# parallel subshells, whose own FAIL_REASON is lost with them.
+die_if_usage_limit() {
+  local name limit
+  for name in "$@"; do
+    limit="$(grep -m1 -iE "hit your (session|usage|weekly) limit" "$LOG_DIR/$name.log" 2>/dev/null || true)"
+    [ -n "$limit" ] || continue
     # Read by the EXIT trap of factory.sh.
     # shellcheck disable=SC2034
     FAIL_REASON=usage-limit
     # shellcheck disable=SC2034
     FAIL_EXTRA=$(jq -cn --arg r "$(limit_resets_at "$limit")" 'if $r == "" then {} else {resets_at: $r} end')
     die "agent $name stopped by the Claude usage limit (${limit}); the factory resumes at the current stage after the reset"
-  fi
-  die "agent $name failed (log: $LOG_DIR/$name.log)"
+  done
 }
+
+# agent_failed <prompt name>: report a failed agent, telling a usage limit apart from an agent error.
+agent_failed() {
+  tail -40 "$LOG_DIR/$1.log" >&2
+  die_if_usage_limit "$1"
+  die "agent $1 failed (log: $LOG_DIR/$1.log)"
+}
+
+# refused_calls <prompt name>: the tool calls the agent's permissions refused, one per line, for a retry's feedback.
+refused_calls() { sed -n '/^## Permission denials/,$p' "$LOG_DIR/$1.log" 2>/dev/null | tail -n +2 | head -20; }
 
 # run_hook <before|after> <stage>: optional functions from .factory/local/hooks.sh.
 run_hook() { ! declare -F "hook_$1_$2" >/dev/null || "hook_$1_$2"; }

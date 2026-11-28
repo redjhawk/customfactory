@@ -61,7 +61,9 @@ case "$prompt" in
     n=$(cat "$GHLOG.verify" 2>/dev/null || echo 0); echo $((n + 1)) >"$GHLOG.verify"
     if [ "$n" = 0 ]; then echo '{"steps":[{"step":"Add an item","status":"fail","observed":"the cart stays empty"}],"findings":[]}' >"$out"
     else echo '{"steps":[{"step":"Add an item","status":"pass","observed":"1 item"}],"findings":[]}' >"$out"; fi ;;
-  *"spec axis"*) echo '[]' >"$out" ;;
+  *"spec axis"*)
+    if [ "$mode" = limit ]; then echo "You've hit your session limit · resets 11:10pm (UTC)"; exit 1; fi
+    echo '[]' >"$out" ;;
   *"standards axis"*) echo '[{"file":"src/cart.txt","line":1,"category":"nit","body":"name it better"}]' >"$out" ;;
   *"## Review triage"*) echo '[{"id":"R1-01","blocking":false,"reason":"style","followup":"note","todo":"rename"}]' >"$out" ;;
 esac
@@ -104,8 +106,14 @@ check "the pull request was merged" grep -q '^gh pr merge 12' "$GHLOG"
 echo "verify on the running system, and a one-way door"
 G switch -q main
 cat >>.factory/config.sh <<'EOF2'
-project_start() { echo started; sleep 60; }
-project_ready() { true; }
+# E2E_DAEMON: a system that project_start starts outside its own process group and leaves running, as
+# docker compose up -d does; only project_stop can stop it.
+project_start() {
+  if [ -n "${E2E_DAEMON:-}" ]; then setsid sleep 62 </dev/null >/dev/null 2>&1 & echo $! >"$E2E_DAEMON/pid"; return 0; fi
+  echo started; sleep 60
+}
+project_ready() { [ -z "${E2E_DAEMON:-}" ] || [ -s "$E2E_DAEMON/pid" ]; }
+project_stop() { [ -z "${E2E_DAEMON:-}" ] || { kill "$(cat "$E2E_DAEMON/pid")"; echo stopped >"$E2E_DAEMON/stopped"; }; }
 EOF2
 touch .verify-scenario; G add -A; G commit -q -m verify; G push -q origin main
 : >"$GHLOG"
@@ -114,9 +122,32 @@ else ko "the run stops without error"; tail -40 "$WORK/run8.log"; fi
 check "the spec stage wrote a feature path" bash -c "git ls-files docs/changes | grep -q 'issue-8-.*/feature-path.md'"
 check "a failed feature path went back to implementation" grep -q 'feature path fails, back to implementation' <(git log --format=%s)
 check "the second verify passed" grep -q 'test(verify): feature path passes for #8' <(git log --format=%s)
-left=$(pgrep -af 'sleep 6[0]' || true); check "the system was stopped after verify" test -z "$left"; [ -z "$left" ] || echo "       left: $left"
+left=$(pgrep -fx 'sleep 6[0]' || true); check "the system was stopped after verify" test -z "$left"; [ -z "$left" ] || echo "       left: $left"
 check "the migration stops the merge for a human" grep -q '"reason":"one-way"' "$GHLOG"
 check "nothing was merged" bash -c "! grep -q '^gh pr merge' '$GHLOG'"
+
+echo "a system that starts in the background"
+mkdir -p "$WORK/daemon"; : >"$GHLOG"
+if E2E_DAEMON=$WORK/daemon FACTORY_LOG_DIR=$WORK/logs9 FACTORY_SECURITY=0 .factory/core/bin/factory run 9 >"$WORK/run9.log" 2>&1; then ok "the run goes on"
+else ko "the run goes on"; tail -30 "$WORK/run9.log"; fi
+check "verify ran against it" grep -q 'test(verify): feature path passes for #9' <(git log --all --format=%s)
+check "project_stop stopped it" test -s "$WORK/daemon/stopped"
+left=$(pgrep -fx 'sleep 6[2]' || true); check "nothing of it is left" test -z "$left"
+
+echo "a usage limit during the parallel review"
+echo limit >"$GHLOG.mode"; : >"$GHLOG"
+if FACTORY_LOG_DIR=$WORK/logs22 FACTORY_SECURITY=0 .factory/core/bin/factory run 22 >"$WORK/run22.log" 2>&1; then ko "the run ends with an error"; else ok "the run ends with an error"; fi
+rm -f "$GHLOG.mode"
+check "it is reported as a usage limit, so the supervisor waits for the reset" grep -q '"reason":"usage-limit","stage":"review"' "$GHLOG"
+check "with the reset time" grep -q '"resets_at":"' "$GHLOG"
+
+echo "an unknown stage in state.json"
+G switch -q -c ai-dev/issue-41 main
+mkdir -p docs/changes/2026-01-01-0000-issue-41-x; echo '{"issue": 41, "stage": "deploy", "round": 0}' >docs/changes/2026-01-01-0000-issue-41-x/state.json
+G add -A; G commit -q -m "state from elsewhere"; G push -q origin ai-dev/issue-41; G switch -q main; G branch -q -D ai-dev/issue-41
+: >"$GHLOG"
+if FACTORY_LOG_DIR=$WORK/logs41 .factory/core/bin/factory run 41 >"$WORK/run41.log" 2>&1; then ko "the run fails"; else ok "the run fails"; fi
+check "and says which stage and how to fix it" grep -q "records the stage 'deploy', which this version of the factory does not have" "$GHLOG"
 
 echo "stops that only the owner can resolve"
 for mode in decline dependency; do
