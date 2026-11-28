@@ -49,6 +49,12 @@ cover_paths() {
 }
 
 if [ ${#SELECTED[@]} -eq 0 ]; then mapfile -t SELECTED < <(scenarios); fi
+covered_changed() { # covered_changed <scenario>: a prompt or skill the scenario covers is in $changed
+  local p
+  while IFS= read -r p; do grep -q "^$p" <<<"$changed" && return 0; done < <(cover_paths "$1")
+  return 1
+}
+
 declare -A RUNS_OF=()
 if [ -n "$CHANGED" ]; then
   changed=$(git -C "$ROOT" diff --name-only "$CHANGED" -- core skills evals)
@@ -56,8 +62,7 @@ if [ -n "$CHANGED" ]; then
   for s in "${SELECTED[@]}"; do
     # The text a scenario covers, the common prompt, or the scenario itself: a pass rate is needed, RUNS runs.
     # The engine (core/bin), the harness or the fixture: one run per scenario shows whether anything broke.
-    if grep -qE '^core/prompts/common\.md$' <<<"$changed" || grep -q "^evals/scenarios/$s/" <<<"$changed" ||
-       { cover_paths "$s" | while IFS= read -r p; do grep -q "^$p" <<<"$changed" && exit 0; done; exit 1; }; then
+    if grep -qE '^core/prompts/common\.md$' <<<"$changed" || grep -q "^evals/scenarios/$s/" <<<"$changed" || covered_changed "$s"; then
       picked+=("$s"); RUNS_OF[$s]=$RUNS
     elif grep -qE '^(core/bin/|evals/(lib\.sh|run\.sh|fixture/))' <<<"$changed"; then
       picked+=("$s"); RUNS_OF[$s]=${ENGINE_RUNS:-1}
