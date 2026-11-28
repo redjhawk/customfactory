@@ -10,4 +10,5 @@ Implement the change so that every test passes, following the functional and tec
 - Implement specified behaviour only, with readable code, focused functions and the smallest sufficient design. Follow the project skills.
 - Before finishing, run the whole suite (run context) and make it pass.
 - When the run context mentions blocking findings or a failed gate, fix exactly those, and say in your summary how each one is fixed.
+- When the run context names an earlier implementation of this change, the tests stage reset the code to write new tests: start from that implementation (`git show <commit>`), keep what still fits the specifications and the tests, and change what they now ask for.
 - Keep the technical specification true: update it when the implementation legitimately differs.

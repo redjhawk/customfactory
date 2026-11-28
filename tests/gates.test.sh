@@ -133,10 +133,12 @@ echo '[{"file":"a","line":1,"category":"spec","body":"x","axis":"spec"}]' >"$WOR
 echo '[{"file":"b","line":2,"category":"nit","body":"y","axis":"standards"},{"file":"c","line":3,"category":"nit","body":"z","axis":"standards"}]' >"$WORK/q.json"
 merge_reviews 4 "$WORK/r.json" "$WORK/s.json" "$WORK/q.json"
 eq "findings of both axes get unique ids" "$(jq -r '[.[] | .id + ":" + .axis] | join(" ")' "$WORK/r.json")" "R4-01:spec R4-02:standards R4-03:standards"
-good='[{"id":"R4-01","blocking":true,"reason":"r"},{"id":"R4-02","blocking":false,"reason":"r","followup":"note","todo":"t"},{"id":"R4-03","blocking":false,"reason":"r","followup":"issue","consequence":"c","title":"t","todo":"t"}]'
+good='[{"id":"R4-01","blocking":true,"fix":"code","reason":"r"},{"id":"R4-02","blocking":false,"reason":"r","followup":"note","todo":"t"},{"id":"R4-03","blocking":false,"reason":"r","followup":"issue","consequence":"c","title":"t","todo":"t"}]'
 echo "$good" >"$WORK/t.json"; check "a complete triage is valid" validate_triage "$WORK/r.json" "$WORK/t.json"
 jq '.[2].consequence = ""' <<<"$good" >"$WORK/t.json"
 check "an issue without a named consequence is refused" nope validate_triage "$WORK/r.json" "$WORK/t.json"
+jq 'del(.[0].fix)' <<<"$good" >"$WORK/t.json"
+check "a blocking finding without who fixes it is refused" nope validate_triage "$WORK/r.json" "$WORK/t.json"
 jq 'del(.[1])' <<<"$good" >"$WORK/t.json"
 check "a missing decision is refused" nope validate_triage "$WORK/r.json" "$WORK/t.json"
 

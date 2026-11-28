@@ -244,7 +244,7 @@ stage_techspec() {
 stage_tests() {
   prepare_tests
   run_stage tests code gate_red
-  rm -f "$CHANGE_DIR/test-problem.md" # answered by this stage
+  rm -f "$CHANGE_DIR/test-problem.md" "$CHANGE_DIR/test-findings.md" # answered by this stage
   advance "test: failing tests for #$ISSUE (TDD red)"
 }
 
@@ -404,6 +404,14 @@ stage_implement() {
   discard_test_edits
   sync_base
   [ ! -s "$CHANGE_DIR/blocking.md" ] || feedback="Fix the blocking findings in $CHANGE_DIR/blocking.md."
+  # The tests stage reset the code (new tests after a test problem or review findings): point at what was built.
+  local earlier
+  earlier=$(git log -1 --format=%h --grep="^feat: implement #$ISSUE " HEAD 2>/dev/null || true)
+  if [ -n "$earlier" ] && ! git merge-base --is-ancestor "$earlier" "$(test_ref)" 2>/dev/null; then earlier=""; fi
+  if [ -n "$earlier" ] && [ -n "$(git diff --name-only "$earlier" HEAD -- . ":(exclude)$FACTORY_DOCS" | grep -Ev "$FACTORY_TEST_FILE_PATTERN" || true)" ]; then
+    feedback+="
+- An earlier implementation of this change is in commit $earlier: the tests stage reset the code to write new tests. Start from it (\`git show $earlier\`)."
+  fi
   for attempt in $(seq 1 "$MAX_ATTEMPTS"); do
     discard_test_edits
     run_agent implement code "- Attempt $attempt of $MAX_ATTEMPTS
@@ -666,10 +674,20 @@ $oos
     gh pr comment "$pr" --body-file - >/dev/null
 
   if jq -e 'any(.[]; .blocking)' "$triage" >/dev/null; then
-    jq -r --slurpfile r "$review" '"# Blocking review findings (round '"$round"')\n" +
-      ([.[] | select(.blocking) | .id as $id | ($r[0][] | select(.id == $id)) as $c |
-        "\n## \($id) [\($c.axis)] `\($c.file):\($c.line)`\n\n\($c.body)\n\nTriage: \(.reason)\n"] | join(""))' "$triage" |
-      sed 's/[[:space:]]*$//' >"$CHANGE_DIR/blocking.md"
+    # blocking.md for the developer, test-findings.md for the test author: test files are locked for the developer.
+    findings_md() { # findings_md <code|tests> <title>
+      jq -r --arg fix "$1" --arg title "$2" --slurpfile r "$review" '"# \($title) (round '"$round"')\n" +
+        ([.[] | select(.blocking and ((.fix // "code") == $fix)) | .id as $id | ($r[0][] | select(.id == $id)) as $c |
+          "\n## \($id) [\($c.axis)] `\($c.file):\($c.line)`\n\n\($c.body)\n\nTriage: \(.reason)\n"] | join(""))' "$triage" |
+        sed 's/[[:space:]]*$//'
+    }
+    rm -f "$CHANGE_DIR/blocking.md" "$CHANGE_DIR/test-findings.md"
+    if jq -e 'any(.[]; .blocking and (.fix // "code") == "code")' "$triage" >/dev/null; then
+      findings_md code "Blocking review findings" >"$CHANGE_DIR/blocking.md"
+    fi
+    if jq -e 'any(.[]; .blocking and .fix == "tests")' "$triage" >/dev/null; then
+      findings_md tests "Blocking review findings about the tests" >"$CHANGE_DIR/test-findings.md"
+    fi
     # `round` counts every review and never resets (review ids R<round>-NN and file names stay unique);
     # `series_start` is the round at which the current series of MAX_ROUNDS rounds began.
     local series extra_series
@@ -688,7 +706,11 @@ Answer with how to resolve them; the next run returns to implementation with $MA
       state_set extra_series $(( ${extra_series:-0} + 1 ))
       printf '%s\n' "After $series review rounds, PR #$pr still has blocking findings. _Agent factory: $MAX_ROUNDS more rounds start without asking, once per issue._" | issue_comment
     fi
-    goto_stage implement "chore(factory): blocking findings return to development (round $round)"
+    if [ -s "$CHANGE_DIR/test-findings.md" ]; then
+      goto_stage tests "chore(factory): blocking findings about the tests return to the tests stage (round $round)"
+    else
+      goto_stage implement "chore(factory): blocking findings return to development (round $round)"
+    fi
   else
     advance "chore(factory): triage round $round, nothing blocks"
   fi

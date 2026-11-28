@@ -63,6 +63,7 @@ case "$prompt" in
   *"## Technical specifier"*) echo "technical" >docs/specifications/cart/technical.md ;;
   *"## Test author"*) printf '# TC-001 the cart shows the added item\ngrep -q implemented src/cart.txt\n' >src/cart.test.sh ;;
   *"## Developer"*)
+    printf '%s\n=====\n' "$prompt" >>"$GHLOG.dev"
     if [ "$mode" = dependency ]; then printf 'Category: dependency\nThe cart needs a money library (decimal.js 10) for FR-CART-001.\n' >"$change/blocked.md"; echo '{"result":"blocked"}'; exit 0; fi
     echo implemented >src/cart.txt
     if [ -f "$change/../../../.verify-scenario" ]; then mkdir -p db/migrations; echo 'ALTER TABLE cart ADD COLUMN qty int;' >db/migrations/002.sql; fi ;;
@@ -76,7 +77,12 @@ case "$prompt" in
   *"standards axis"*) echo '[{"file":"src/cart.txt","line":1,"category":"nit","body":"name it better"}]' >"$out" ;;
   *"## Review triage"*)
     review=$(sed -n 's/^- Review to triage: //p' <<<"$prompt" | head -1)
-    jq '[.[] | {id, blocking: false, reason: "style", followup: "note", title: "", todo: "rename it  "}]' "$review" >"$out" ;;
+    if [ "$mode" = testfix ] && [ ! -e "$GHLOG.testfix" ]; then
+      touch "$GHLOG.testfix"
+      jq '[.[] | {id, blocking: true, fix: "tests", reason: "no test proves the total"}]' "$review" >"$out"
+    else
+      jq '[.[] | {id, blocking: false, reason: "style", followup: "note", title: "", todo: "rename it  "}]' "$review" >"$out"
+    fi ;;
 esac
 echo '{"result":"done","permission_denials":[]}'
 EOF
@@ -124,6 +130,16 @@ check "with the check's log as the blocking finding" bash -c "git log --all -p -
 check "and the change is merged once the checks pass" grep -q '^gh pr merge 12' "$GHLOG"
 trailing=$(for b in $(git for-each-ref --format='%(refname)' refs/remotes/origin/ai-dev); do git grep -nE '[[:space:]]$' "$b" -- docs/changes; done)
 check "no file the factory writes ends a line with whitespace (a project's lint would fail)" test -z "$trailing"
+
+echo "a blocking finding about the tests"
+echo testfix >"$GHLOG.mode"; : >"$GHLOG"; rm -f "$GHLOG.testfix" "$GHLOG.dev"
+if FACTORY_LOG_DIR=$WORK/logs11 FACTORY_SECURITY=0 .factory/core/bin/factory run 11 >"$WORK/run11.log" 2>&1; then ok "the run ends without error"
+else ko "the run ends without error"; tail -30 "$WORK/run11.log"; fi
+rm -f "$GHLOG.mode" "$GHLOG.testfix"
+check "it goes back to the tests stage, not to the developer" grep -q 'blocking findings about the tests return to the tests stage' <(git log --all --format=%s)
+check "the tests are written and locked again" test "$(git log --all --format=%s | grep -c 'test: failing tests for #11')" -ge 2
+check "and the change is merged afterwards" grep -q '^gh pr merge 12' "$GHLOG"
+check "the developer is pointed at the earlier implementation after the reset" grep -q 'An earlier implementation of this change is in commit' "$GHLOG.dev"
 
 echo "verify on the running system, and a one-way door"
 G switch -q main
