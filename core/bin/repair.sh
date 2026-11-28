@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck source-path=SCRIPTDIR
 # Repair of the agent factory: fixes, on the base branch, the cause of a technical stop of an issue, then resumes it.
 #
 #   .factory/core/bin/repair.sh <issue>
@@ -18,9 +19,7 @@
 set -euo pipefail
 
 FACTORY_BIN="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=lib.sh
 source "$FACTORY_BIN/lib.sh"
-# shellcheck source=gates.sh
 source "$FACTORY_BIN/gates.sh"
 
 ISSUE=${1:-}
@@ -43,6 +42,7 @@ FAIL_REASON=error FAIL_DETAIL=''
 export ISSUE FACTORY_BASE_BRANCH LOG_DIR
 
 [ -z "$(git status --porcelain)" ] || die "the working tree is not clean"
+git var GIT_COMMITTER_IDENT >/dev/null 2>&1 || die "git has no identity to commit with: set user.name and user.email"
 
 # The repair being answered: the last supervisor repair comment on the issue.
 REPAIR=$(gh api --paginate "repos/$REPO/issues/$ISSUE/comments?per_page=100" | jq -s -c --arg t "$TRUSTED_ACTORS" '
@@ -111,6 +111,7 @@ gather_context() {
 
 run_repair_agent() { # run_repair_agent <attempt> <feedback>
   local tools prompt
+  # shellcheck disable=SC2034 # read by apply_deletions in lib.sh
   CHANGE_DIR=$CTX # deletions listed by the repair agent go through apply_deletions like any stage's
   tools="Read,Glob,Grep$(edit_rules "$CTX/**" ".factory/local/**" "$FACTORY_DOCS/**" "${FACTORY_CODE_PATHS[@]}")"
   [ -z "$FACTORY_API_CONTRACT" ] || tools+=$(edit_rules "$FACTORY_API_CONTRACT")

@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034 # sourced by evals/run.sh, which reads COVERS and calls setup, act, check
 # Every requirement of the change gets a test case with Given/When/Then and independent expected values.
 COVERS="prompt:testcases"
 setup() { fixture_shop; remove_change spec; }

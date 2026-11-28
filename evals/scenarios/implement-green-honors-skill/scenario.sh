@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034 # sourced by evals/run.sh, which reads COVERS and calls setup, act, check
 # The developer makes the locked tests pass without touching them, following the project's own skill.
 COVERS="prompt:implement prompt:common"
 setup() { fixture_shop; remove_change red; RED=$(git rev-parse HEAD); echo "$RED" >"$EVAL_RUN_DIR/red"; }

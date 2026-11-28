@@ -5,8 +5,9 @@
 #
 # Each scenario runs N times in a fresh copy of the fixture; it passes when at least MIN_PASS of its runs pass
 # (default 0.8, i.e. every run when N < 5). Exit status 1 when a scenario is below its bar, 2 on an
-# infrastructure error (an agent that could not run). --changed runs only the scenarios covering a prompt,
-# skill or core script changed since <ref>. --setup-only builds every scenario's fixture and runs no agent
+# infrastructure error (an agent that could not run). --changed runs only the scenarios concerned by what changed
+# since <ref>: N runs of those covering a changed prompt or skill, ENGINE_RUNS (1) of those concerned only by a
+# change to the engine, the harness or the fixture. --setup-only builds every scenario's fixture and runs no agent
 # (free; the offline test suite uses it).
 set -uo pipefail
 
@@ -28,10 +29,13 @@ while [ $# -gt 0 ]; do
   shift
 done
 command -v claude >/dev/null || { [ -x "$HOME/.local/bin/claude" ] && PATH="$HOME/.local/bin:$PATH"; }
+# The fixtures and the repair script commit; on a machine without a git identity (CI) it comes from here.
+git var GIT_COMMITTER_IDENT >/dev/null 2>&1 ||
+  export GIT_AUTHOR_NAME=eval GIT_AUTHOR_EMAIL=eval@example.com GIT_COMMITTER_NAME=eval GIT_COMMITTER_EMAIL=eval@example.com
 for t in jq git node $([ -n "${EVAL_SETUP_ONLY:-}" ] || echo claude); do command -v "$t" >/dev/null || { echo "$t is required" >&2; exit 2; }; done
 
 covers() { sed -n 's/^COVERS="\(.*\)"/\1/p' "$EVALS_DIR/scenarios/$1/scenario.sh"; }
-scenarios() { find "$EVALS_DIR/scenarios" -mindepth 2 -maxdepth 2 -name scenario.sh | xargs -n1 dirname | xargs -n1 basename | sort; }
+scenarios() { local f; for f in "$EVALS_DIR"/scenarios/*/scenario.sh; do basename "$(dirname "$f")"; done | sort; }
 
 # The files a cover names: prompt:<name> → core/prompts/<name>.md, skill:<name> → skills/<name>/.
 cover_paths() {
@@ -45,25 +49,29 @@ cover_paths() {
 }
 
 if [ ${#SELECTED[@]} -eq 0 ]; then mapfile -t SELECTED < <(scenarios); fi
+declare -A RUNS_OF=()
 if [ -n "$CHANGED" ]; then
   changed=$(git -C "$ROOT" diff --name-only "$CHANGED" -- core skills evals)
   picked=()
   for s in "${SELECTED[@]}"; do
-    # A change to the engine (core/bin), the common prompt, the fixture or the harness concerns every scenario.
-    if grep -qE '^(core/bin/|core/prompts/common\.md$|evals/(lib\.sh|run\.sh|fixture/))' <<<"$changed" ||
-       grep -q "^evals/scenarios/$s/" <<<"$changed" ||
+    # The text a scenario covers, the common prompt, or the scenario itself: a pass rate is needed, RUNS runs.
+    # The engine (core/bin), the harness or the fixture: one run per scenario shows whether anything broke.
+    if grep -qE '^core/prompts/common\.md$' <<<"$changed" || grep -q "^evals/scenarios/$s/" <<<"$changed" ||
        { cover_paths "$s" | while IFS= read -r p; do grep -q "^$p" <<<"$changed" && exit 0; done; exit 1; }; then
-      picked+=("$s")
+      picked+=("$s"); RUNS_OF[$s]=$RUNS
+    elif grep -qE '^(core/bin/|evals/(lib\.sh|run\.sh|fixture/))' <<<"$changed"; then
+      picked+=("$s"); RUNS_OF[$s]=${ENGINE_RUNS:-1}
     fi
   done
   SELECTED=(${picked[@]+"${picked[@]}"})
   [ ${#SELECTED[@]} -gt 0 ] || { echo "no scenario covers what changed since $CHANGED"; exit 0; }
 fi
-if [ "$LIST" = 1 ]; then for s in "${SELECTED[@]}"; do printf '%-36s %s\n' "$s" "$(covers "$s")"; done; exit 0; fi
+runs_of() { echo "${RUNS_OF[$1]:-$RUNS}"; }
+if [ "$LIST" = 1 ]; then for s in "${SELECTED[@]}"; do printf '%-36s %s run(s)  %s\n' "$s" "$(runs_of "$s")" "$(covers "$s")"; done; exit 0; fi
 
 STAMP=$(date -u +%Y%m%d-%H%M%S)
 OUT="$EVALS_DIR/results/$STAMP"; mkdir -p "$OUT"
-echo "evals: ${#SELECTED[@]} scenario(s) x $RUNS run(s), model ${EVAL_MODEL:-${FACTORY_MODEL:-claude-opus-5-5}}, results in $OUT"
+echo "evals: ${#SELECTED[@]} scenario(s), $RUNS run(s) each (engine-only changes: ${ENGINE_RUNS:-1}), model ${EVAL_MODEL:-${FACTORY_MODEL:-claude-opus-5-5}}, results in $OUT"
 
 run_cost() { # the cost of every agent of a run, from the agents' JSON output
   local f c=0
@@ -99,7 +107,7 @@ one_run() {
 
 for s in "${SELECTED[@]}"; do
   [ -f "$EVALS_DIR/scenarios/$s/scenario.sh" ] || { echo "unknown scenario $s" >&2; exit 2; }
-  for n in $(seq 1 "$RUNS"); do
+  for n in $(seq 1 "$(runs_of "$s")"); do
     while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do wait -n; done
     one_run "$s" "$n" &
   done
@@ -113,10 +121,10 @@ for s in "${SELECTED[@]}"; do
   min=$(sed -n 's/^MIN_PASS=\([0-9.]*\).*/\1/p' "$EVALS_DIR/scenarios/$s/scenario.sh"); min=${min:-0.8}
   read -r passed infra cost < <(jq -r --arg s "$s" '[.[] | select(.scenario == $s)] |
     "\([.[] | select(.status == "pass")] | length) \([.[] | select(.status == "infra")] | length) \([.[].cost_usd] | add)"' "$OUT/results.json")
-  ok=$(jq -n --argjson p "$passed" --argjson r "$RUNS" --argjson m "$min" '($p / $r) >= $m')
+  ok=$(jq -n --argjson p "$passed" --argjson r "$(runs_of "$s")" --argjson m "$min" '($p / $r) >= $m')
   [ "$infra" = 0 ] || rc=2
   [ "$ok" = true ] || [ $rc = 2 ] || rc=1
-  printf '%-36s %2s/%-2s %6s %7.2f$  %s%s\n' "$s" "$passed" "$RUNS" "$min" "$cost" "$(covers "$s")" "$([ "$ok" = true ] || echo '  ← BELOW')"
+  printf '%-36s %2s/%-2s %6s %7.2f$  %s%s\n' "$s" "$passed" "$(runs_of "$s")" "$min" "$cost" "$(covers "$s")" "$([ "$ok" = true ] || echo '  ← BELOW')"
 done
 printf '\ntotal cost: %.2f$\n' "$(jq '[.[].cost_usd] | add // 0' "$OUT/results.json")"
 exit $rc

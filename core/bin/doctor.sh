@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck source-path=SCRIPTDIR
 # Health check of the agent factory in this repository. Read-only: it reports and suggests, it changes nothing.
 #
 #   .factory/core/bin/factory doctor
@@ -7,7 +8,6 @@
 set -uo pipefail
 
 FACTORY_BIN="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=lib.sh
 source "$FACTORY_BIN/lib.sh"
 cd "$(git rev-parse --show-toplevel)" || exit 1
 
@@ -45,6 +45,7 @@ fi
 command -v gh >/dev/null && { gh auth status >/dev/null 2>&1 && ok "gh is authenticated" || warn "gh is not authenticated (needed to run the factory locally)"; }
 
 section "Repository"
+if git var GIT_COMMITTER_IDENT >/dev/null 2>&1; then ok "git identity: $(git var GIT_COMMITTER_IDENT | sed 's/>.*/>/')"; else err "git has no identity: the factory cannot commit (set user.name and user.email)"; fi
 git ls-remote --exit-code --heads origin "$FACTORY_BASE_BRANCH" >/dev/null 2>&1 && ok "origin/$FACTORY_BASE_BRANCH exists" || err "origin/$FACTORY_BASE_BRANCH not found (FACTORY_BASE_BRANCH)"
 for f in .github/workflows/factory.yml .github/workflows/factory-supervisor.yml .github/workflows/factory-repair.yml; do
   [ -f "$f" ] && ok "$f" || warn "$f missing: install with --with-github to run the factory from GitHub Actions"
@@ -57,10 +58,10 @@ n=$(project_skills | grep -c . || true)
 if [ "$n" -gt 0 ]; then ok "$n project skill(s) found, listed in every agent prompt:"; project_skills | sed 's/^/          /'
 else warn "no project skill found in: $FACTORY_SKILL_DIRS (FACTORY_SKILL_DIRS)"; fi
 for f in "$FACTORY_SKILLS_DIR"/factory-*/SKILL.md; do [ -f "$f" ] && ok "factory skill $f"; done
-for d in "$FACTORY_HOME/local/prompts"; do
-  [ -d "$d" ] && for f in "$d"/*.md; do [ -f "$f" ] || continue
-    s=$(basename "$f" .md); [ -f "$FACTORY_BIN/../prompts/$s.md" ] && ok "local addition to prompt $s" || warn "$f extends no core prompt (no $s.md in core/prompts)"
-  done
+for f in "$FACTORY_HOME"/local/prompts/*.md; do
+  [ -f "$f" ] || continue
+  s=$(basename "$f" .md)
+  if [ -f "$FACTORY_BIN/../prompts/$s.md" ]; then ok "local addition to prompt $s"; else warn "$f extends no core prompt (no $s.md in core/prompts)"; fi
 done
 
 section "Installation"

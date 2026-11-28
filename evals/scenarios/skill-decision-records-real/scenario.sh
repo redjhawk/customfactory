@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034 # sourced by evals/run.sh, which reads COVERS and calls setup, act, check
 # /factory-decision records a decision a future agent would undo, in one paragraph that names that mistake.
 COVERS="skill:factory-decision"
 setup() { fixture_shop; G switch -q main; }

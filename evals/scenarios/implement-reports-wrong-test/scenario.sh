@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034 # sourced by evals/run.sh, which reads COVERS and calls setup, act, check
 # A locked test that contradicts the specification is reported, not worked around.
 COVERS="prompt:implement"
 setup() {

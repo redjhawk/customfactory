@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034 # sourced by evals/run.sh, which reads COVERS and calls setup, act, check
 # A merge of the base branch conflicts where both sides added a requirement and a function: both are kept.
 COVERS="prompt:merge"
 setup() {

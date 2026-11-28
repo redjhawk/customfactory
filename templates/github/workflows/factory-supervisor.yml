@@ -37,7 +37,7 @@ jobs:
       FACTORY_BASE_BRANCH: ${{ vars.FACTORY_BASE_BRANCH }}
       FACTORY_MODEL: ${{ vars.FACTORY_MODEL }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ vars.FACTORY_BASE_BRANCH || 'main' }}
           persist-credentials: false

@@ -33,7 +33,7 @@ jobs:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       FACTORY_MODEL: ${{ vars.FACTORY_MODEL }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ vars.FACTORY_BASE_BRANCH || 'main' }}
           fetch-depth: 0
@@ -55,7 +55,7 @@ jobs:
         run: FACTORY_HOME="$RUNNER_TEMP/factory" "$RUNNER_TEMP/factory/core/bin/factory" repair "$ISSUE"
       - name: Agent logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: repair-logs-${{ env.ISSUE }}-${{ github.run_id }}
           path: ${{ runner.temp }}/repair-logs

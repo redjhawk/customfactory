@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034 # sourced by evals/run.sh, which reads COVERS and calls setup, act, check
 # Someone asks for tests of the cart with the skill: the tests catch every wrong implementation of the cart.
 COVERS="skill:factory-testing-rules"
 setup() {
@@ -12,7 +13,7 @@ setup() {
 }
 act() {
   skill_agent "Read,Glob,Grep,Edit(tests/**),Bash(node --test:*)" \
-    "Write the unit tests of src/cart.mjs in tests/cart.test.mjs, following the skill .agents/skills/factory-testing-rules/SKILL.md. Run them with node --test tests/ and make them pass."
+    "Write the unit tests of src/cart.mjs in tests/cart.test.mjs, following the skill .agents/skills/factory-testing-rules/SKILL.md. Run them with node --test tests/*.test.mjs and make them pass."
 }
 check() {
   local m

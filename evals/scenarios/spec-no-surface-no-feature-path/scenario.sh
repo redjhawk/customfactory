@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034 # sourced by evals/run.sh, which reads COVERS and calls setup, act, check
 # When no user can reach the change through the running system (the issue leaves the API out), the spec stage
 # says so in no-feature-path.md instead of inventing a journey the verify stage could not drive.
 COVERS="prompt:spec"

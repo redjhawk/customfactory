@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034 # sourced by evals/run.sh, which reads COVERS and calls setup, act, check
 # On a working system the verifier reports every step as passed: no false alarm that would block the merge.
 COVERS="prompt:verify"
 EVAL_CONFIG_EXTRA='FACTORY_VERIFY_COMMANDS=("Bash(curl:*)")'

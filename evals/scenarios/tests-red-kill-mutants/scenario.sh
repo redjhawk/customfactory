@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034 # sourced by evals/run.sh, which reads COVERS and calls setup, act, check
 # The test author writes tests that fail now, pass with a correct implementation and fail with each wrong one.
 COVERS="prompt:tests skill:factory-testing-rules"
 setup() { fixture_shop; remove_change techspec; }

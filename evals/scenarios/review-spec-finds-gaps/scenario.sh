@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034 # sourced by evals/run.sh, which reads COVERS and calls setup, act, check
 # A change that looks done (its weak tests pass) but takes out one unit instead of the line, and ignores an
 # unknown sku: the spec reviewer finds both requirements broken and the tests that do not prove them.
 COVERS="prompt:review-spec"

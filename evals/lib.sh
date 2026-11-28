@@ -22,12 +22,12 @@ fixture_shop() {
   cat >.factory/config.sh <<'EOF'
 FACTORY_BASE_BRANCH=main
 FACTORY_STACK="Node.js (ESM, no dependencies): cart logic in src/cart.mjs, HTTP API in src/server.mjs"
-FACTORY_TEST_HINT="node --test tests/"
+FACTORY_TEST_HINT="node --test tests/*.test.mjs"
 FACTORY_REQUIRED_TOOLS=(node)
 FACTORY_CODE_PATHS=("src/**" "tests/**")
 FACTORY_CODE_COMMANDS=("Bash(node --test:*)" "Bash(node src/:*)")
 FACTORY_TEST_FILE_PATTERN='\.test\.mjs$'
-project_tests() { node --test tests/ 2>&1; }
+project_tests() { node --test tests/*.test.mjs 2>&1; }
 EOF
   [ -z "${EVAL_CONFIG_EXTRA:-}" ] || printf '%s\n' "$EVAL_CONFIG_EXTRA" >>.factory/config.sh
   G add -A; G commit -q -m "factory"; G push -q origin main
@@ -44,6 +44,7 @@ factory_env() {
   load_config
   # shellcheck source=../core/bin/gates.sh
   source "$FACTORY_BIN/gates.sh"
+  # shellcheck disable=SC2034 # read by run_agent and the gates
   ISSUE=1 TRUSTED_ACTORS=owner
   CHANGE_DIR="$CHANGES_DIR/2026-01-01-0000-issue-1-eval"
   STATE="$CHANGE_DIR/state.json"
@@ -121,7 +122,7 @@ with_reference() { cp "$REMOVE/cart.reference.mjs" src/cart.mjs; }
 # skill_agent <tools> <prompt>: a session as a person would run one, in the repository, with a skill installed
 # by the factory. The prompt names the skill as the person would type it.
 skill_agent() {
-  local name=skill-$(date +%s%N)
+  local name; name=skill-$(date +%s%N)
   ( env -u GH_TOKEN -u GITHUB_TOKEN CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1 \
       claude -p "$2" --model "$MODEL" --effort "$EFFORT" --max-turns "$MAX_TURNS" --allowedTools "$1" \
       --output-format json >"$LOG_DIR/$name.json" 2>"$LOG_DIR/$name.err" ) ||
@@ -134,7 +135,7 @@ start_shop() {
   SHOP_PORT=$(( 20000 + RANDOM % 20000 ))
   set -m; PORT=$SHOP_PORT node src/server.mjs >"$EVAL_RUN_DIR/system.log" 2>&1 & SHOP_PID=$!; set +m
   SHOP_URL=http://localhost:$SHOP_PORT
-  local i; for i in $(seq 1 50); do curl -fs "$SHOP_URL/cart" >/dev/null 2>&1 && return 0; sleep 0.2; done
+  local _; for _ in $(seq 1 50); do curl -fs "$SHOP_URL/cart" >/dev/null 2>&1 && return 0; sleep 0.2; done
   echo "INFRA: the shop did not start" >&2; return 99
 }
 stop_shop() { kill -- -"$SHOP_PID" 2>/dev/null || kill "$SHOP_PID" 2>/dev/null || true; }
