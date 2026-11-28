@@ -56,7 +56,13 @@ Every agent stage is a separate `claude -p` process with its own prompt and only
 
 A repair (`factory-repair.yml`, `repair.sh`, prompt `repair.md`) is an agent that reads the stop, the logs and the agents' refused tool calls, reproduces the cause and fixes it on the base branch. It may change this project's code, tests, documentation and `.factory/local/` (a recurring agent mistake becomes one rule in `.factory/local/prompts/<stage>.md`). It may not change CI, dependencies, `.factory/core/`, `.factory/config.sh`, `AGENTS.md`, `CLAUDE.md` or any skill: those need the owner, and a bug in the core is fixed in the factory's own repository. The fix must pass the whole suite; then it is merged and the issue relaunched. At most 2 repairs per stage and round.
 
-The supervisor also feeds the factory: while fewer than `FACTORY_MAX_ACTIVE` issues (1 by default) are in development, it launches the next open issue of a trusted author that has never been in the factory, ordered by the owner's `priority:high`/`priority:low` labels and then by a ranking agent (blocking bugs, dependencies, size, age). Off switch: repository variable `FACTORY_SUPERVISOR=off`; `FACTORY_MAX_ACTIVE=0` stops only the launches; the label `factory-hold` excludes one issue; `factory supervise --dry-run` prints the decisions.
+The supervisor also feeds the factory: while fewer than `FACTORY_MAX_ACTIVE` issues (1 by default) are in development, it launches the next open issue that is ready for it, ordered by the owner's `priority:high`/`priority:low` labels and then by a ranking agent (blocking bugs, dependencies, size, age). An issue is ready when:
+
+- a trusted author opened it, and it has never been in the factory (no factory label and no `factory:*` label: that prefix belongs to the factory's stage labels; do not use it for your own labels);
+- no label excludes it: `factory-hold`, `factory-infra`, `question`, `wontfix`, `duplicate`, `invalid`, the triage labels `ready-for-human`, `needs-info` and `needs-triage`, and the repository variable `FACTORY_QUEUE_SKIP_LABELS` (comma-separated); when the variable `FACTORY_QUEUE_LABEL` is set (for example `ready-for-agent`), the issue must carry it;
+- **nothing it waits for is open**: neither the issues GitHub records as blocking it (issue dependencies) nor those its body names in a `Blocked by` or `Depends on` section, or on a line that starts with those words.
+
+The supervisor's summary lists every issue it left out and why (`blocked by #12`, `label ready-for-human`). Off switch: repository variable `FACTORY_SUPERVISOR=off`; `FACTORY_MAX_ACTIVE=0` stops only the launches; the label `factory-hold` excludes one issue; `factory supervise --dry-run` prints the decisions.
 
 ## Settings
 

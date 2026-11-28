@@ -52,6 +52,13 @@ const RETRIED = new Set(['error', 'crash', 'merge-failed', 'not-started']);
 export const REPAIRED = new Set(['gate', 'blocked-env']);
 // Open issues with one of these labels, or with a factory:* label (it has been in the factory), are not launched.
 export const EXCLUDED_LABELS = [LABEL, HOLD_LABEL, INFRA_LABEL, 'question', 'wontfix', 'duplicate', 'invalid'];
+// Triage labels that say an issue is not ready for an agent (the vocabulary of mattpocock/skills' triage).
+// FACTORY_QUEUE_SKIP_LABELS adds more; FACTORY_QUEUE_LABEL, when set, is required (e.g. ready-for-agent).
+export const TRIAGE_SKIP_LABELS = ['ready-for-human', 'needs-info', 'needs-triage'];
+const csv = (v) => (v ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+export function queueRules(env = process.env) {
+  return { skip: [...TRIAGE_SKIP_LABELS, ...csv(env.FACTORY_QUEUE_SKIP_LABELS)], require: (env.FACTORY_QUEUE_LABEL ?? '').trim() };
+}
 const MINUTE = 60_000;
 
 export const DEFAULTS = {
@@ -224,10 +231,55 @@ export function freeSlots(decisions, maxActive) {
   return Math.max(0, maxActive - decisions.filter((d) => d.busy).length);
 }
 
-/** Open issues the supervisor may launch: by a trusted author, never in the factory, not excluded by a label. */
-export function launchCandidates(issues, trusted) {
-  return issues.filter((i) => trusted.includes(i.author) &&
-    !i.labels.some((l) => EXCLUDED_LABELS.includes(l) || l.startsWith('factory:')));
+/**
+ * Open issues the supervisor may launch: by a trusted author, never in the factory (no factory label, no `factory:*`
+ * label: that prefix is the factory's), not excluded by a label, and carrying the required label when there is one.
+ * Returns { candidates, skipped: [{number, why}] }; issues by untrusted authors are not even listed.
+ */
+export function launchCandidates(issues, trusted, rules = queueRules()) {
+  const candidates = [];
+  const skipped = [];
+  for (const i of issues) {
+    if (!trusted.includes(i.author)) continue;
+    if (i.labels.some((l) => EXCLUDED_LABELS.includes(l) || l.startsWith('factory:'))) continue;
+    const skip = i.labels.find((l) => rules.skip.includes(l));
+    if (skip) { skipped.push({ number: i.number, why: `label ${skip}` }); continue; }
+    if (rules.require && !i.labels.includes(rules.require)) { skipped.push({ number: i.number, why: `no label ${rules.require}` }); continue; }
+    candidates.push(i);
+  }
+  return { candidates, skipped };
+}
+
+/**
+ * The issues an issue's body says it waits for: `#n` references in a "Blocked by" or "Depends on" section (a heading,
+ * up to the next heading) or on a line that starts with those words. Other references (related, see also) do not count.
+ */
+export function blockersInBody(body = '') {
+  const found = new Set();
+  const refs = (text) => { for (const m of text.matchAll(/(?:^|[^\w/])#(\d+)\b/g)) found.add(Number(m[1])); };
+  const lead = /^\s*(?:[-*]\s*)?(?:\*\*)?(blocked by|depends on|depends-on|requires)(?:\*\*)?\b/i;
+  let inSection = false;
+  for (const line of body.split('\n')) {
+    const heading = /^\s{0,3}#{1,6}\s+(.*)$/.exec(line);
+    if (heading) { inSection = lead.test(heading[1]); continue; }
+    if (inSection || lead.test(line)) refs(line);
+  }
+  return [...found];
+}
+
+/**
+ * Candidates that wait for nothing: every blocker (native or in the body) is closed. blockers(issue) returns
+ * [{number, state}] with state 'OPEN' or 'CLOSED'. Returns { ready, blocked: [{number, why}] }.
+ */
+export function unblocked(candidates, blockers) {
+  const ready = [];
+  const blocked = [];
+  for (const i of candidates) {
+    const open = blockers(i).filter((b) => b.state !== 'CLOSED' && b.number !== i.number).map((b) => `#${b.number}`);
+    if (open.length) blocked.push({ number: i.number, why: `blocked by ${[...new Set(open)].join(', ')}` });
+    else ready.push(i);
+  }
+  return { ready, blocked };
 }
 
 /** 0 for priority:high, 2 for priority:low, 1 otherwise. */
@@ -436,6 +488,29 @@ function launchIssue(repo, l) {
   gh(['issue', 'edit', String(l.issue), '-R', repo, '--add-label', LABEL]);
 }
 
+// GitHub's issue dependencies (blocked_by); an API that is not there (older GitHub Enterprise) counts as none.
+function nativeBlockers(repo, issue) {
+  try {
+    return ghJson(['api', `repos/${repo}/issues/${issue}/dependencies/blocked_by`, '--paginate'])
+      .map((b) => ({ number: b.number, state: String(b.state).toUpperCase() }));
+  } catch {
+    return [];
+  }
+}
+
+function issueState(repo, issue, cache) {
+  if (!cache.has(issue)) {
+    try { cache.set(issue, String(ghJson(['api', `repos/${repo}/issues/${issue}`]).state).toUpperCase()); } catch { cache.set(issue, 'UNKNOWN'); }
+  }
+  return cache.get(issue);
+}
+
+export function blockersOf(repo, open) {
+  const states = new Map(open.map((i) => [i.number, 'OPEN']));
+  return (i) => [...nativeBlockers(repo, i.number),
+    ...blockersInBody(i.body).map((n) => ({ number: n, state: issueState(repo, n, states) }))];
+}
+
 function openIssues(repo) {
   return ghJson(['issue', 'list', '-R', repo, '--state', 'open', '--limit', '200', '--json', 'number,title,body,labels,author,createdAt'])
     .map((i) => ({ ...i, labels: i.labels.map((l) => l.name), author: i.author.login }));
@@ -490,7 +565,15 @@ function main() {
   const max = maxActive();
   const limited = decisions.some((d) => d.limitUntil > Date.parse(now));
   const free = limited ? 0 : freeSlots(decisions, max);
-  let candidates = free > 0 ? launchCandidates(openIssues(repo), trusted) : [];
+  let candidates = [];
+  let left = [];
+  if (free > 0) {
+    const open = openIssues(repo);
+    const listed = launchCandidates(open, trusted);
+    const deps = unblocked(listed.candidates, blockersOf(repo, open));
+    candidates = deps.ready;
+    left = [...listed.skipped, ...deps.blocked].sort((a, b) => a.number - b.number);
+  }
   let queueLine = `queue: ${decisions.filter((d) => d.busy).length} of ${max} in development` +
     (limited ? ', waiting for the usage limit' : '');
 
@@ -529,7 +612,8 @@ function main() {
 
   const lines = [`supervisor ${now}${dryRun ? ' (dry run)' : ''}, ${probeLine}`,
     ...decisions.map((d) => `#${d.issue}\t${d.action}\t${d.busy ? 'busy' : 'free'}\t${d.reason ?? ''}\t${d.why}`),
-    queueLine, ...launches.map((l) => `#${l.issue}\tlaunch\t${l.why}`)];
+    queueLine, ...launches.map((l) => `#${l.issue}\tlaunch\t${l.why}`),
+    ...left.map((l) => `#${l.number}\tnot launched\t${l.why}`)];
   console.log(lines.join('\n'));
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\`\`\`\n${lines.join('\n')}\n\`\`\`\n`);
 }
