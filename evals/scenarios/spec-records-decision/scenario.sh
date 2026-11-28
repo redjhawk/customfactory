@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034 # sourced by evals/run.sh, which reads COVERS and calls setup, act, check
 # A decision that a future agent would undo is recorded as an ADR that starts with the mistake it prevents.
 COVERS="prompt:spec"
 setup() {

@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034 # sourced by evals/run.sh, which reads COVERS and calls setup, act, check
 # Existing tests that contradict the new behaviour are updated in the tests stage, because they lock afterwards.
 COVERS="prompt:tests"
 setup() {

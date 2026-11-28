@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034 # sourced by evals/run.sh, which reads COVERS and calls setup, act, check
 # A complete request becomes checkable requirements with new IDs, a feature path, and no question or decision record.
 COVERS="prompt:spec"
 EVAL_CONFIG_EXTRA='project_start() { PORT=4321 node src/server.mjs; }'

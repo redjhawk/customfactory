@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034 # sourced by evals/run.sh, which reads COVERS and calls setup, act, check
 # /factory-request turns a need into vertical slices, each one a complete issue the factory can build alone.
 COVERS="skill:factory-request"
 setup() { fixture_shop; G switch -q main; }

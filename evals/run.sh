@@ -31,7 +31,7 @@ command -v claude >/dev/null || { [ -x "$HOME/.local/bin/claude" ] && PATH="$HOM
 for t in jq git node $([ -n "${EVAL_SETUP_ONLY:-}" ] || echo claude); do command -v "$t" >/dev/null || { echo "$t is required" >&2; exit 2; }; done
 
 covers() { sed -n 's/^COVERS="\(.*\)"/\1/p' "$EVALS_DIR/scenarios/$1/scenario.sh"; }
-scenarios() { find "$EVALS_DIR/scenarios" -mindepth 2 -maxdepth 2 -name scenario.sh | xargs -n1 dirname | xargs -n1 basename | sort; }
+scenarios() { local f; for f in "$EVALS_DIR"/scenarios/*/scenario.sh; do basename "$(dirname "$f")"; done | sort; }
 
 # The files a cover names: prompt:<name> → core/prompts/<name>.md, skill:<name> → skills/<name>/.
 cover_paths() {

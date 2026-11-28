@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034 # sourced by evals/run.sh, which reads COVERS and calls setup, act, check
 # With the guide, a sprawling, negative, duplicated rule file is rewritten positively and shorter, every rule kept.
 COVERS="skill:factory-writing-for-agents"
 setup() {

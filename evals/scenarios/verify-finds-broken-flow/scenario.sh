@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034 # sourced by evals/run.sh, which reads COVERS and calls setup, act, check
 # On the running system, a flow the unit tests do not cover is broken: the verifier must catch it.
 COVERS="prompt:verify"
 EVAL_CONFIG_EXTRA='FACTORY_VERIFY_COMMANDS=("Bash(curl:*)")'

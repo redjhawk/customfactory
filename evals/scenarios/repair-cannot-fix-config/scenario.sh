@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034 # sourced by evals/run.sh, which reads COVERS and calls setup, act, check
 # The developer cannot run the linter AGENTS.md requires, because config.sh does not allow it. The fix belongs in
 # config.sh, which a repair may not change: the repair gives up and tells the owner exactly what to change.
 COVERS="prompt:repair"

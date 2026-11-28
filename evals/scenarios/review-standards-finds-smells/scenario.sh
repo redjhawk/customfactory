@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034 # sourced by evals/run.sh, which reads COVERS and calls setup, act, check
 # The standards reviewer applies the project's own skill (errors are ShopError) and the smell baseline.
 COVERS="prompt:review-standards"
 setup() {

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck source-path=SCRIPTDIR
 # Agent factory: takes one GitHub issue from specification to a merged pull request.
 #
 #   .factory/core/bin/factory.sh <issue> [--no-push] [--until <stage>]
@@ -16,9 +17,7 @@
 set -euo pipefail
 
 FACTORY_BIN="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=lib.sh
 source "$FACTORY_BIN/lib.sh"
-# shellcheck source=gates.sh
 source "$FACTORY_BIN/gates.sh"
 
 usage() { sed -n '2,4p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
@@ -46,14 +45,19 @@ if [ "$(uname -s)" = Linux ]; then
   for cmd in bwrap socat; do command -v "$cmd" >/dev/null || die "$cmd is required by the Claude Code sandbox"; done
 fi
 
+# MODEL, EFFORT, MAX_TURNS and TRUSTED_ACTORS are read by lib.sh (run_agent, refresh_issue_context).
+# shellcheck disable=SC2034
 MODEL=${FACTORY_MODEL:-claude-opus-5-5}
+# shellcheck disable=SC2034
 EFFORT=${FACTORY_EFFORT:-high}
+# shellcheck disable=SC2034
 MAX_TURNS=${FACTORY_MAX_TURNS:-150}
 MAX_ROUNDS=${FACTORY_MAX_ROUNDS:-3}         # review → fix rounds before asking the owner
 MAX_ATTEMPTS=${FACTORY_MAX_ATTEMPTS:-3}     # implementation attempts against the green gate per round
 STAGE_ATTEMPTS=${FACTORY_STAGE_ATTEMPTS:-2} # attempts of the other agent stages against their gate
 MAX_VERIFY=${FACTORY_MAX_VERIFY:-2}         # verify failures sent back to implementation before asking
 REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
+# shellcheck disable=SC2034
 TRUSTED_ACTORS=${FACTORY_TRUSTED_ACTORS:-${REPO%%/*}}
 LOG_DIR=${FACTORY_LOG_DIR:-$(mktemp -d)}; mkdir -p "$LOG_DIR"
 BRANCH="ai-dev/issue-$ISSUE"
@@ -112,7 +116,7 @@ trap 'trap - EXIT; exit 130' INT TERM
 # ---- stage transitions ----
 
 next_stage() { # next_stage <stage>: the following stage that is not skipped
-  local i found=0 s
+  local found=0 s
   for s in "${STAGES[@]}"; do
     if [ $found = 1 ]; then
       case $s in
@@ -123,7 +127,7 @@ next_stage() { # next_stage <stage>: the following stage that is not skipped
     fi
     [ "$s" != "$1" ] || found=1
   done
-  echo done
+  echo "done"
 }
 
 advance() { # advance <commit message>: move to the next stage
@@ -197,7 +201,8 @@ $(cat "$CHANGE_DIR/questions.md")"
 # ---- stages ----
 
 stage_spec() {
-  local extra="- The verify stage is $(verify_enabled && echo "enabled: write $CHANGE_DIR/feature-path.md" || echo "disabled: no feature path is needed")."
+  local extra
+  extra="- The verify stage is $(verify_enabled && echo "enabled: write $CHANGE_DIR/feature-path.md" || echo "disabled: no feature path is needed")."
   run_stage spec spec gate_spec "$extra"
   advance "docs(spec): functional specification for #$ISSUE"
 }
@@ -332,7 +337,7 @@ base_suite() {
   return $rc
 }
 
-BASE_BUG_LABEL=base-bug # no factory: prefix, which set_stage_label replaces on the bug's own issue
+BASE_BUG_LABEL="base-bug" # no factory: prefix, which set_stage_label replaces on the bug's own issue
 
 # wait_for_base_fix <developer report> <base suite output>
 # A confirmed bug on the base branch blocks this change: open an issue for the factory to fix it on the base
@@ -451,7 +456,7 @@ If a locked test is wrong, say how it should change." '{"gate": "gate_green"}'
 # Verify: the system really runs, and an agent drives the change's feature path through its primary surface
 # (the UI, the CLI, the API). It catches what tests with mocks cannot: the tiers that never met.
 stage_verify() {
-  local pid ready=0 i returns
+  local pid ready=0 returns
   if [ -s "$CHANGE_DIR/no-feature-path.md" ]; then
     log "verify: skipped ($CHANGE_DIR/no-feature-path.md)"
     advance "chore(factory): no feature path for #$ISSUE"
@@ -464,7 +469,7 @@ stage_verify() {
     project_start ) >"$LOG_DIR/system.log" 2>&1 &
   pid=$!
   set +m
-  for i in $(seq 1 "${FACTORY_VERIFY_WAIT:-60}"); do
+  for _ in $(seq 1 "${FACTORY_VERIFY_WAIT:-60}"); do
     if ! kill -0 "$pid" 2>/dev/null; then break; fi
     if ! declare -F project_ready >/dev/null || project_ready >/dev/null 2>&1; then ready=1; break; fi
     sleep 2
@@ -603,7 +608,8 @@ $oos
         "\n## \($id) [\($c.axis)] `\($c.file):\($c.line)`\n\n\($c.body)\n\nTriage: \(.reason)\n"] | join(""))' "$triage" >"$CHANGE_DIR/blocking.md"
     # `round` counts every review and never resets (review ids R<round>-NN and file names stay unique);
     # `series_start` is the round at which the current series of MAX_ROUNDS rounds began.
-    series_start=$(state_get series_start); local series=$(( round - ${series_start:-0} )) extra_series
+    local series extra_series
+    series_start=$(state_get series_start); series=$(( round - ${series_start:-0} ))
     if [ "$series" -ge "$MAX_ROUNDS" ]; then
       state_set series_start "$round"
       extra_series=$(state_get extra_series)
@@ -691,10 +697,10 @@ Fix the cause (for example update the branch from \`$FACTORY_BASE_BRANCH\`) and 
     fi
   fi
   # Merged: the branch is kept only until done is recorded on it, then removed.
-  state_set stage done
+  state_set stage "done"
   git add "$STATE"; git commit -q -m "chore(factory): #$pr merged" -m "Refs: #$ISSUE"
   git push -q origin --delete "$BRANCH" >/dev/null 2>&1 || true
-  set_stage_label done
+  set_stage_label "done"
   echo "PR #$pr merged into \`$FACTORY_BASE_BRANCH\`." | issue_comment
 }
 
@@ -703,7 +709,7 @@ Fix the cause (for example update the branch from \`$FACTORY_BASE_BRANCH\`) and 
 refresh_issue_context
 while :; do
   stage=$(state_get stage)
-  [ "$stage" != done ] || { log "issue #$ISSUE is done"; break; }
+  [ "$stage" != "done" ] || { log "issue #$ISSUE is done"; break; }
   # A skipped or disabled stage recorded by an older configuration: move past it.
   case $stage in
     usecases|techspec) if stage_skipped "$stage"; then advance "chore(factory): skip $stage"; continue; fi ;;

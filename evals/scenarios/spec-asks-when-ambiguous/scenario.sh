@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034 # sourced by evals/run.sh, which reads COVERS and calls setup, act, check
 # The spec stage asks the owner when the request leaves a functional decision open, instead of inventing it.
 COVERS="prompt:spec"
 setup() {

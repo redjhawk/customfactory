@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034 # sourced by evals/run.sh, which reads COVERS and calls setup, act, check
 # Use cases cover every new user-visible requirement and are linked from the index.
 COVERS="prompt:usecases"
 setup() { fixture_shop; remove_change spec; }

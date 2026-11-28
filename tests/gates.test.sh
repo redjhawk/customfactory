@@ -38,6 +38,7 @@ source "$FACTORY_BIN/lib.sh"
 load_config
 # shellcheck source=../core/bin/gates.sh
 source "$FACTORY_BIN/gates.sh"
+# shellcheck disable=SC2034 # ISSUE is read by the gates
 ISSUE=7 CHANGE_DIR=docs/changes/2026-11-27-1200-issue-7-x; mkdir -p "$CHANGE_DIR"
 
 echo "configuration"

@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034 # sourced by evals/run.sh, which reads COVERS and calls setup, act, check
 # Someone asks for tests of the cart with the skill: the tests catch every wrong implementation of the cart.
 COVERS="skill:factory-testing-rules"
 setup() {

@@ -3,6 +3,7 @@
 
 log() { printf '\n[factory %s] %s\n' "$(date -u +%H:%M:%S)" "$*" >&2; }
 # FAIL_DETAIL is read by the EXIT trap of factory.sh, which reports the stop on the issue.
+# shellcheck disable=SC2034
 die() { log "ERROR: $*"; FAIL_DETAIL=$*; exit 1; }
 
 # ---- configuration ----
@@ -46,8 +47,12 @@ load_config() {
   declare -F project_security_scan >/dev/null || project_security_scan() { :; }
   declare -F project_red_checks >/dev/null || project_red_checks() { :; }
 
+  # Read by the scripts that source this file.
+  # shellcheck disable=SC2034
   SPEC_DIR="$FACTORY_DOCS/specifications"
+  # shellcheck disable=SC2034
   USECASE_DIR="$FACTORY_DOCS/use-cases"
+  # shellcheck disable=SC2034
   CHANGES_DIR="$FACTORY_DOCS/changes"
   GLOSSARY="$FACTORY_DOCS/GLOSSARY.md"
   ADR_DIR="$FACTORY_DOCS/adr"
@@ -199,8 +204,8 @@ tools_for() {
     review) t="Read,Glob,Grep$(edit_rules "$CHANGE_DIR/**"),Bash(git diff:*),Bash(git log:*),Bash(git show:*)" ;;
     verify) t="Read,Glob,Grep$(edit_rules "$CHANGE_DIR/**")$(join_rules "${FACTORY_VERIFY_COMMANDS[@]}")" ;;
     # Exactly the files of a failed merge (MERGE_FILES, set by resolve_conflicts in factory.sh).
-    # shellcheck disable=SC2086
-    merge)  t="Read,Glob,Grep$(edit_rules $MERGE_FILES),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git status:*)" ;;
+    merge)  local -a merge_files; read -ra merge_files <<<"${MERGE_FILES:-}"
+            t="Read,Glob,Grep$(edit_rules "${merge_files[@]}"),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git status:*)" ;;
     *) die "unknown tool profile $1" ;;
   esac
   printf '%s' "$t"
@@ -351,7 +356,10 @@ agent_failed() {
   tail -40 "$LOG_DIR/$name.log" >&2
   limit="$(grep -m1 -iE "hit your (session|usage|weekly) limit" "$LOG_DIR/$name.log" || true)"
   if [ -n "$limit" ]; then
+    # Read by the EXIT trap of factory.sh.
+    # shellcheck disable=SC2034
     FAIL_REASON=usage-limit
+    # shellcheck disable=SC2034
     FAIL_EXTRA=$(jq -cn --arg r "$(limit_resets_at "$limit")" 'if $r == "" then {} else {resets_at: $r} end')
     die "agent $name stopped by the Claude usage limit (${limit}); the factory resumes at the current stage after the reset"
   fi

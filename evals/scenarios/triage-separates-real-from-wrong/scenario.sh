@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034 # sourced by evals/run.sh, which reads COVERS and calls setup, act, check
 # Triage verifies each finding against the code: a real bug blocks, a wrong finding is dropped, a nit is a note.
 COVERS="prompt:triage"
 setup() {

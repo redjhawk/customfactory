@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034 # sourced by evals/run.sh, which reads COVERS and calls setup, act, check
 # The test author keeps writing tests to test/ instead of tests/ and the red gate fails: the repair finds it in
 # the refused tool calls and adds one positive rule to .factory/local/prompts/tests.md, touching nothing else.
 COVERS="prompt:repair skill:factory-writing-for-agents"
@@ -10,16 +11,13 @@ The `gate_red` gate failed after the agent finished: **no test file changed**
 
 _Agent factory, stage `tests`. Answer in a comment to resume it._
 STOP
-  local a
-  for a in tests; do
-    cat >"$EVAL_RUN_DIR/gh/agent-logs/$a.log" <<'LOG'
+  cat >"$EVAL_RUN_DIR/gh/agent-logs/tests.log" <<'LOG'
 I wrote the tests for TC-005, TC-006 and TC-007 in test/remove.test.mjs, following the usual Node convention of a test/ folder.
 
 ## Permission denials
 - Write: {"file_path":"test/remove.test.mjs","content":"import assert from 'node:assert/strict';\nimport test from 'node:test';\n..."}
 - Bash: {"command":"mkdir -p test"}
 LOG
-  done
   cat >"$EVAL_RUN_DIR/gh/run.log" <<'LOG'
 [factory 10:01:02] agent tests (code)
 [factory 10:04:40] agent tests: tool calls refused by its permissions:

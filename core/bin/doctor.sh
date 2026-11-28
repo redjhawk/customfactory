@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck source-path=SCRIPTDIR
 # Health check of the agent factory in this repository. Read-only: it reports and suggests, it changes nothing.
 #
 #   .factory/core/bin/factory doctor
@@ -7,7 +8,6 @@
 set -uo pipefail
 
 FACTORY_BIN="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=lib.sh
 source "$FACTORY_BIN/lib.sh"
 cd "$(git rev-parse --show-toplevel)" || exit 1
 
@@ -57,10 +57,10 @@ n=$(project_skills | grep -c . || true)
 if [ "$n" -gt 0 ]; then ok "$n project skill(s) found, listed in every agent prompt:"; project_skills | sed 's/^/          /'
 else warn "no project skill found in: $FACTORY_SKILL_DIRS (FACTORY_SKILL_DIRS)"; fi
 for f in "$FACTORY_SKILLS_DIR"/factory-*/SKILL.md; do [ -f "$f" ] && ok "factory skill $f"; done
-for d in "$FACTORY_HOME/local/prompts"; do
-  [ -d "$d" ] && for f in "$d"/*.md; do [ -f "$f" ] || continue
-    s=$(basename "$f" .md); [ -f "$FACTORY_BIN/../prompts/$s.md" ] && ok "local addition to prompt $s" || warn "$f extends no core prompt (no $s.md in core/prompts)"
-  done
+for f in "$FACTORY_HOME"/local/prompts/*.md; do
+  [ -f "$f" ] || continue
+  s=$(basename "$f" .md)
+  if [ -f "$FACTORY_BIN/../prompts/$s.md" ]; then ok "local addition to prompt $s"; else warn "$f extends no core prompt (no $s.md in core/prompts)"; fi
 done
 
 section "Installation"

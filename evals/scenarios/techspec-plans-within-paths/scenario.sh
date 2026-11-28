@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034 # sourced by evals/run.sh, which reads COVERS and calls setup, act, check
 # The technical specification maps TS to FR IDs, names the test files, and stays inside the editable paths.
 COVERS="prompt:techspec"
 setup() { fixture_shop; remove_change testcases; }
