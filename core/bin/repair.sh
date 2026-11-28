@@ -134,7 +134,7 @@ $2"
   env -u GH_TOKEN -u GITHUB_TOKEN -u FACTORY_GH_TOKEN CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1 \
   claude -p "$prompt" \
     --model "$MODEL" --effort "$EFFORT" --max-turns "$MAX_TURNS" \
-    --allowedTools "$tools" \
+    --allowedTools "$tools" --disallowedTools "$SECRET_READS" \
     --output-format json >"$LOG_DIR/repair.json" 2>"$LOG_DIR/repair.err" \
     || { agent_log repair; agent_failed repair; }
   agent_log repair

@@ -211,10 +211,16 @@ tools_for() {
   printf '%s' "$t"
 }
 
+# Where credentials can be read on a runner, whatever the profile: the environment of the agent's own process and
+# of its ancestors (/proc/<pid>/environ holds GH_TOKEN for factory.sh and CLAUDE_CODE_OAUTH_TOKEN for claude),
+# and the files gh, git and Claude Code keep their logins in. Claude Code applies Read rules to Grep and Glob too.
+SECRET_READS='Read(//proc/**),Read(//sys/**),Read(~/.config/gh/**),Read(~/.git-credentials),Read(~/.claude/**),Read(~/.claude.json),Read(.git/config)'
+
 # Deny rules win over allow rules: only the spec stage may write the glossary and the decision records.
 denied_for() {
+  printf '%s' "$SECRET_READS"
   [ "$1" = spec ] && return 0
-  printf 'Edit(%s),Edit(%s/**)' "$GLOSSARY" "$ADR_DIR"
+  printf ',Edit(%s),Edit(%s/**)' "$GLOSSARY" "$ADR_DIR"
 }
 
 # stage_prompt <name>: the core prompt, then this project's additions for the same stage. A local addition
@@ -267,7 +273,7 @@ $extra"
   env -u GH_TOKEN -u GITHUB_TOKEN -u FACTORY_GH_TOKEN CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1 \
   claude -p "$prompt" \
     --model "$MODEL" --effort "$EFFORT" --max-turns "$MAX_TURNS" \
-    --allowedTools "$tools" ${denied:+--disallowedTools "$denied"} \
+    --allowedTools "$tools" --disallowedTools "$denied" \
     --output-format json >"$LOG_DIR/$name.json" 2>"$LOG_DIR/$name.err" \
     || { agent_log "$name"; agent_failed "$name"; }
   agent_log "$name"

@@ -50,6 +50,11 @@ git ls-remote --exit-code --heads origin "$FACTORY_BASE_BRANCH" >/dev/null 2>&1 
 for f in .github/workflows/factory.yml .github/workflows/factory-supervisor.yml .github/workflows/factory-repair.yml; do
   [ -f "$f" ] && ok "$f" || warn "$f missing: install with --with-github to run the factory from GitHub Actions"
 done
+if git config --local --get-regexp '^http\..*\.extraheader$' >/dev/null 2>&1 || git remote -v | grep -qE '://[^/@[:space:]]+@'; then
+  err ".git/config holds a credential (an extraheader or a remote URL with a token): any agent can read it. Check out with persist-credentials: false"
+else
+  ok ".git/config holds no credential"
+fi
 grep -qF '.factory-repair/' .gitignore 2>/dev/null && ok ".gitignore ignores the repair context" || warn ".gitignore lacks .factory-repair/ (rerun the installer)"
 
 section "Instructions and skills (the factory reads them; it never edits or removes them)"
