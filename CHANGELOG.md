@@ -8,11 +8,13 @@
 - The supervisor's queue now leaves out issues labelled `type:request`. If your repository already uses a label of that name for issues the factory should build, rename it before merging the update.
 - If you edited `.claude/skills/factory-request/SKILL.md` or `.agents/skills/factory-request/SKILL.md`, its section 5 changed and will likely come as a `*.factory-new` to merge by hand.
 - If a local `.factory/local/spec.md` repeats the old decision-record sentence ("Without this record, a competent agent would …"), align it with the new format (`Design consequence:`, `Decision:`, `Reason:`, `Evidence:`). Existing records stay as they are.
+- **The agents' default effort is now `medium`** (it was `high`). To keep 0.2's behaviour, set the repository variable `FACTORY_EFFORT=high` (or `FACTORY_EFFORT=high` in `.factory/config.sh`). The workflows now pass `FACTORY_EFFORT` and `FACTORY_EFFORT_<AGENT>`: merge them by hand if you edited `factory.yml` or `factory-repair.yml`.
 - Optional: label the issues opened before 0.3.0 (see "From 0.2 to 0.3" in `core/docs/UPDATING.md`).
 
 ### Changes
 
 - Issues are told apart by a `type:` label and nested as GitHub sub-issues: `type:request` (the owner's request, a parent the factory never develops), `type:use-case` (its slices, sub-issues of the request) and `type:technical` (review follow-ups, sub-issues of the use case they came from, and `base-bug` fixes). `/factory-request` creates the request and its use cases; the factory labels and links the technical tasks; the supervisor never launches a `type:request`.
+- Reasoning effort per agent: `FACTORY_EFFORT` for all of them (default `medium`) and `FACTORY_EFFORT_<AGENT>` to override one (`SPEC`, `USECASES`, `TESTCASES`, `TECHSPEC`, `TESTS`, `IMPLEMENT`, `VERIFY`, `REVIEW_SPEC`, `REVIEW_STANDARDS`, `TRIAGE`, `MERGE`, `REPAIR`), in `config.sh` or as repository variables. A wrong value stops the run before any agent starts; `factory doctor` shows each agent's effort and the run log says it. See `docs/CONFIGURATION.md`.
 - Decision records written by the spec stage use a compact `Design consequence:` / `Decision:` / `Reason:` / `Evidence:` format.
 - The verify prompt's heading is "Live-system verifier".
 - Provenance and similarity audits of the prompts (`docs/LICENSING_AUDIT.md`, `docs/PDSF_SIMILARITY_AUDIT.md`).

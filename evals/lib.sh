@@ -49,7 +49,8 @@ factory_env() {
   CHANGE_DIR="$CHANGES_DIR/2026-01-01-0000-issue-1-eval"
   STATE="$CHANGE_DIR/state.json"
   MODEL=${EVAL_MODEL:-${FACTORY_MODEL:-claude-opus-5-5}}
-  EFFORT=${EVAL_EFFORT:-${FACTORY_EFFORT:-high}}
+  EFFORT=${EVAL_EFFORT:-${FACTORY_EFFORT:-medium}} # the factory's default, so that evaluations measure what ships
+  FACTORY_EFFORT=$EFFORT # run_agent resolves each agent's effort from it (effort_for)
   MAX_TURNS=${EVAL_MAX_TURNS:-80}
   LOG_DIR=$EVAL_RUN_DIR/logs; mkdir -p "$LOG_DIR" "$CHANGE_DIR"
   [ -f "$STATE" ] || echo '{"issue":1,"stage":"spec","round":0}' >"$STATE"
