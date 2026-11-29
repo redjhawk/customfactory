@@ -1,10 +1,17 @@
 # Changelog
 
-## 0.4.2 — 2026-11-29
+## 0.5.0 — 2026-11-29
+
+### Upgrade notes
+
+- The supervisor now launches one request's use cases at a time, in the order of its sub-issue list. Set `FACTORY_QUEUE_BY_REQUEST=off` to keep the previous order.
 
 ### Changes
 
 - The supervisor's queue develops one request at a time: it launches no use case of another request while the request in focus still has an issue in the factory, and it launches a request's use cases in the order of its sub-issue list (redjhawk/atalaya: #2 before #1). `FACTORY_QUEUE_BY_REQUEST=off` keeps the previous order.
+- README: the factory's base is pricetracker's first factory, generalized and improved with mattpocock/skills and PDSF's ideas.
+
+## 0.4.2 — 2026-11-29
 
 ### Fixes
 
