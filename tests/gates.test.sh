@@ -207,5 +207,38 @@ eq "a task of a use case names its request and its use case" "$(PATH="$WORK/ghbi
 eq "a task of an issue without a parent names that issue" "$(PATH="$WORK/ghbin:$PATH" bash -c "source '$ROOT/core/bin/lib.sh' 2>/dev/null; origin_prefix 12")" "[#12]"
 check "an issue that cannot be read is not linked" nope env PATH="$WORK/ghbin:$PATH" bash -c "source '$ROOT/core/bin/lib.sh' 2>/dev/null; link_sub_issue 11 99"
 
+echo "migrate titles"
+# #10 request; #11 use case under it; #15 task under #11; #16 a 0.2 follow-up of #11, not a sub-issue;
+# #17 already prefixed; #18 a base bug, no parent; #19 a use case without a request, #20 its task.
+mkdir -p "$WORK/migbin"
+cat >"$WORK/migbin/gh" <<'STUB'
+#!/usr/bin/env bash
+echo "gh $*" >>"$GHMIG"
+case "$*" in
+  "issue list --state open --limit 1000 --json number,title -q "*)
+    printf '10\tDiscount codes\n11\tApply a discount code\n15\tRound down\n16\tName it better\n17\t[#10] Done already\n18\tTests fail on main (blocks #11)\n20\tA task\n' ;;
+  "issue view 16 --json body -q .body") printf 'name it better\n\nFrom review finding R1-01 on #12 (`docs/changes/2026-11-28-1200-issue-11-apply/followups.md`).\n' ;;
+  "issue view "*) echo "a body" ;;
+  "api repos/{owner}/{repo}/issues/11/parent -q .number") echo 10 ;;
+  "api repos/{owner}/{repo}/issues/15/parent -q .number") echo 11 ;;
+  "api repos/{owner}/{repo}/issues/20/parent -q .number") echo 19 ;;
+  "api repos/{owner}/{repo}/issues/16 -q .id") echo 9916 ;;
+  "api repos/{owner}/{repo}/issues/"*"/parent -q .number") echo '{"message":"Not Found"}'; exit 1 ;;
+esac
+STUB
+chmod +x "$WORK/migbin/gh"; export GHMIG=$WORK/ghmig.log
+plan=$(PATH="$WORK/migbin:$PATH" "$ROOT/core/bin/migrate.sh" titles 2>&1)
+check "a use case gets its request" grep -qF '→ [#10] Apply a discount code' <<<"$plan"
+check "a task gets its request and use case" grep -qF '→ [#10 › #11] Round down' <<<"$plan"
+check "a 0.2 follow-up is found through its change folder, and linked" grep -qF '→ [#10 › #11] Name it better (and a sub-issue of #11)' <<<"$plan"
+check "a task of a use case without a request gets the use case" grep -qF '→ [#19] A task' <<<"$plan"
+check "a request, a base bug and a prefixed title are left alone" nope grep -qE '^#(10|17|18):' <<<"$plan"
+check "the plan changes nothing" nope grep -q 'issue edit' "$GHMIG"
+eq "and counts" "$(tail -1 <<<"$plan")" "4 of 7 issues would be retitled. Run again with --apply to do it."
+: >"$GHMIG"; PATH="$WORK/migbin:$PATH" "$ROOT/core/bin/migrate.sh" titles --apply >/dev/null 2>&1
+check "--apply retitles" grep -qF 'gh issue edit 15 --title [#10 › #11] Round down' "$GHMIG"
+check "and links the follow-up" grep -qF 'issues/11/sub_issues -F sub_issue_id=9916' "$GHMIG"
+check "an unknown migration is refused" nope env PATH="$WORK/migbin:$PATH" "$ROOT/core/bin/migrate.sh" labels
+
 printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
 [ "$FAILS" -eq 0 ]

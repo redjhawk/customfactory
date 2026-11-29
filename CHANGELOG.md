@@ -1,8 +1,16 @@
 # Changelog
 
-## 0.3.2 — 2026-11-29
+## 0.4.0 — 2026-11-29
+
+### Upgrade notes
+
+- Nothing is required: no token permission, setting or `state.json` change, and changes in flight resume as they are.
+- Optional, once after the merge: give the issues that already exist the new title prefixes with `.factory/core/bin/factory migrate titles` (prints the plan), then `--apply` (see "From 0.3 to 0.4" in `core/docs/UPDATING.md`).
+- If you edited the tests or implement prompts' local extensions to describe `blocked.md` yourself, check them against the new categories.
 
 ### Changes
+
+- `factory migrate titles [--apply] [--all]`: retitles existing issues with where they come from (below). It finds 0.2's review follow-ups through their change folder and makes them sub-issues too. Without `--apply` it only prints the plan; running it again changes nothing.
 
 - The test author can report a block, as the developer could (`blocked.md`): an environment problem, a missing dependency, or `Category: issue`, code of another issue that is not on the base branch yet. Until now the tests stage ignored the report and stopped at its gate, which the supervisor sent to a repair that could not fix it. A `Category: issue` block, from either stage, waits for that issue to be closed (`waiting-issue`) and the supervisor resumes the run then.
 - Titles say where an issue comes from: `/factory-request` titles each use case `[#<request>] …`, and the factory titles each technical task `[#<request> › #<use case>] …` (`[#<issue>] …` when the issue it came from has no parent).
