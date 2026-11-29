@@ -63,7 +63,33 @@ The supervisor also feeds the factory: while fewer than `FACTORY_MAX_ACTIVE` iss
 - no label excludes it: `factory-hold`, `factory-infra`, `question`, `wontfix`, `duplicate`, `invalid`, the triage labels `ready-for-human`, `needs-info` and `needs-triage`, and the repository variable `FACTORY_QUEUE_SKIP_LABELS` (comma-separated); when the variable `FACTORY_QUEUE_LABEL` is set (for example `ready-for-agent`), the issue must carry it;
 - **nothing it waits for is open**: neither the issues GitHub records as blocking it (issue dependencies) nor those its body names in a `Blocked by` or `Depends on` section, or on a line that starts with those words.
 
-The supervisor's summary lists every issue it left out and why (`blocked by #12`, `label ready-for-human`). Off switch: repository variable `FACTORY_SUPERVISOR=off`; `FACTORY_MAX_ACTIVE=0` stops only the launches; the label `factory-hold` excludes one issue; `factory supervise --dry-run` prints the decisions.
+The supervisor's summary lists every issue it left out and why (`blocked by #12`, `label ready-for-human`). Off switch: repository variable `FACTORY_SUPERVISOR=off`; `FACTORY_SUPERVISOR_LOOP=off` keeps it on events and the schedule without the job that dispatches the next run (that job costs Actions minutes on a private repository); `FACTORY_MAX_ACTIVE=0` stops only the launches; the label `factory-hold` excludes one issue; `factory supervise --dry-run` prints the decisions.
+
+## Account limits
+
+When the AI behind the agents refuses work because an account limit is reached (a subscription's 5-hour or weekly limit, an API rate limit, an exhausted quota or credit balance, an overloaded service), the run **pauses** instead of failing:
+
+1. The failed agent's output matches one of the patterns of `.factory/core/limits.tsv`. An agent counts as failed when `claude` exits with an error *or* returns an error result (`is_error`), as Claude Code does for usage limits.
+2. The run stops with reason `usage-limit` and, when the message names it, the reset time (`resets_at`: a time of day, or a date and time, in the time zone the message gives). The issue gets the label `factory:waiting-limit`.
+3. The supervisor relaunches it 5 minutes after the reset, at the same stage, and relaunches no other issue meanwhile, since the limit belongs to the account. Without a reset time, it relaunches as soon as its probe agent runs again. Before any relaunch the probe checks that the account answers; a probe that hits a limit waits too.
+
+The patterns that come with the factory, one or more per provider:
+
+| Provider | Patterns (extended regex, case-insensitive) |
+|---|---|
+| Claude Code (subscription) | `hit your [^.]*limit`; `usage limit reached` |
+| Anthropic API | `rate_limit_error`; `overloaded_error`; `credit balance is too low` |
+| OpenAI API, Codex CLI | `rate limit reached\|rate_limit_exceeded`; `insufficient_quota\|exceeded your current quota` |
+| OpenAI Codex CLI (subscription) | `you've hit your usage limit` |
+| Azure OpenAI | `exceeded (the )?(token \|call )?rate limit` |
+| Google Gemini, Vertex AI | `resource_exhausted\|quota exceeded` |
+| Amazon Bedrock | `throttlingexception\|too many tokens` |
+| Mistral AI | `requests rate limit exceeded` |
+| DeepSeek | `insufficient balance` |
+| GitHub Copilot | `quota exceeded\|rate limited` |
+| Any HTTP API | `\b429\b\|too many requests` |
+
+Each line of `limits.tsv` also carries an example message, and the tests check that every example is recognised. To add a message of your own provider or gateway, set `FACTORY_LIMIT_PATTERN` (an extended regex) in `.factory/config.sh` and, for the supervisor, as a repository variable: it is added to the table. Only the output of an agent that failed is matched, so a word that also appears in ordinary work (an agent implementing an HTTP 429 response, for example) does not pause a successful run; at worst, a failed agent whose last message mentions one is relaunched after the probe instead of retried with back-off.
 
 ## Settings
 

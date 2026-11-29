@@ -38,6 +38,7 @@ FACTORY_SENSITIVE_PATTERN='^(deploy/|infra/|Dockerfile$)'
 # FACTORY_SKILL_DIRS=".agents/skills .claude/skills project-skills skills"   # where the project's skills live (read, never edited)
 # FACTORY_SKILL_EXCLUDE="grilling prototype"   # skills to leave out of the agents' prompts (user-invoked ones always are)
 # FACTORY_LOG_NOISE='^\[WebServer\]'        # gate output lines to hide in issue comments (regex)
+# FACTORY_LIMIT_PATTERN='RESOURCE_EXHAUSTED|my-gateway: budget spent'   # more account-limit messages (regex), added to .factory/core/limits.tsv
 
 # ---- commands (bash functions) ----
 

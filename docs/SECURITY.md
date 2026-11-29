@@ -44,7 +44,7 @@ Be clear about these before you rely on the factory:
 
 ## Limit the blast radius
 
-- **Scope the token.** Make `FACTORY_TOKEN` a fine-grained token for this one repository, with only the permissions the setup steps list and an expiry date. A leaked token then reaches one repository, for a limited time.
+- **Scope the token.** Make `FACTORY_TOKEN` a fine-grained token for this one repository, with the permissions in [GITHUB.md](GITHUB.md#the-two-secrets) and an expiry date. A leaked token then reaches one repository, for a limited time.
 - **Use ephemeral runners.** GitHub-hosted runners, or a self-hosted runner that starts a fresh pod or VM per job (Actions Runner Controller): whatever a run leaves behind dies with it. A persistent self-hosted runner keeps state between runs and between repositories.
 - **A self-hosted runner on a public repository** can be reached by workflows from forks. Require approval for workflows from all outside contributors, never approve a run that changes `.github/workflows/`, and restrict the runner's network; or keep the repository private.
 - **Protect the base branch** (required checks, and CODEOWNERS for `.github/` and `.factory/`), so that a human merge of a sensitive change is also a reviewed one.

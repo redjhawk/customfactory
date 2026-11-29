@@ -138,6 +138,7 @@ $2"
     --output-format json >"$LOG_DIR/repair.json" 2>"$LOG_DIR/repair.err" \
     || { agent_log repair; agent_failed repair; }
   agent_log repair
+  if jq -e 'type == "object" and .is_error == true' "$LOG_DIR/repair.json" >/dev/null 2>&1; then agent_failed repair; fi
   apply_deletions "$tools"
 }
 

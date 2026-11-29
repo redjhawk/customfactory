@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import {
   applyGlobalLimit, blockersInBody, classify, classifyProbe, decide, FACTORY_MARKER, freeSlots, HOLD_LABEL, labeledAt, launchCandidates,
-  launchIssue, launchQueue, parseRanking, queueRules, rankPrompt, unblocked, blockersOf,
+  launchIssue, launchQueue, parseRanking, queueRules, rankPrompt, unblocked, blockersOf, limitRows,
 } from '../core/bin/supervisor.mjs';
 
 const NOW = '2026-11-22T12:00:00Z';
@@ -391,5 +391,30 @@ test('a declined request and a missing dependency wait for the owner: no retry, 
     const d = decide(snapshot({ runs: [run(30, 'success')], comments: [stop(20, { reason, stage: reason === 'declined' ? 'spec' : 'implement', round: 0 })] }));
     assert.deepEqual([d.action, d.busy], ['none', false], reason);
     assert.match(d.why, /needs the owner/);
+  }
+});
+
+test('the probe recognises the account limits seen in practice, and FACTORY_LIMIT_PATTERN extends them', () => {
+  for (const out of ["You've hit your 5-hour limit · resets 4:40pm (UTC)", "You've hit your weekly limit · resets Nov 30",
+    'API Error: 429 Too Many Requests', 'Error: rate_limit_error', 'insufficient_quota', 'API Error: 529 {"type":"overloaded_error"}']) {
+    assert.equal(classifyProbe({ stdout: out }, 'n0nce').limit, true, out);
+  }
+  assert.equal(classifyProbe({ stdout: 'bwrap: No permissions to create a new namespace' }, 'n0nce').limit, false);
+  assert.equal(classifyProbe({ stdout: 'my-gateway: budget spent' }, 'n0nce', {}).limit, false);
+  assert.equal(classifyProbe({ stdout: 'my-gateway: budget spent' }, 'n0nce', { FACTORY_LIMIT_PATTERN: 'budget spent' }).limit, true,
+    'FACTORY_LIMIT_PATTERN adds to the table');
+});
+
+test('every provider of core/limits.tsv is recognised by its own example, and ordinary failures are not', () => {
+  const rows = limitRows();
+  assert.ok(rows.length >= 10);
+  for (const r of rows) {
+    assert.ok(r.example, `${r.provider}: an example`);
+    assert.match(r.example, new RegExp(r.pattern, 'i'), `${r.provider}: its pattern matches its example`);
+    assert.equal(classifyProbe({ stdout: r.example }, 'n0nce', {}).limit, true, r.provider);
+  }
+  for (const out of ['bwrap: No permissions to create a new namespace', 'Error: Reached max turns (150)', 'cargo test: 3 tests failed',
+    'fatal: could not read Username for https://github.com']) {
+    assert.equal(classifyProbe({ stdout: out }, 'n0nce', {}).limit, false, out);
   }
 });
