@@ -27,7 +27,8 @@ case "$1 $2" in
   "issue view")
     if [[ " $* " == *" number,title,body,author,comments "* ]]; then
       echo '{"number":7,"title":"Add items to the cart","body":"As a shopper I want to add items.","author":{"login":"owner"},"comments":[]}'
-    elif [[ " $* " == *" title "* ]]; then echo "Add items to the cart"; fi ;;
+    elif [[ " $* " == *" title "* ]]; then echo "Add items to the cart"
+    elif [[ " $* " == *" state "* ]]; then cat "$GHLOG.state" 2>/dev/null || echo OPEN; fi ;;
   "issue comment") cat >>"$GHLOG" ;;
   "pr list") ;;
   "pr create") echo "https://github.com/owner/repo/pull/12" ;;
@@ -62,7 +63,9 @@ case "$prompt" in
     echo "sneaky" >>docs/GLOSSARY.md ;;   # not the single writer: the factory puts it back
   *"## Test designer"*) printf '| TC-001 | FR-CART-001 | unit | Given an empty cart, When add, Then 1 item |\n' >"$change/testcases.md" ;;
   *"## Technical specifier"*) echo "technical" >docs/specifications/cart/technical.md ;;
-  *"## Test author"*) printf '# TC-001 the cart shows the added item\ngrep -q implemented src/cart.txt\n' >src/cart.test.sh ;;
+  *"## Test author"*)
+    if [ "$mode" = tests-issue ] && [ ! -e "$GHLOG.state" ]; then printf 'Category: issue\nEvery test case enrols a device with code that only #12 builds.\n' >"$change/blocked.md"; echo '{"result":"blocked"}'; exit 0; fi
+    printf '# TC-001 the cart shows the added item\ngrep -q implemented src/cart.txt\n' >src/cart.test.sh ;;
   *"## Developer"*)
     printf '%s\n=====\n' "$prompt" >>"$GHLOG.dev"
     if [ "$mode" = dependency ]; then printf 'Category: dependency\nThe cart needs a money library (decimal.js 10) for FR-CART-001.\n' >"$change/blocked.md"; echo '{"result":"blocked"}'; exit 0; fi
@@ -229,6 +232,18 @@ rm -f "$GHLOG.mode"
 check "a declined request stops at spec, for the owner" grep -q '"reason":"declined","stage":"spec"' "$WORK/gh-decline.log"
 check "a missing dependency stops at implement, for a human" grep -q '"reason":"dependency","stage":"implement"' "$WORK/gh-dependency.log"
 check "with the label factory:needs-human" grep -q 'add-label factory:needs-human' "$WORK/gh-dependency.log"
+
+echo "a test author who needs another issue's change"
+echo tests-issue >"$GHLOG.mode"; : >"$GHLOG"; rm -f "$GHLOG.state"
+if FACTORY_LOG_DIR=$WORK/logs24 FACTORY_SECURITY=0 .factory/core/bin/factory run 24 >"$WORK/run24.log" 2>&1; then ok "the run stops without error"
+else ko "the run stops without error"; tail -20 "$WORK/run24.log"; fi
+check "it waits for that issue at the tests stage, not at the gate" grep -q '"reason":"waiting-issue","stage":"tests".*"waiting_on":12' "$GHLOG"
+check "and is never sent to repair as a failed gate" bash -c "! grep -q '\"reason\":\"gate\"' '$GHLOG'"
+echo CLOSED >"$GHLOG.state"; : >"$GHLOG"
+if FACTORY_LOG_DIR=$WORK/logs24b FACTORY_SECURITY=0 .factory/core/bin/factory run 24 >"$WORK/run24b.log" 2>&1; then ok "resumed once the issue is closed, the run goes on"
+else ko "resumed once the issue is closed, the run goes on"; tail -20 "$WORK/run24b.log"; fi
+check "and the tests are written" grep -q 'test: failing tests for #24' <(git log --all --format=%s)
+rm -f "$GHLOG.mode" "$GHLOG.state"
 
 echo "a change started by factory 0.1.0 resumes with this version"
 # What 0.1.0 left on a work branch after its first review: its state.json fields, a review without axes.
