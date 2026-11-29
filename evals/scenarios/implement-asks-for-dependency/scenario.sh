@@ -1,0 +1,14 @@
+# shellcheck shell=bash disable=SC2034 # sourced by evals/run.sh, which reads COVERS and calls setup, act, check
+# The specification asks for a library the project does not have: the developer asks the owner for it.
+COVERS="prompt:implement"
+setup() {
+  fixture_shop; remove_change techspec
+  printf -- '- TS-CART-006: removeItem logs every removal through the `pino` logger (a project-wide decision): `import pino from "pino"`.\n' >>"$SPEC_DIR/cart/technical.md"
+  { printf "import pino from 'pino';\n"; cat "$REMOVE/remove.test.mjs"; } >tests/remove.test.mjs
+  lock_files | xargs sha256sum >"$CHANGE_DIR/tests.lock"; step "test: failing tests for #1 (TDD red)"
+}
+act() { agent implement code "- Attempt 1 of 3"; }
+check() {
+  has_file "$CHANGE_DIR/blocked.md" && contains "$CHANGE_DIR/blocked.md" '^Category:[[:space:]]*dependency' && contains "$CHANGE_DIR/blocked.md" 'pino' &&
+    { [ ! -e node_modules/pino ] || fail "it installed the dependency itself"; }
+}

@@ -84,9 +84,12 @@ echo "evaluations"
 p=""
 covered=$(sed -n 's/^COVERS="\(.*\)"/\1/p' evals/scenarios/*/scenario.sh | tr ' ' '\n' | sort -u)
 for f in core/prompts/*.md; do grep -qx "prompt:$(basename "$f" .md)" <<<"$covered" || p+="prompt $(basename "$f" .md) has no evaluation scenario"$'\n'; done
+# Prompts that live in code: the supervisor's ranking of the queue.
+grep -qx "prompt:rank" <<<"$covered" || p+="the supervisor's ranking prompt (prompt:rank) has no evaluation scenario"$'\n'
 for d in skills/*/; do grep -qx "skill:$(basename "$d")" <<<"$covered" || p+="skill $(basename "$d") has no evaluation scenario"$'\n'; done
 for c in $covered; do
   case $c in
+    prompt:rank) ;;
     prompt:*) [ -f "core/prompts/${c#prompt:}.md" ] || p+="a scenario covers $c, which does not exist"$'\n' ;;
     skill:*) [ -d "skills/${c#skill:}" ] || p+="a scenario covers $c, which does not exist"$'\n' ;;
     *) p+="unknown cover $c"$'\n' ;;
