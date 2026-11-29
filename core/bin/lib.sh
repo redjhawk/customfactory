@@ -31,6 +31,7 @@ load_config() {
   FACTORY_TEST_FILE_PATTERN=${FACTORY_TEST_FILE_PATTERN:-'(_test\.go|\.(test|spec)\.[cm]?[jt]sx?|_test\.py|test_[^/]*\.py)$'}
   FACTORY_SKIP_STAGES=${FACTORY_SKIP_STAGES:-}
   FACTORY_SKILL_DIRS=${FACTORY_SKILL_DIRS:-".agents/skills .claude/skills project-skills skills"}
+  FACTORY_SKILL_EXCLUDE=${FACTORY_SKILL_EXCLUDE:-}
   FACTORY_SENSITIVE_PATTERN=${FACTORY_SENSITIVE_PATTERN:-'^$'}
   FACTORY_DEPENDENCY_PATTERN=${FACTORY_DEPENDENCY_PATTERN:-'(^|/)(package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock|go\.(mod|sum)|Cargo\.(toml|lock)|requirements[^/]*\.txt|poetry\.lock|pyproject\.toml|Gemfile(\.lock)?|composer\.(json|lock))$'}
   FACTORY_ONE_WAY_PATHS=${FACTORY_ONE_WAY_PATHS:-'(^|/)migrations?/'}
@@ -101,7 +102,7 @@ all_skills() {
     case $name in factory-*) continue ;; esac
     why=""
     if [ "$(skill_field "$f" disable-model-invocation)" = true ]; then why="user-invoked"
-    elif [[ " ${FACTORY_SKILL_EXCLUDE//,/ } " == *" $name "* ]]; then why="FACTORY_SKILL_EXCLUDE"; fi
+    elif [[ " ${FACTORY_SKILL_EXCLUDE:-} " == *" $name "* || ",${FACTORY_SKILL_EXCLUDE:-}," == *",$name,"* ]]; then why="FACTORY_SKILL_EXCLUDE"; fi
     printf '%s\t%s\t%s\n' "$f" "$name" "$why"
   done | awk -F'\t' '!seen[$2]++'
 }
