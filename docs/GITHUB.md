@@ -19,8 +19,7 @@ gh secret set CLAUDE_CODE_OAUTH_TOKEN -R <owner>/<repo>   # paste the token when
 | Pull requests | Read and write | opening the pull request, posting the review, merging |
 | Issues | Read and write | comments, stage labels, follow-up and base-bug issues, reading issue dependencies |
 | Actions | Read and write | the supervisor reads the factory's runs and dispatches its own next run; a repair downloads the agents' logs |
-| Checks | Read | waiting for the pull request's checks before merging |
-| Commit statuses | Read | the same, for CI that reports statuses instead of checks |
+| Commit statuses | Read | waiting for the pull request's CI before merging (check runs are read with Contents and Pull requests; fine-grained tokens have no Checks permission) |
 | Workflows | Read and write | only for update pull requests that change `.github/workflows/` (see [UPDATING.md](../core/docs/UPDATING.md)) |
 | Metadata | Read | always granted |
 

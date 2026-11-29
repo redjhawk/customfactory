@@ -10,7 +10,7 @@ The first version tried on a real project (atalaya): its fixes, a security fix, 
   `curl -fsSL https://raw.githubusercontent.com/redjhawk/customfactory/v0.2.0/install.sh | bash -s -- --ref v0.2.0 --repo https://github.com/redjhawk/customfactory`.
   It keeps your installed workflows up to date and adds `factory-update.yml`; from then on, updates come as pull requests.
 - **Security**: the workflows no longer leave `FACTORY_TOKEN` in `.git/config`, where agents could read it. If you edited them, the update merges the change in; check that `persist-credentials: false` and `gh auth setup-git` are there.
-- **`FACTORY_TOKEN` needs more permissions** (docs/GITHUB.md): Actions *read and write* (the supervisor dispatches its next run), Checks *read* and Commit statuses *read* (the merge now waits for the pull request's checks), and Workflows *read and write* for update pull requests that change a workflow.
+- **`FACTORY_TOKEN` needs more permissions** (docs/GITHUB.md): Actions *read and write* (the supervisor dispatches its next run), Commit statuses *read* (the merge now waits for the pull request's checks), and Workflows *read and write* for update pull requests that change a workflow.
 - **On a private repository**, set the variable `FACTORY_SUPERVISOR_LOOP=off`: the supervisor's loop costs about 37,000 Actions minutes a month there.
 - **Behaviour you will notice**: the supervisor no longer launches an issue blocked by an open one, nor one labelled `ready-for-human`, `needs-info` or `needs-triage`; the merge waits for the pull request's checks (`FACTORY_CHECKS=0` turns it off); agents no longer see user-invoked skills (`FACTORY_SKILL_EXCLUDE` leaves out more).
 - Changes in flight resume with 0.2.0.
