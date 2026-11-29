@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.2.0 — 2026-11-29
+
+The first version tried on a real project (atalaya): its fixes, a security fix, and a way to update.
+
+### Upgrade notes
+
+- **From 0.1.0, run the installer of this release once** (0.1.0 has no `factory update`), from the repository's root, on a branch:
+  `curl -fsSL https://raw.githubusercontent.com/redjhawk/customfactory/v0.2.0/install.sh | bash -s -- --ref v0.2.0 --repo https://github.com/redjhawk/customfactory`.
+  It keeps your installed workflows up to date and adds `factory-update.yml`; from then on, updates come as pull requests.
+- **Security**: the workflows no longer leave `FACTORY_TOKEN` in `.git/config`, where agents could read it. If you edited them, the update merges the change in; check that `persist-credentials: false` and `gh auth setup-git` are there.
+- **`FACTORY_TOKEN` needs more permissions** (docs/GITHUB.md): Actions *read and write* (the supervisor dispatches its next run), Checks *read* and Commit statuses *read* (the merge now waits for the pull request's checks), and Workflows *read and write* for update pull requests that change a workflow.
+- **On a private repository**, set the variable `FACTORY_SUPERVISOR_LOOP=off`: the supervisor's loop costs about 37,000 Actions minutes a month there.
+- **Behaviour you will notice**: the supervisor no longer launches an issue blocked by an open one, nor one labelled `ready-for-human`, `needs-info` or `needs-triage`; the merge waits for the pull request's checks (`FACTORY_CHECKS=0` turns it off); agents no longer see user-invoked skills (`FACTORY_SKILL_EXCLUDE` leaves out more).
+- Changes in flight resume with 0.2.0.
+
+### Changes
+
+- **Updates** (#8): releases with `SHA256SUMS`; `factory update`; a weekly `factory-update` workflow that opens a pull request and never merges it; three-way merge of managed files a project edited; `core/docs/UPDATING.md`, `docs/RELEASING.md`.
+- **Security** (#2): no token in `.git/config`; agents denied reading `/proc`, `/sys` and login files; `docs/SECURITY.md`.
+- **Supervisor** (#3, #18): respects issue dependencies (GitHub's and `Blocked by` sections) and triage labels; `FACTORY_QUEUE_LABEL`, `FACTORY_QUEUE_SKIP_LABELS`; creates the factory label before its first launch; issues opened by a bot are never launched.
+- **Account limits** (#16): one table of the limit messages of Claude Code, the Anthropic, OpenAI/Codex, Azure OpenAI, Gemini/Vertex, Bedrock, Mistral and DeepSeek APIs, GitHub Copilot and HTTP 429 (`core/limits.tsv`, `FACTORY_LIMIT_PATTERN`); an error result counts as a failure.
+- **Stops and routing** (#4, #14): a missing dependency and a declined request stop for the owner; blocking findings about tests go to the test author.
+- **The project's CI** (#13): the merge waits for the pull request's checks and sends failures back to implementation; no trailing whitespace in the files the factory writes.
+- **Agents' context** (#5, #20): only model-invoked skills are listed; agents know which files are locked tests and where the verified system's log is; the default of `FACTORY_SKILL_EXCLUDE`, whose absence left agents without skills.
+- **Engine** (#6, #18): usage limits in the parallel review, merge conflicts in the glossary, systems started in the background (`project_stop`), unknown stages, refused tool calls named in retries, a reviewer that wrote nothing runs again.
+- **GitHub setup** (#7): `docs/GITHUB.md` with every token permission; `FACTORY_SUPERVISOR_LOOP`; `factory doctor` checks secrets and variables.
+- **Documentation** (#9): operating, configuring, customizing guides; a documentation index.
+- **CI and tests** (#1, #10): shellcheck at warning level; GitHub actions v7; evaluations of the ranking prompt, the new outcomes, and the whole pipeline with real agents.
+
 ## 0.1.0 — 2026-11-27
 
 First version.
