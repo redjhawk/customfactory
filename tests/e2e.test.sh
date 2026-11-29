@@ -68,6 +68,7 @@ case "$prompt" in
     printf '# TC-001 the cart shows the added item\ngrep -q implemented src/cart.txt\n' >src/cart.test.sh ;;
   *"## Developer"*)
     printf '%s\n=====\n' "$prompt" >>"$GHLOG.dev"
+    if [ "$mode" = download ]; then printf 'Category: environment\nLeaflet 1.9.4 cannot be downloaded: curl https://registry.npmjs.org/leaflet/-/leaflet-1.9.4.tgz was refused (no network).\n' >"$change/blocked.md"; echo '{"result":"blocked"}'; exit 0; fi
     if [ "$mode" = dependency ]; then printf 'Category: dependency\nThe cart needs a money library (decimal.js 10) for FR-CART-001.\n' >"$change/blocked.md"; echo '{"result":"blocked"}'; exit 0; fi
     echo implemented >src/cart.txt
     if [ -f "$change/../../../.verify-scenario" ]; then mkdir -p db/migrations; echo 'ALTER TABLE cart ADD COLUMN qty int;' >db/migrations/002.sql; fi ;;
@@ -221,9 +222,9 @@ if FACTORY_LOG_DIR=$WORK/logs41 .factory/core/bin/factory run 41 >"$WORK/run41.l
 check "and says which stage and how to fix it" grep -q "records the stage 'deploy', which this version of the factory does not have" "$GHLOG"
 
 echo "stops that only the owner can resolve"
-for mode in decline dependency; do
+for mode in decline dependency download; do
   echo "$mode" >"$GHLOG.mode"; : >"$GHLOG"
-  n=$([ "$mode" = decline ] && echo 20 || echo 21)
+  case $mode in decline) n=20 ;; dependency) n=21 ;; download) n=25 ;; esac
   if FACTORY_LOG_DIR=$WORK/logs$n FACTORY_SECURITY=0 .factory/core/bin/factory run "$n" >"$WORK/run$n.log" 2>&1; then ok "a $mode stop ends the run without error"
   else ko "a $mode stop ends the run without error"; tail -20 "$WORK/run$n.log"; fi
   cp "$GHLOG" "$WORK/gh-$mode.log"
@@ -232,6 +233,8 @@ rm -f "$GHLOG.mode"
 check "a declined request stops at spec, for the owner" grep -q '"reason":"declined","stage":"spec"' "$WORK/gh-decline.log"
 check "a missing dependency stops at implement, for a human" grep -q '"reason":"dependency","stage":"implement"' "$WORK/gh-dependency.log"
 check "with the label factory:needs-human" grep -q 'add-label factory:needs-human' "$WORK/gh-dependency.log"
+check "an environment report about a download stops for the owner as a dependency" grep -q '"reason":"dependency","stage":"implement"' "$WORK/gh-download.log"
+check "never as blocked-env, which goes to repair" bash -c "! grep -q '\"reason\":\"blocked-env\"' '$WORK/gh-download.log'"
 
 echo "a test author who needs another issue's change"
 echo tests-issue >"$GHLOG.mode"; : >"$GHLOG"; rm -f "$GHLOG.state"
