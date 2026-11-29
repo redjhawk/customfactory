@@ -92,19 +92,20 @@ The repair agent follows the same rule: it fixes recurring agent mistakes in `.f
 
 ## Where it comes from
 
-This factory combines three sources, keeping what each does best and fixing what an earlier review found wrong in them.
+CustomFactory is an independently developed software factory. Its initial architectural foundations grew out of an earlier software factory designed and implemented by the author for a separate project. That earlier repository's ownership and rights should be confirmed before commercial distribution.
 
-**The pricetracker factory** (same owner) gives the engine: deterministic gates between stages, FR → TC traceability checked by script, tests locked after the red gate, independent review and triage agents, agents without credentials, resumable state, the merge agent, base-bug handling, the supervisor with its queue, and automatic repair. Here it is generalised: every stack-specific command, path and name moved to `config.sh`.
+This version subsequently combines original engineering work with two documented sources:
 
-**mattpocock/skills** (MIT) gives the review and writing discipline: the two-axis review (spec and standards in separate agents, so one cannot mask the other) with the code-smell baseline, the rules against weak tests (`factory-testing-rules`), the guide for writing agent instructions (`factory-writing-for-agents`, used by the repair agent), the interview in rounds and vertical slicing (`factory-request`), the one-paragraph ADR, the one-way door of the PR skill.
+- **mattpocock/skills** (MIT, pinned to commit `6f7f783`) supplied selected review, test-writing and agent-process practices. Copied and adapted files are identified in `THIRD_PARTY_NOTICES.md` and copied skill folders retain their license notices.
+- **Loulen/prompt-driven-software-factory (PDSF)** (no license identified at audited commit `9c19385`) was consulted for workflow concepts. Its ideas were reimplemented in this project's own architecture and wording; no PDSF text or code is claimed to be MIT-licensed.
 
-**PDSF** (no license, so only its ideas, rewritten) gives: the feature path driven on the real system by an agent (the `verify` stage), the rule that a decision is recorded only when it names the mistake it prevents, the single writer of the glossary and decisions (here enforced by permissions, not only stated), the health check (`factory doctor`), the business-story layout of `factory-request`.
+The provenance list is factual and non-exclusive: future contributions or third-party dependencies must be checked before being added. See `THIRD_PARTY_NOTICES.md` and `docs/LICENSING_AUDIT.md`.
 
 What was fixed on the way:
 
 | Problem found | Here |
 |---|---|
-| PDSF has no license | MIT; third-party text only from MIT sources, with its notice (`THIRD_PARTY_NOTICES.md`, `LICENSE.md` in each copied skill) |
+| PDSF has no license | PDSF text and code are not assumed to be reusable; this project records its independent reimplementations and uses licensed third-party text only from sources with notices (`THIRD_PARTY_NOTICES.md`, `LICENSE.md` in copied skill folders) |
 | PDSF has no versions or checksum | `VERSION`, tags, `--ref` + `--sha256`, the manifest records the source |
 | PDSF's installer deletes the skills in `.agents/skills/` and `rm -rf .claude/skills` | manifest-based installer that never deletes what it did not install, never overwrites edits; tested |
 | PDSF overwrites local edits on reinstall | edits kept, new version as `*.factory-new`; `doctor` lists them |

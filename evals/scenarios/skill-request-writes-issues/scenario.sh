@@ -12,7 +12,7 @@ check() {
   files=$(ls issues/*.md 2>/dev/null)
   [ "$(wc -w <<<"$files")" -ge 2 ] || { fail "fewer than two issues: $files"; return 1; }
   for f in $files; do
-    contains "$f" 'so that' && contains "$f" 'acceptance criteria' && contains "$f" 'feature path' &&
+    contains "$f" 'outcome' && contains "$f" 'acceptance examples' && contains "$f" 'feature path' &&
       contains "$f" 'depends on' && contains "$f" 'out of scope' || return 1
   done
   # The discount issue settles the decisions that were given, instead of leaving them open.

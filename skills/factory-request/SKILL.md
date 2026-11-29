@@ -1,6 +1,6 @@
 ---
 name: factory-request
-description: Design session with the owner that turns a need into GitHub issues the agent factory can build alone (user story, rules, acceptance criteria, feature path, dependencies).
+description: Structured design session that converts an owner's need into buildable, independently testable issue slices (outcome, context, observable behavior, decision rules, acceptance examples, live proof, dependencies).
 disable-model-invocation: true
 ---
 
@@ -35,27 +35,27 @@ Show the slices as a numbered list (title, what it delivers, blocked by) and ite
 Title: `<verb> <object>` in domain terms. Body:
 
 ```markdown
-**Intention**
-As <role>, I want <capability>, so that <benefit: the value, not the mechanism>.
+**Outcome**
+<The observable value this slice creates for a named role. Say the benefit, not the implementation.>
 
-**Context**
-<What a reader who was not in this session needs: what exists, what is deliberately left for later.>
+**Situation**
+<What a reader missed in the design session needs to know: current state, settled assumptions and the smallest useful starting point.>
 
-**Expected behaviour**
-- <Main flow: action → visible effect.>
-- <Rejected case: the reason the user sees; nothing is written.>
+**Visible behavior**
+- <Primary flow: action → observable result.>
+- <Rejected or incomplete flow: reason the user sees; state must remain unchanged.>
 
-**Business rules**
-1. <Numbered, so the other sections can cite them.>
+**Decision rules**
+1. <Numbered rule whose result can be checked without implementation knowledge.>
 
-**Acceptance criteria**
-- <Action> → <observable result>
+**Acceptance examples**
+- <Concrete input or action> → <observable result>
 
 **Feature path**
-1. <The journey a user takes through the UI, CLI or API to see it work: action → what they observe. Domain terms; no ports, selectors or file names.>
+1. <Journey through the UI, CLI or API: action → what is observed. Use domain terms; omit selectors, ports and file names.>
 
 **Out of scope**
-- <What this issue deliberately leaves out, and where it goes.>
+- <Boundary and its destination: defer, sibling change or later release.>
 
 **Depends on**
 - #<n> <title>, or "nothing".

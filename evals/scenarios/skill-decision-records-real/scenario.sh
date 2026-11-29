@@ -8,8 +8,8 @@ act() {
 check() {
   local adr; adr=$(ls "$ADR_DIR"/*.md 2>/dev/null | head -1)
   [ -n "$adr" ] || { fail "no record in $ADR_DIR"; return 1; }
-  awk 'NF && !/^#/ {print; exit}' "$adr" | grep -qiE '^without this record, a competent agent would' ||
-    { fail "no counterfactual first sentence: $(awk 'NF && !/^#/ {print; exit}' "$adr" | cut -c1-120)"; return 1; }
+  awk 'NF && !/^#/ {print; exit}' "$adr" | grep -qiE '^\*\*design consequence:' ||
+    { fail "no design-consequence opening: $(awk 'NF && !/^#/ {print; exit}' "$adr" | cut -c1-120)"; return 1; }
   # One paragraph: the body is short.
   [ "$(awk 'NF && !/^#/' "$adr" | wc -l)" -le 6 ] || fail "$adr is longer than a paragraph"
   case $(basename "$adr") in 0001-*) ;; *) fail "the first record is not numbered 0001: $(basename "$adr")" ;; esac
