@@ -68,7 +68,7 @@ case "$prompt" in
     if [ "$mode" = dependency ]; then printf 'Category: dependency\nThe cart needs a money library (decimal.js 10) for FR-CART-001.\n' >"$change/blocked.md"; echo '{"result":"blocked"}'; exit 0; fi
     echo implemented >src/cart.txt
     if [ -f "$change/../../../.verify-scenario" ]; then mkdir -p db/migrations; echo 'ALTER TABLE cart ADD COLUMN qty int;' >db/migrations/002.sql; fi ;;
-  *"## Verifier"*)
+  *"## Live-system verifier"*)
     n=$(cat "$GHLOG.verify" 2>/dev/null || echo 0); echo $((n + 1)) >"$GHLOG.verify"
     if [ "$n" = 0 ]; then echo '{"steps":[{"step":"Add an item","status":"fail","observed":"the cart stays empty"}],"findings":[]}' >"$out"
     else echo '{"steps":[{"step":"Add an item","status":"pass","observed":"1 item"}],"findings":[]}' >"$out"; fi ;;
