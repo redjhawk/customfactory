@@ -65,4 +65,17 @@ Use the glossary's terms. When the session settled a decision worth recording, s
 
 ## 5. Publish
 
-Show the final issues and ask before creating them. Create them with `gh issue create`, in dependency order, so each "Depends on" can cite a real number. The factory label (`FACTORY_LABEL` in `.factory/config.sh`, `ai-dev` by default) starts the factory: add it only when the owner asks; otherwise the supervisor's queue picks the issues up when it is enabled. Report the issue links.
+Show the final issues and ask before creating them. The issues form a tree, told apart by a `type:` label:
+
+- **the request**, labelled `type:request`: the owner's need in their words, the outcome and the list of its use cases. The factory never develops it.
+- **its use cases**, labelled `type:use-case`: the slices of section 4, each a GitHub sub-issue of the request, with `Part of #<request>` as the first line of the body.
+- technical tasks, labelled `type:technical`, are not written here: the factory opens them as sub-issues of the use case they come from.
+
+Create the labels when missing (`gh label create type:request --color 5319E7`, `type:use-case --color 1D76DB`, `type:technical --color C5DEF5`; an existing label is left as it is). Create the request first, then the use cases with `gh issue create --label type:use-case`, in dependency order, so each "Part of" and "Depends on" cites a real number. Make each use case a sub-issue of the request:
+
+```sh
+id=$(gh api repos/{owner}/{repo}/issues/<use case> -q .id)
+gh api -X POST repos/{owner}/{repo}/issues/<request>/sub_issues -F sub_issue_id="$id"
+```
+
+When that call fails, say so and go on: the `Part of` line keeps the link readable. The factory label (`FACTORY_LABEL` in `.factory/config.sh`, `ai-dev` by default) starts the factory: add it only to use cases and only when the owner asks; otherwise the supervisor's queue picks the use cases up when it is enabled (it never launches a `type:request`). Report the issue links as the tree.
