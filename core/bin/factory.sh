@@ -737,6 +737,7 @@ create_followups() {
   local pr=$1 triage=$2 file="$CHANGE_DIR/followups.md" id title body url
   [ -f "$file" ] || printf '# Follow-ups of #%s\n\nNon-blocking review findings. Issues were opened only for those with a named consequence.\n' "$ISSUE" >"$file"
   # Lines of the files the factory writes never end with whitespace: a project's lint would fail on them.
+  local prefix=""
   for id in $(jq -r '.[] | select((.blocking | not) and .followup != "none") | .id' "$triage"); do
     [[ "$id" =~ ^R[0-9]+-[0-9]+$ ]] || die "unsafe review id: $id"
     grep -q "^## $id " "$file" && continue # done by an earlier run
@@ -747,7 +748,8 @@ create_followups() {
     if [ "$(jq -r --arg id "$id" '.[] | select(.id == $id) | .followup' "$triage")" = issue ]; then
       body+=$'\n\n'"**If left as is:** $(jq -r --arg id "$id" '.[] | select(.id == $id) | .consequence' "$triage" | sed 's/[[:space:]]*$//')"
       ensure_type_label "$TYPE_TECHNICAL"
-      if url=$(gh issue create --title "$title" --label "$TYPE_TECHNICAL" --body "$body
+      [ -n "$prefix" ] || prefix=$(origin_prefix "$ISSUE")
+      if url=$(gh issue create --title "$prefix $title" --label "$TYPE_TECHNICAL" --body "$body
 
 Part of #$ISSUE. From review finding $id on #$pr (\`$file\`)." 2>&1); then
         printf '\n## %s %s\n\nIssue: %s\n\n%s\n' "$id" "$title" "$url" "$body" >>"$file"

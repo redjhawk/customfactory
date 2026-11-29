@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.2 — 2026-11-29
+
+### Changes
+
+- Titles say where an issue comes from: `/factory-request` titles each use case `[#<request>] …`, and the factory titles each technical task `[#<request> › #<use case>] …` (`[#<issue>] …` when the issue it came from has no parent).
+
 ## 0.3.1 — 2026-11-29
 
 ### Changes

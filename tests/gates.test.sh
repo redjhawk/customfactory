@@ -196,11 +196,15 @@ echo "gh $*" >>"$GHSUB"
 case "$*" in
   "api repos/{owner}/{repo}/issues/15 -q .id") echo 9915 ;;
   "api repos/{owner}/{repo}/issues/99 -q .id") exit 1 ;;
+  "api repos/{owner}/{repo}/issues/11/parent -q .number") echo 10 ;;
+  "api repos/{owner}/{repo}/issues/12/parent -q .number") echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;;
 esac
 STUB
 chmod +x "$WORK/ghbin/gh"; export GHSUB=$WORK/ghsub.log
 check "a task becomes a sub-issue of its use case" env PATH="$WORK/ghbin:$PATH" bash -c "source '$ROOT/core/bin/lib.sh' 2>/dev/null; link_sub_issue 11 15"
 check "by the issue's id, not its number" grep -qF 'gh api -X POST repos/{owner}/{repo}/issues/11/sub_issues -F sub_issue_id=9915' "$GHSUB"
+eq "a task of a use case names its request and its use case" "$(PATH="$WORK/ghbin:$PATH" bash -c "source '$ROOT/core/bin/lib.sh' 2>/dev/null; origin_prefix 11")" "[#10 › #11]"
+eq "a task of an issue without a parent names that issue" "$(PATH="$WORK/ghbin:$PATH" bash -c "source '$ROOT/core/bin/lib.sh' 2>/dev/null; origin_prefix 12")" "[#12]"
 check "an issue that cannot be read is not linked" nope env PATH="$WORK/ghbin:$PATH" bash -c "source '$ROOT/core/bin/lib.sh' 2>/dev/null; link_sub_issue 11 99"
 
 printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"

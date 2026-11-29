@@ -18,6 +18,7 @@ check() {
   req=$(basename "$requests" | sed -E 's/^0*([0-9]+).*/\1/')
   for f in $cases; do
     grep -qiE "part of #$req\b" "$f" || { fail "$f is not part of the request #$req"; return 1; }
+    head -1 "$f" | grep -qE "^# \[#$req\] " || { fail "$f title does not start with [#$req]: $(head -1 "$f")"; return 1; }
     contains "$f" 'outcome' && contains "$f" 'acceptance examples' && contains "$f" 'feature path' &&
       contains "$f" 'depends on' && contains "$f" 'out of scope' || return 1
   done
