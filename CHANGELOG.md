@@ -2,6 +2,10 @@
 
 ## 0.4.2 — 2026-11-29
 
+### Changes
+
+- The supervisor's queue develops one request at a time: it launches no use case of another request while the request in focus still has an issue in the factory, and it launches a request's use cases in the order of its sub-issue list (redjhawk/atalaya: #2 before #1). `FACTORY_QUEUE_BY_REQUEST=off` keeps the previous order.
+
 ### Fixes
 
 - A follow-up's title no longer ends with a space when the 90-character cut falls after one, so `followups.md` passes a project's trailing-whitespace lint (redjhawk/atalaya#45). The end-to-end test now checks every commit of a run, not only branch heads that are gone once merged.

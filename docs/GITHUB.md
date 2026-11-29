@@ -43,6 +43,7 @@ All optional (Settings → Secrets and variables → Actions → Variables):
 | `FACTORY_SUPERVISOR_LOOP` | on | `off` keeps the supervisor on events and on GitHub's schedule, without the job that waits 13 minutes to dispatch the next run (see costs below) |
 | `FACTORY_QUEUE_LABEL` | none | a label an issue must carry to be launched, e.g. `ready-for-agent` |
 | `FACTORY_QUEUE_SKIP_LABELS` | none | more labels that keep an issue out of the queue (comma-separated) |
+| `FACTORY_QUEUE_BY_REQUEST` | on | `off` lets use cases of different requests interleave in the queue |
 | `FACTORY_LIMIT_PATTERN` | none | more account-limit messages for the supervisor's probe (extended regex) |
 | `FACTORY_MODEL` | `claude-opus-5-5` | the agents' model |
 | `FACTORY_EFFORT` | `medium` | the reasoning effort of every agent: `low`, `medium`, `high`, `xhigh` or `max` |

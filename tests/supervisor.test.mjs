@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import {
   applyGlobalLimit, blockersInBody, classify, classifyProbe, decide, FACTORY_MARKER, freeSlots, HOLD_LABEL, labeledAt, launchCandidates,
-  launchIssue, launchQueue, parseRanking, queueRules, rankPrompt, unblocked, blockersOf, limitRows,
+  launchIssue, launchQueue, parseRanking, queueRules, rankPrompt, requestFocus, unblocked, blockersOf, limitRows,
 } from '../core/bin/supervisor.mjs';
 
 const NOW = '2026-11-22T12:00:00Z';
@@ -281,6 +281,42 @@ test('the owner\'s priority labels come before the agent\'s order, and age break
   assert.deepEqual(launchQueue(c, [2, 5, 3, 1, 4]).map((i) => i.number), [4, 5, 3, 1, 2]);
   assert.deepEqual(launchQueue(c, [3, 99, 3]).map((i) => i.number), [4, 3, 1, 5, 2], 'unknown numbers and repeats ignored');
   assert.deepEqual(launchQueue(c).map((i) => i.number), [4, 1, 3, 5, 2], 'no ranking: by age');
+});
+
+test('the request\'s own order of its use cases comes before the agent\'s ranking, after the priority labels', () => {
+  const c = [issue(14), issue(15), issue(16), issue(17, { labels: ['priority:high'] })];
+  const order = new Map([[16, 0], [14, 1], [15, 2], [17, 3]]);
+  assert.deepEqual(launchQueue(c, [15, 14, 16, 17], order).map((i) => i.number), [17, 16, 14, 15]);
+});
+
+// Requests: #1 (use cases 25, 26) and #2 (use cases 14, 15, 16; 40 is a technical task of 14). 50 has no request.
+const REQUEST = { 25: 1, 26: 1, 14: 2, 15: 2, 16: 2, 40: 2 };
+const requestOf = (n) => REQUEST[n] ?? null;
+
+test('one request at a time: a request with an issue in the factory keeps the queue until it is finished', () => {
+  const r = requestFocus([issue(25), issue(26), issue(16), issue(50)], [15], requestOf);
+  assert.equal(r.focus, 2);
+  assert.deepEqual(r.ready.map((i) => i.number), [16, 50], 'its use cases, and issues of no request');
+  assert.deepEqual(r.held, [{ number: 25, why: 'request #2 comes first (this is #1\'s)' },
+    { number: 26, why: 'request #2 comes first (this is #1\'s)' }]);
+});
+
+test('one request at a time: while its issues wait for the owner, another request\'s use case is not launched', () => {
+  const r = requestFocus([issue(25), issue(50)], [15, 16], requestOf);
+  assert.deepEqual(r.ready.map((i) => i.number), [50], 'a base bug or a loose issue still goes');
+  assert.deepEqual(r.held.map((h) => h.number), [25]);
+});
+
+test('one request at a time: with nothing in the factory, the lowest-numbered request goes first', () => {
+  const r = requestFocus([issue(16), issue(25), issue(14)], [], requestOf);
+  assert.equal(r.focus, 1);
+  assert.deepEqual(r.ready.map((i) => i.number), [25]);
+  assert.deepEqual(requestFocus([issue(50)], [], requestOf), { ready: [issue(50)], held: [], focus: null }, 'no request: unchanged');
+});
+
+test('one request at a time: a technical task belongs to the request of its use case', () => {
+  const r = requestFocus([issue(40), issue(26)], [14], requestOf);
+  assert.deepEqual(r.ready.map((i) => i.number), [40]);
 });
 
 test('the ranking is read from the agent\'s structured output', () => {
