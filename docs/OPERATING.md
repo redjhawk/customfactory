@@ -5,6 +5,7 @@ Day-to-day use once the factory runs on GitHub ([GITHUB.md](GITHUB.md)). The ref
 ## Giving it work
 
 - **One issue, one pull request.** Write issues that a person who was not in the conversation could build: intention, expected behaviour, business rules, acceptance criteria, a feature path (the journey a user takes to see it work), what is out of scope, what it depends on. `/factory-request` interviews you and writes them.
+- **Three kinds of issue**, told apart by a label and nested as GitHub sub-issues: `type:request` is your need as you asked it (a parent, never developed); `type:use-case` are its slices, sub-issues of the request, each one pull request; `type:technical` are the tasks the factory opens itself (review follow-ups, as sub-issues of the use case they came from, and `base-bug` fixes). `/factory-request` creates the request and its use cases.
 - **Start one** with the label `ai-dev` (`FACTORY_LABEL`). Or let the supervisor's queue pick the next ready issue: opened by you, never in the factory, not blocked by an open issue, not labelled for a human.
 - **Order** with `priority:high` and `priority:low`; within them a ranking agent orders by blocking bugs, dependencies, size and age. **Dependencies** come from GitHub's "blocked by" relationships and from `Blocked by` / `Depends on` sections in the body: a blocked issue waits.
 - **Keep one out** with `factory-hold`. Triage labels `ready-for-human`, `needs-info` and `needs-triage` keep an issue out by default.
@@ -13,7 +14,7 @@ Day-to-day use once the factory runs on GitHub ([GITHUB.md](GITHUB.md)). The ref
 
 - The issue's `factory:<stage>` label says where it is. Each stage commits to the branch `ai-dev/issue-<n>`; the change folder `docs/changes/<date>-issue-<n>-<slug>/` holds its state, the test cases, the reviews and triages, the follow-ups.
 - The pull request carries the evidence (gates passed, the feature path's report) and the merge danger: whether it is a one-way door, and the areas it touches.
-- Non-blocking review findings become a note in the change's `followups.md`, or an issue when the triage named the consequence of leaving them.
+- Non-blocking review findings become a note in the change's `followups.md`, or a `type:technical` sub-issue of the issue in development when the triage named the consequence of leaving them.
 
 ## When it stops
 

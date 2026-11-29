@@ -201,6 +201,29 @@ set_stage_label() { # mirrors the stage on the issue, for humans; failures never
   gh issue edit "$ISSUE" --add-label "$label" >/dev/null 2>&1 || true
 }
 
+# Issue kinds, for humans and the supervisor: the owner's request (a parent, never developed), its use cases (the
+# sub-issues the factory develops) and technical tasks (follow-ups, sub-issues of the use case they came from).
+TYPE_REQUEST="type:request" TYPE_USE_CASE="type:use-case" TYPE_TECHNICAL="type:technical"
+
+# ensure_type_label <label>: creates it when missing. No --force: an existing label keeps its owner's colour.
+ensure_type_label() {
+  local color=C5DEF5 desc
+  case $1 in
+    "$TYPE_REQUEST") color=5319E7 desc="The owner's request; its use cases are its sub-issues" ;;
+    "$TYPE_USE_CASE") color=1D76DB desc="A use case of a request, developed by the agent factory" ;;
+    "$TYPE_TECHNICAL") color=C5DEF5 desc="A technical task: a follow-up of a use case, or a fix" ;;
+  esac
+  gh label create "$1" --color "$color" --description "$desc" >/dev/null 2>&1 || true
+}
+
+# link_sub_issue <parent number> <child number>: makes the child a GitHub sub-issue of the parent (every plan has
+# them). Returns 1 on failure; callers never stop the factory for it, since the body also says "Part of #parent".
+link_sub_issue() {
+  local id
+  id=$(gh api "repos/{owner}/{repo}/issues/$2" -q .id 2>/dev/null) && [ -n "$id" ] || return 1
+  gh api -X POST "repos/{owner}/{repo}/issues/$1/sub_issues" -F sub_issue_id="$id" >/dev/null 2>&1
+}
+
 # Writes the issue and the comments of trusted authors to the change folder. Only trusted authors give
 # instructions: the body of an issue opened by anyone else is dropped (the owner must restate it in a comment).
 # The factory's and the supervisor's own comments are not instructions either.
