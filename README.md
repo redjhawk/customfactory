@@ -50,10 +50,14 @@ Then:
 
 The installer's guarantees, each covered by [tests/install.test.sh](tests/install.test.sh):
 
-- It writes only the files of its manifest and its marked blocks. A file that already existed where it wants to write is kept, and the factory's version goes to `*.factory-new`.
+- It writes only the files of its manifest and its marked blocks. A file that already existed where it wants to write is kept, and the factory's version goes to `*.factory-new`. A managed file you edited is merged with the new version (three-way); when both changed the same lines, yours stays and the merge goes to `*.factory-new`.
 - It removes a file only when it installed it, the new version no longer ships it, and nobody edited it. It never runs `rm -r` in the repository, and never replaces a folder with a link.
 - It refuses a dirty working tree (`--allow-dirty` to override), works offline with `--from`, verifies a downloaded release with `--sha256`, and `--dry-run` writes nothing.
 - `--uninstall` removes what it installed and nobody edited, takes its blocks out of `AGENTS.md`, `CLAUDE.md` and `.gitignore` (leaving them as they were), and keeps your `config.sh` and `local/`.
+
+## Update
+
+A project updates the factory through a pull request: the `factory-update` workflow checks the latest release every Monday and opens one, with the upgrade notes and anything left to merge by hand; or run `.factory/core/bin/factory update` yourself. Files you edited are merged (three-way, with the installed version as the base), your `config.sh` and `local/` are never touched, and changes in flight resume with the new version. The full guide is [core/docs/UPDATING.md](core/docs/UPDATING.md); releasing a version is [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Extend it without forking
 
