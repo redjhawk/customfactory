@@ -45,6 +45,8 @@ All optional (Settings → Secrets and variables → Actions → Variables):
 | `FACTORY_QUEUE_SKIP_LABELS` | none | more labels that keep an issue out of the queue (comma-separated) |
 | `FACTORY_LIMIT_PATTERN` | none | more account-limit messages for the supervisor's probe (extended regex) |
 | `FACTORY_MODEL` | `claude-opus-5-5` | the agents' model |
+| `FACTORY_EFFORT` | `medium` | the reasoning effort of every agent: `low`, `medium`, `high`, `xhigh` or `max` |
+| `FACTORY_EFFORT_<AGENT>` | `FACTORY_EFFORT` | one agent's effort, overriding the global one: `SPEC`, `USECASES`, `TESTCASES`, `TECHSPEC`, `TESTS`, `IMPLEMENT`, `VERIFY`, `REVIEW_SPEC`, `REVIEW_STANDARDS`, `TRIAGE`, `MERGE`, `REPAIR` (see [CONFIGURATION.md](CONFIGURATION.md#reasoning-effort-factory_effort)) |
 | `FACTORY_CLAUDE_VERSION` | `latest` | the Claude Code version the workflows install; pin it so a new release changes your agents only when you decide |
 | `FACTORY_GIT_NAME`, `FACTORY_GIT_EMAIL` | `agent-factory` | the author of the factory's commits |
 

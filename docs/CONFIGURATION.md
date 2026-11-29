@@ -35,6 +35,40 @@ Define `project_start` and the factory drives each change's feature path on the 
 
 Without `project_start` the stage is skipped. `FACTORY_SKIP_STAGES` also skips `usecases` and `techspec`.
 
+## Reasoning effort: `FACTORY_EFFORT`
+
+Every agent runs with a reasoning effort (`claude --effort`): `low`, `medium`, `high`, `xhigh` or `max`. More effort thinks longer before acting: it catches more, and costs more tokens, time and account limit.
+
+- `FACTORY_EFFORT` sets it for every agent. Default: `medium`.
+- `FACTORY_EFFORT_<AGENT>` overrides it for one agent. The agents and their variables:
+
+  | Agent | Variable | Does |
+  |---|---|---|
+  | `spec` | `FACTORY_EFFORT_SPEC` | the functional specification, questions, the feature path |
+  | `usecases` | `FACTORY_EFFORT_USECASES` | the use cases |
+  | `testcases` | `FACTORY_EFFORT_TESTCASES` | the test cases |
+  | `techspec` | `FACTORY_EFFORT_TECHSPEC` | the technical specification |
+  | `tests` | `FACTORY_EFFORT_TESTS` | the failing tests |
+  | `implement` | `FACTORY_EFFORT_IMPLEMENT` | the code that makes them pass |
+  | `verify` | `FACTORY_EFFORT_VERIFY` | the feature path on the running system |
+  | `review-spec` | `FACTORY_EFFORT_REVIEW_SPEC` | the review against the specification |
+  | `review-standards` | `FACTORY_EFFORT_REVIEW_STANDARDS` | the review against the project's standards |
+  | `triage` | `FACTORY_EFFORT_TRIAGE` | what blocks, what becomes a follow-up |
+  | `merge` | `FACTORY_EFFORT_MERGE` | conflicts with the base branch |
+  | `repair` | `FACTORY_EFFORT_REPAIR` | the supervisor's repairs of technical stops |
+
+Set them in `.factory/config.sh`, for everyone who runs the factory, or as repository variables of the same names (the workflows pass them on); `config.sh` wins when both set one. An empty value counts as unset. An unknown level, or a variable that names no agent (`FACTORY_EFFORT_IMPLEMENTS`), stops the run before any agent starts, and `factory doctor` reports it with the effort each agent gets.
+
+```sh
+FACTORY_EFFORT=medium
+FACTORY_EFFORT_IMPLEMENT=high       # the code, where a missed case costs a round of review
+FACTORY_EFFORT_REVIEW_SPEC=high     # the reviews are what catches it
+FACTORY_EFFORT_REVIEW_STANDARDS=high
+FACTORY_EFFORT_USECASES=low         # mostly a restatement of the specification
+```
+
+Where effort pays: the stages whose mistakes the gates do not catch (`spec`, the reviews, `triage`). Where it rarely does: `usecases`, `testcases` and `merge` on small changes. The run log says the effort of each agent (`agent implement (code, effort high)`).
+
 ## What agents read
 
 - **The stack**: `FACTORY_STACK` and `FACTORY_TEST_HINT` describe the project and its commands in words, for every agent.

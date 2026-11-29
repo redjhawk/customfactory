@@ -313,22 +313,53 @@ $(for f in "$FACTORY_SKILLS_DIR"/factory-*/SKILL.md; do [ -f "$f" ] && printf --
 EOF
 }
 
+# Reasoning effort of the agents (claude --effort). FACTORY_EFFORT sets it for every agent, medium when unset;
+# FACTORY_EFFORT_<AGENT> overrides it for one agent, the name in capitals with _ for - (FACTORY_EFFORT_REVIEW_SPEC).
+# An empty value counts as unset, as GitHub passes a repository variable that does not exist.
+EFFORT_LEVELS="low medium high xhigh max"
+EFFORT_AGENTS="spec usecases testcases techspec tests implement verify review-spec review-standards triage merge repair"
+effort_var() { local v=${1//-/_}; printf 'FACTORY_EFFORT_%s' "${v^^}"; }
+
+# effort_for <agent>: the effort that agent runs with.
+effort_for() {
+  local var
+  var=$(effort_var "$1")
+  printf '%s' "${!var:-${FACTORY_EFFORT:-medium}}"
+}
+
+# check_efforts: prints one line per problem (a level claude does not know, a variable that names no agent)
+# and returns 1 when there is one, so that a typo stops the run before any agent spends tokens.
+check_efforts() {
+  local v a known bad=0
+  for v in $(compgen -v FACTORY_EFFORT); do
+    [ -n "${!v}" ] || continue
+    if [ "$v" != FACTORY_EFFORT ]; then
+      known=
+      for a in $EFFORT_AGENTS; do [ "$(effort_var "$a")" != "$v" ] || known=1; done
+      [ -n "$known" ] || { echo "$v names no agent; the agents are: $EFFORT_AGENTS"; bad=1; continue; }
+    fi
+    [[ " $EFFORT_LEVELS " == *" ${!v} "* ]] || { echo "$v=${!v} is not an effort level ($EFFORT_LEVELS)"; bad=1; }
+  done
+  return $bad
+}
+
 # run_agent <prompt name> <tool profile> [extra context]
 # Every stage is a fresh, independent Claude process: no shared context between roles.
 run_agent() {
-  local name=$1 profile=$2 extra=${3:-} tools denied prompt
+  local name=$1 profile=$2 extra=${3:-} tools denied prompt effort
   tools=$(tools_for "$profile")
+  effort=$(effort_for "$name")
   denied=$(denied_for "$profile")
   prompt="$(stage_prompt "$name")
 $(run_context)
 $extra"
-  log "agent $name ($profile)"
+  log "agent $name ($profile, effort $effort)"
   # The agent never sees the GitHub token, and Claude Code scrubs its own credentials from the environment
   # of the commands it runs (CLAUDE_CODE_SUBPROCESS_ENV_SCRUB). The scrub forces the default permission mode,
   # so the agent only gets what --allowedTools grants.
   env -u GH_TOKEN -u GITHUB_TOKEN -u FACTORY_GH_TOKEN CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1 \
   claude -p "$prompt" \
-    --model "$MODEL" --effort "$EFFORT" --max-turns "$MAX_TURNS" \
+    --model "$MODEL" --effort "$effort" --max-turns "$MAX_TURNS" \
     --allowedTools "$tools" --disallowedTools "$denied" \
     --output-format json >"$LOG_DIR/$name.json" 2>"$LOG_DIR/$name.err" \
     || { agent_log "$name"; agent_failed "$name"; }

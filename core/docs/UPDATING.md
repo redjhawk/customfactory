@@ -63,7 +63,9 @@ The installer does not print the upgrade notes (`factory update` does, from then
 
 ## From 0.2 to 0.3
 
-The update pull request is enough: no token permission, setting or `state.json` change, and changes in flight resume as they are. Before merging it:
+The update pull request is enough: no token permission or `state.json` change, and changes in flight resume as they are. Before merging it:
+
+- **Effort.** The agents now run at `medium` effort by default (0.2 ran them all at `high`). To keep `high`, set the repository variable `FACTORY_EFFORT=high`; to tune one agent, `FACTORY_EFFORT_IMPLEMENT=high` and the like (`docs/CONFIGURATION.md` of the factory lists them). If you edited `factory.yml` or `factory-repair.yml`, merge their new `env:` lines by hand, or the repository variables do not reach the agents.
 
 - **A label of your own named `type:request`?** The queue now leaves those issues out: rename the label first.
 - **Edited `factory-request` skill?** Its "Publish" section changed: merge the `*.factory-new` by hand.

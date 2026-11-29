@@ -175,6 +175,19 @@ check "a passing feature path passes" gate_verify
 echo '{"steps":[{"step":"add","status":"fail"}],"findings":[]}' >"$CHANGE_DIR/verify.json"
 check "a failed step fails" nope gate_verify
 
+echo "effort"
+E() { env -u FACTORY_EFFORT "$@" bash -c "source '$ROOT/core/bin/lib.sh' 2>/dev/null; $LAST"; }
+LAST='effort_for implement'; eq "medium by default" "$(E)" medium
+eq "the global setting applies to every agent" "$(E FACTORY_EFFORT=high)" high
+LAST='effort_for review-spec'; eq "an agent's own setting wins, named with _ for -" "$(E FACTORY_EFFORT=low FACTORY_EFFORT_REVIEW_SPEC=max)" max
+LAST='effort_for triage'; eq "and changes no other agent" "$(E FACTORY_EFFORT=low FACTORY_EFFORT_REVIEW_SPEC=max)" low
+eq "an empty value is unset (a missing repository variable)" "$(E FACTORY_EFFORT= FACTORY_EFFORT_TRIAGE=)" medium
+LAST='check_efforts'
+check "valid settings pass" E FACTORY_EFFORT=xhigh FACTORY_EFFORT_IMPLEMENT=high FACTORY_EFFORT_REPAIR=low
+check "an unknown level is refused" nope E FACTORY_EFFORT=extreme
+eq "and named" "$(E FACTORY_EFFORT_TESTS=hihg)" "FACTORY_EFFORT_TESTS=hihg is not an effort level (low medium high xhigh max)"
+check "a variable that names no agent is refused" nope E FACTORY_EFFORT_IMPLEMENTS=high
+
 echo "sub-issues"
 mkdir -p "$WORK/ghbin"
 cat >"$WORK/ghbin/gh" <<'STUB'

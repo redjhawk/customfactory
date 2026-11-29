@@ -159,6 +159,7 @@ echo nowrite >"$GHLOG.mode"; : >"$GHLOG"; rm -f "$GHLOG.nowrite" "$GHLOG.reviewe
 if FACTORY_LOG_DIR=$WORK/logs15 FACTORY_SECURITY=0 .factory/core/bin/factory run 15 >"$WORK/run15.log" 2>&1; then ok "the run ends without error"
 else ko "the run ends without error"; tail -30 "$WORK/run15.log"; fi
 rm -f "$GHLOG.mode"
+check "every agent runs with the default effort, medium" bash -c "grep -q 'agent implement (code, effort medium)' '$WORK/run15.log' && ! grep -E 'agent .*effort' '$WORK/run15.log' | grep -qv 'effort medium'"
 check "the reviewer that wrote nothing runs a second time" grep -q 'review-standards wrote no JSON array: attempt 2 of 2' "$WORK/run15.log"
 check "told that the previous attempt left nothing" grep -q 'the previous attempt left no JSON array' "$GHLOG.reviewer"
 check "and the change is merged" grep -q '^gh pr merge 12' "$GHLOG"

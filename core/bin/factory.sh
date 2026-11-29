@@ -45,11 +45,11 @@ if [ "$(uname -s)" = Linux ]; then
   for cmd in bwrap socat; do command -v "$cmd" >/dev/null || die "$cmd is required by the Claude Code sandbox"; done
 fi
 
-# MODEL, EFFORT, MAX_TURNS and TRUSTED_ACTORS are read by lib.sh (run_agent, refresh_issue_context).
+# MODEL, MAX_TURNS and TRUSTED_ACTORS are read by lib.sh (run_agent, refresh_issue_context); the effort is
+# resolved per agent there (effort_for).
 # shellcheck disable=SC2034
 MODEL=${FACTORY_MODEL:-claude-opus-5-5}
-# shellcheck disable=SC2034
-EFFORT=${FACTORY_EFFORT:-high}
+efforts=$(check_efforts) || die "$efforts"
 # shellcheck disable=SC2034
 MAX_TURNS=${FACTORY_MAX_TURNS:-150}
 MAX_ROUNDS=${FACTORY_MAX_ROUNDS:-3}         # review → fix rounds before asking the owner
