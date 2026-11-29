@@ -1,0 +1,36 @@
+# Release of the agent factory: pushing a tag vX.Y.Z whose core/VERSION is X.Y.Z runs the offline tests, then
+# publishes a GitHub release with agent-factory-vX.Y.Z.tar.gz, its SHA256SUMS and the changelog entry of X.Y.Z.
+# Projects install and update from these assets (install.sh --ref, factory update); see docs/RELEASING.md.
+name: release
+on:
+  push:
+    tags: ['v*.*.*']
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with: {fetch-depth: 0}
+      - uses: actions/setup-node@v7
+        with: {node-version: 22}
+      - name: Tools
+        run: sudo apt-get update -q && sudo apt-get install -y -q jq shellcheck
+      - name: Version
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          [ "$(cat core/VERSION)" = "$v" ] || { echo "::error::tag $GITHUB_REF_NAME but core/VERSION is $(cat core/VERSION)"; exit 1; }
+          grep -q "^## $v " CHANGELOG.md || { echo "::error::CHANGELOG.md has no entry for $v"; exit 1; }
+      - name: Tests
+        run: tests/run.sh
+      - name: Package
+        run: |
+          mkdir dist
+          git archive --format=tar.gz --prefix="agent-factory-$GITHUB_REF_NAME/" -o "dist/agent-factory-$GITHUB_REF_NAME.tar.gz" "$GITHUB_REF_NAME"
+          (cd dist && sha256sum "agent-factory-$GITHUB_REF_NAME.tar.gz" >SHA256SUMS)
+          awk -v v="${GITHUB_REF_NAME#v}" '/^## / {on = ($2 == v)} on' CHANGELOG.md >dist/notes.md
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/agent-factory-*.tar.gz dist/SHA256SUMS --title "$GITHUB_REF_NAME" --notes-file dist/notes.md --verify-tag
