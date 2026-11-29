@@ -79,20 +79,40 @@ skill_dir_pattern() { # the configured skill folders, as an anchored regex
 
 # ---- project skills ----
 #
-# The factory adapts to what the repository already has: every skill found in FACTORY_SKILL_DIRS is listed in
-# each agent's prompt with its description, and its rules apply. The factory's own skills (factory-*) are
-# listed apart. Nothing here edits or removes a skill.
-project_skills() {
-  local d f name desc
+# The factory adapts to what the repository already has: every skill found in FACTORY_SKILL_DIRS that an agent may
+# use on its own is listed in each agent's prompt with its description, and its rules apply. Left out: user-invoked
+# skills (disable-model-invocation: true), which are processes a person starts by hand and that an unattended
+# stage cannot follow; the names in FACTORY_SKILL_EXCLUDE; and the factory's own skills (factory-*), listed apart.
+# Nothing here edits or removes a skill.
+
+skill_field() { # skill_field <SKILL.md> <field>: a frontmatter value, unquoted
+  awk -v k="$2" 'NR == 1 && $0 != "---" {exit} NR > 1 && $0 == "---" {exit}
+    index($0, k ":") == 1 {v = substr($0, length(k) + 2); sub(/^[[:space:]]+/, "", v); gsub(/^["'"'"']|["'"'"']$/, "", v); print v; exit}' "$1"
+}
+
+# all_skills: "<path>\t<name>\t<why left out, or nothing>" for every project skill, once per name.
+all_skills() {
+  local d f name why
   for d in $FACTORY_SKILL_DIRS; do
     [ -d "$d" ] || continue
     find "$d" -mindepth 2 -maxdepth 3 -name SKILL.md -not -path '*/node_modules/*' 2>/dev/null
   done | sort -u | while IFS= read -r f; do
     name=$(basename "$(dirname "$f")")
     case $name in factory-*) continue ;; esac
-    desc=$(awk 'NR==1 && $0!="---" {exit} NR>1 && $0=="---" {exit} /^description:/ {sub(/^description:[[:space:]]*/, ""); gsub(/^["'\'']|["'\'']$/, ""); print; exit}' "$f")
+    why=""
+    if [ "$(skill_field "$f" disable-model-invocation)" = true ]; then why="user-invoked"
+    elif [[ " ${FACTORY_SKILL_EXCLUDE//,/ } " == *" $name "* ]]; then why="FACTORY_SKILL_EXCLUDE"; fi
+    printf '%s\t%s\t%s\n' "$f" "$name" "$why"
+  done | awk -F'\t' '!seen[$2]++'
+}
+
+project_skills() { # the skills listed in the agents' prompts, with their description
+  local f name why desc
+  all_skills | while IFS=$'\t' read -r f name why; do
+    [ -z "$why" ] || continue
+    desc=$(skill_field "$f" description)
     printf -- '- `%s`: %s\n' "$f" "${desc:-(no description)}"
-  done | awk '!seen[$0]++'
+  done
 }
 
 # ---- state (<change folder>/state.json on the work branch) ----
@@ -181,7 +201,7 @@ refresh_issue_context() {
     "\n\n## Comments by trusted authors\n" +
     ([.comments[] | select(.author.login as $a | $t | index($a)) |
       select(.body | (contains("<!-- agent-factory -->") or contains("<!-- factory-supervisor ")) | not) |
-      "\n### \(.author.login) at \(.createdAt)\n\n\(.body)\n"] | join(""))' >"$CHANGE_DIR/issue.md"
+      "\n### \(.author.login) at \(.createdAt)\n\n\(.body)\n"] | join(""))' | sed 's/[[:space:]]*$//' >"$CHANGE_DIR/issue.md"
 }
 
 # ---- agents ----
@@ -219,7 +239,7 @@ SECRET_READS='Read(//proc/**),Read(//sys/**),Read(~/.config/gh/**),Read(~/.git-c
 # Deny rules win over allow rules: only the spec stage may write the glossary and the decision records.
 denied_for() {
   printf '%s' "$SECRET_READS"
-  [ "$1" = spec ] && return 0
+  case $1 in spec|merge) return 0 ;; esac
   printf ',Edit(%s),Edit(%s/**)' "$GLOSSARY" "$ADR_DIR"
 }
 
@@ -248,6 +268,7 @@ run_context() {
 - Documentation root: $FACTORY_DOCS (specifications in $SPEC_DIR, use cases in $USECASE_DIR, glossary $GLOSSARY, decisions $ADR_DIR)
 - API contract: ${FACTORY_API_CONTRACT:-none}
 - Paths the code stages may edit: ${FACTORY_CODE_PATHS[*]}
+- Test files: the paths that match the extended regex \`$FACTORY_TEST_FILE_PATTERN\`. They are locked after the tests stage, and a test in any other file is never locked or checked by the gates
 
 ## Project skills (their rules apply to your work)
 $(project_skills)
@@ -277,8 +298,14 @@ $extra"
     --output-format json >"$LOG_DIR/$name.json" 2>"$LOG_DIR/$name.err" \
     || { agent_log "$name"; agent_failed "$name"; }
   agent_log "$name"
-  apply_deletions "$tools"
-  [ "$profile" = spec ] || restore_single_writer
+  case $profile in
+    # Only the profiles that edit the project delete what they list and lose an edit of the single-writer files.
+    # The spec stage is that writer; the merge agent may resolve a conflict in them (both sides kept); the
+    # reviewers, the triage and the verifier only read, and run in parallel where git must not be touched.
+    docs|code) apply_deletions "$tools"; restore_single_writer ;;
+    spec|merge) apply_deletions "$tools" ;;
+    *) rm -f -- "$CHANGE_DIR/delete.txt" ;;
+  esac
 }
 
 # The glossary and the decision records have one writer, the spec stage: whatever another stage left in them
@@ -356,21 +383,32 @@ json_from_log() {
   log "agent $name did not write $file; taken from the JSON block of its answer"
 }
 
-# agent_failed <prompt name>: report a failed agent, telling a usage limit apart from an agent error.
-agent_failed() {
-  local name=$1 limit
-  tail -40 "$LOG_DIR/$name.log" >&2
-  limit="$(grep -m1 -iE "hit your (session|usage|weekly) limit" "$LOG_DIR/$name.log" || true)"
-  if [ -n "$limit" ]; then
+# die_if_usage_limit <prompt name>...: when one of these agents hit the Claude usage limit, stop the run as a usage
+# limit (the supervisor relaunches it after the reset), not as an error. Also used after agents that ran in
+# parallel subshells, whose own FAIL_REASON is lost with them.
+die_if_usage_limit() {
+  local name limit
+  for name in "$@"; do
+    limit="$(grep -m1 -iE "hit your (session|usage|weekly) limit" "$LOG_DIR/$name.log" 2>/dev/null || true)"
+    [ -n "$limit" ] || continue
     # Read by the EXIT trap of factory.sh.
     # shellcheck disable=SC2034
     FAIL_REASON=usage-limit
     # shellcheck disable=SC2034
     FAIL_EXTRA=$(jq -cn --arg r "$(limit_resets_at "$limit")" 'if $r == "" then {} else {resets_at: $r} end')
     die "agent $name stopped by the Claude usage limit (${limit}); the factory resumes at the current stage after the reset"
-  fi
-  die "agent $name failed (log: $LOG_DIR/$name.log)"
+  done
 }
+
+# agent_failed <prompt name>: report a failed agent, telling a usage limit apart from an agent error.
+agent_failed() {
+  tail -40 "$LOG_DIR/$1.log" >&2
+  die_if_usage_limit "$1"
+  die "agent $1 failed (log: $LOG_DIR/$1.log)"
+}
+
+# refused_calls <prompt name>: the tool calls the agent's permissions refused, one per line, for a retry's feedback.
+refused_calls() { sed -n '/^## Permission denials/,$p' "$LOG_DIR/$1.log" 2>/dev/null | tail -n +2 | head -20; }
 
 # run_hook <before|after> <stage>: optional functions from .factory/local/hooks.sh.
 run_hook() { ! declare -F "hook_$1_$2" >/dev/null || "hook_$1_$2"; }

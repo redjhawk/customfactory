@@ -477,7 +477,17 @@ function repairIssue(repo, issue, d) {
     `${runLink()}\n`);
 }
 
-function launchIssue(repo, l) {
+// A fresh repository has no factory label, and `gh issue edit --add-label` fails on a label that does not exist.
+// No --force: an existing label keeps the colour and description its owner gave it.
+function ensureLabel(repo, name) {
+  try {
+    execFileSync('gh', ['label', 'create', name, '--color', '0E8A16', '--description', 'Developed by the agent factory', '-R', repo],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  } catch { /* it exists already; any other problem surfaces in the edit that follows */ }
+}
+
+export function launchIssue(repo, l) {
+  ensureLabel(repo, LABEL);
   const prio = priority(l.labels) === 1 ? '' : ` (${l.labels.find((x) => x.startsWith('priority:'))})`;
   const next = l.next.length ? `\n\nQueue after it, as ranked now: ${l.next.map((n) => `#${n}`).join(', ')}.` : '';
   // The comment carries both markers, so the factory workflow ignores it; the label added after it starts the factory.

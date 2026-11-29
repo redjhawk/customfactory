@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import {
   applyGlobalLimit, blockersInBody, classify, classifyProbe, decide, FACTORY_MARKER, freeSlots, HOLD_LABEL, labeledAt, launchCandidates,
-  launchQueue, parseRanking, queueRules, rankPrompt, unblocked, blockersOf,
+  launchIssue, launchQueue, parseRanking, queueRules, rankPrompt, unblocked, blockersOf,
 } from '../core/bin/supervisor.mjs';
 
 const NOW = '2026-11-22T12:00:00Z';
@@ -285,6 +285,31 @@ test('the ranking is read from the agent\'s structured output', () => {
   assert.ok(prompt.length < 4000, 'long bodies are cut');
 });
 
+test('launching on a repository without the ai-dev label creates it first', () => {
+  // A gh stub that, like GitHub, refuses to add a label that does not exist, and refuses to create one twice.
+  const dir = mkdtempSync(join(tmpdir(), 'gh-stub-'));
+  writeFileSync(join(dir, 'gh'), `#!/usr/bin/env bash
+echo "$*" >>"${dir}/calls"
+case "$1 $2" in
+  "label create") [ ! -e "${dir}/label-$3" ] || { echo "label already exists" >&2; exit 1; }; touch "${dir}/label-$3" ;;
+  "issue edit") [ -e "${dir}/label-ai-dev" ] || { echo "'ai-dev' not found" >&2; exit 1; } ;;
+  "issue comment") cat >/dev/null ;;
+esac
+`, { mode: 0o755 });
+  const path = process.env.PATH;
+  process.env.PATH = `${dir}:${path}`;
+  try {
+    const launch = { issue: 12, labels: [], why: 'next in the queue', next: [] };
+    launchIssue('o/r', launch);
+    launchIssue('o/r', { ...launch, issue: 13 }); // the label exists now: launching still works
+    const edits = execFileSync('grep', ['-c', '^issue edit', join(dir, 'calls')], { encoding: 'utf8' }).trim();
+    assert.equal(edits, '2');
+  } finally {
+    process.env.PATH = path;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('the start of an issue without runs is the last ai-dev label by a trusted actor', () => {
   // A gh stub that applies the real --jq filter, with jq, to canned issue events.
   const dir = mkdtempSync(join(tmpdir(), 'gh-stub-'));
@@ -358,5 +383,13 @@ esac
   } finally {
     process.env.PATH = path;
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a declined request and a missing dependency wait for the owner: no retry, no repair', () => {
+  for (const reason of ['declined', 'dependency']) {
+    const d = decide(snapshot({ runs: [run(30, 'success')], comments: [stop(20, { reason, stage: reason === 'declined' ? 'spec' : 'implement', round: 0 })] }));
+    assert.deepEqual([d.action, d.busy], ['none', false], reason);
+    assert.match(d.why, /needs the owner/);
   }
 });

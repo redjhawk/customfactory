@@ -10,6 +10,8 @@ ok() { PASS=$((PASS + 1)); printf '  ok   %s\n' "$1"; }
 ko() { FAILS=$((FAILS + 1)); printf '  FAIL %s\n' "$1"; }
 check() { local name=$1; shift; if "$@" >/dev/null 2>&1; then ok "$name"; else ko "$name"; fi; }
 G() { git -c user.name=t -c user.email=t@t "$@"; }
+# Checks that do not appear count as none at once (no 60-second wait for a CI that this fixture does not have).
+export FACTORY_CHECKS_GRACE=0 FACTORY_CHECKS_POLL=0
 # The factory commits; on a machine without a git identity (CI) it must come from the environment.
 export GIT_AUTHOR_NAME=factory GIT_AUTHOR_EMAIL=factory@example.com GIT_COMMITTER_NAME=factory GIT_COMMITTER_EMAIL=factory@example.com
 
@@ -29,6 +31,13 @@ case "$1 $2" in
   "pr list") ;;
   "pr create") echo "https://github.com/owner/repo/pull/12" ;;
   "pr view") echo OPEN ;;
+  "pr checks")
+    # mode checks: the first call reports a failed lint job, the next ones pass
+    if [ "$(cat "$GHLOG.mode" 2>/dev/null)" = checks ] && [ ! -e "$GHLOG.checked" ]; then
+      touch "$GHLOG.checked"
+      echo '[{"name":"lint","bucket":"fail","link":"https://github.com/owner/repo/actions/runs/5/job/77"},{"name":"tests","bucket":"pass","link":""}]'
+    else echo '[{"name":"lint","bucket":"pass","link":""}]'; fi ;;
+  "api repos/owner/repo/actions/jobs/77/logs") printf '2026-11-28T10:00:00.0000000Z ##[group]Run lint\n2026-11-28T10:00:01.0000000Z src/cart.txt:1: trailing whitespace\n' ;;
   "pr merge"|"pr comment"|"api repos/owner/repo/pulls/12/reviews"|"label create"|"issue edit") cat >/dev/null 2>&1 || true ;;
 esac
 exit 0
@@ -39,8 +48,10 @@ cat >"$BIN/claude" <<'EOF'
 prompt=$2
 change=$(sed -n 's/^- Change folder: \([^ ]*\).*/\1/p' <<<"$prompt" | head -1)
 out=$(sed -n 's/^- Write your \(findings\|decisions\|report\|summary\) to \(.*\)$/\2/p' <<<"$prompt" | head -1)
+mode=$(cat "$GHLOG.mode" 2>/dev/null)
 case "$prompt" in
   *"## Functional specifier"*)
+    if [ "$mode" = decline ]; then echo "Crosses SCOPE.md: payments are out of scope." >"$change/declined.md"; echo '{"result":"declined"}'; exit 0; fi
     mkdir -p docs/specifications/cart
     printf '# Cart\n\n| FR-CART-001 | The shopper adds an item; the cart shows it. |\n' >docs/specifications/cart/functional.md
     echo "**Cart**: the items a shopper chose." >docs/GLOSSARY.md
@@ -51,15 +62,34 @@ case "$prompt" in
   *"## Test designer"*) printf '| TC-001 | FR-CART-001 | unit | Given an empty cart, When add, Then 1 item |\n' >"$change/testcases.md" ;;
   *"## Technical specifier"*) echo "technical" >docs/specifications/cart/technical.md ;;
   *"## Test author"*) printf '# TC-001 the cart shows the added item\ngrep -q implemented src/cart.txt\n' >src/cart.test.sh ;;
-  *"## Developer"*) echo implemented >src/cart.txt
+  *"## Developer"*)
+    printf '%s\n=====\n' "$prompt" >>"$GHLOG.dev"
+    if [ "$mode" = dependency ]; then printf 'Category: dependency\nThe cart needs a money library (decimal.js 10) for FR-CART-001.\n' >"$change/blocked.md"; echo '{"result":"blocked"}'; exit 0; fi
+    echo implemented >src/cart.txt
     if [ -f "$change/../../../.verify-scenario" ]; then mkdir -p db/migrations; echo 'ALTER TABLE cart ADD COLUMN qty int;' >db/migrations/002.sql; fi ;;
   *"## Verifier"*)
     n=$(cat "$GHLOG.verify" 2>/dev/null || echo 0); echo $((n + 1)) >"$GHLOG.verify"
     if [ "$n" = 0 ]; then echo '{"steps":[{"step":"Add an item","status":"fail","observed":"the cart stays empty"}],"findings":[]}' >"$out"
     else echo '{"steps":[{"step":"Add an item","status":"pass","observed":"1 item"}],"findings":[]}' >"$out"; fi ;;
-  *"spec axis"*) echo '[]' >"$out" ;;
-  *"standards axis"*) echo '[{"file":"src/cart.txt","line":1,"category":"nit","body":"name it better"}]' >"$out" ;;
-  *"## Review triage"*) echo '[{"id":"R1-01","blocking":false,"reason":"style","followup":"note","todo":"rename"}]' >"$out" ;;
+  *"spec axis"*)
+    if [ "$mode" = limit ]; then echo "You've hit your session limit · resets 11:10pm (UTC)"; exit 1; fi
+    echo '[]' >"$out" ;;
+  *"standards axis"*)
+    # mode nowrite: the first attempt's write is refused, and its answer has no JSON block
+    if [ "$mode" = nowrite ] && [ ! -e "$GHLOG.nowrite" ]; then
+      touch "$GHLOG.nowrite"; printf '%s\n' "$prompt" >"$GHLOG.nowrite"
+      echo '{"result":"The write was refused. Findings: 1. name it better","permission_denials":[]}'; exit 0
+    fi
+    printf '%s\n' "$prompt" >"$GHLOG.reviewer"
+    echo '[{"file":"src/cart.txt","line":1,"category":"nit","body":"name it better"}]' >"$out" ;;
+  *"## Review triage"*)
+    review=$(sed -n 's/^- Review to triage: //p' <<<"$prompt" | head -1)
+    if [ "$mode" = testfix ] && [ ! -e "$GHLOG.testfix" ]; then
+      touch "$GHLOG.testfix"
+      jq '[.[] | {id, blocking: true, fix: "tests", reason: "no test proves the total"}]' "$review" >"$out"
+    else
+      jq '[.[] | {id, blocking: false, reason: "style", followup: "note", title: "", todo: "rename it  "}]' "$review" >"$out"
+    fi ;;
 esac
 echo '{"result":"done","permission_denials":[]}'
 EOF
@@ -97,11 +127,48 @@ check "a note went to followups.md without an issue" bash -c "git show '$last:$(
 check "the pull request states the door" grep -q 'Door:\*\* two-way' "$GHLOG"
 check "the pull request was merged" grep -q '^gh pr merge 12' "$GHLOG"
 
+echo "the project's own checks fail on the pull request"
+echo checks >"$GHLOG.mode"; : >"$GHLOG"; rm -f "$GHLOG.checked"
+if FACTORY_LOG_DIR=$WORK/logs10 FACTORY_SECURITY=0 .factory/core/bin/factory run 10 >"$WORK/run10.log" 2>&1; then ok "the run ends without error"
+else ko "the run ends without error"; tail -30 "$WORK/run10.log"; fi
+rm -f "$GHLOG.mode" "$GHLOG.checked"
+check "a failed check sends the change back to implementation" grep -q 'the checks of #12 fail, back to implementation' <(git log --all --format=%s)
+check "with the check's log as the blocking finding" bash -c "git log --all -p --format= -- 'docs/changes/*issue-10-*/blocking.md' | grep -q 'trailing whitespace'"
+check "and the change is merged once the checks pass" grep -q '^gh pr merge 12' "$GHLOG"
+trailing=$(for b in $(git for-each-ref --format='%(refname)' refs/remotes/origin/ai-dev); do git grep -nE '[[:space:]]$' "$b" -- docs/changes; done)
+check "no file the factory writes ends a line with whitespace (a project's lint would fail)" test -z "$trailing"
+
+echo "a blocking finding about the tests"
+echo testfix >"$GHLOG.mode"; : >"$GHLOG"; rm -f "$GHLOG.testfix" "$GHLOG.dev"
+if FACTORY_LOG_DIR=$WORK/logs11 FACTORY_SECURITY=0 .factory/core/bin/factory run 11 >"$WORK/run11.log" 2>&1; then ok "the run ends without error"
+else ko "the run ends without error"; tail -30 "$WORK/run11.log"; fi
+rm -f "$GHLOG.mode" "$GHLOG.testfix"
+check "it goes back to the tests stage, not to the developer" grep -q 'blocking findings about the tests return to the tests stage' <(git log --all --format=%s)
+check "the tests are written and locked again" test "$(git log --all --format=%s | grep -c 'test: failing tests for #11')" -ge 2
+check "and the change is merged afterwards" grep -q '^gh pr merge 12' "$GHLOG"
+check "the developer is pointed at the earlier implementation after the reset" grep -q 'An earlier implementation of this change is in commit' "$GHLOG.dev"
+
+echo "a reviewer whose write is refused runs again"
+echo nowrite >"$GHLOG.mode"; : >"$GHLOG"; rm -f "$GHLOG.nowrite" "$GHLOG.reviewer"
+if FACTORY_LOG_DIR=$WORK/logs15 FACTORY_SECURITY=0 .factory/core/bin/factory run 15 >"$WORK/run15.log" 2>&1; then ok "the run ends without error"
+else ko "the run ends without error"; tail -30 "$WORK/run15.log"; fi
+rm -f "$GHLOG.mode"
+check "the reviewer that wrote nothing runs a second time" grep -q 'review-standards wrote no JSON array: attempt 2 of 2' "$WORK/run15.log"
+check "told that the previous attempt left nothing" grep -q 'the previous attempt left no JSON array' "$GHLOG.reviewer"
+check "and the change is merged" grep -q '^gh pr merge 12' "$GHLOG"
+rm -f "$GHLOG.nowrite" "$GHLOG.reviewer"
+
 echo "verify on the running system, and a one-way door"
 G switch -q main
 cat >>.factory/config.sh <<'EOF2'
-project_start() { echo started; sleep 60; }
-project_ready() { true; }
+# E2E_DAEMON: a system that project_start starts outside its own process group and leaves running, as
+# docker compose up -d does; only project_stop can stop it.
+project_start() {
+  if [ -n "${E2E_DAEMON:-}" ]; then setsid sleep 62 </dev/null >/dev/null 2>&1 & echo $! >"$E2E_DAEMON/pid"; return 0; fi
+  echo started; sleep 60
+}
+project_ready() { [ -z "${E2E_DAEMON:-}" ] || [ -s "$E2E_DAEMON/pid" ]; }
+project_stop() { [ -z "${E2E_DAEMON:-}" ] || { kill "$(cat "$E2E_DAEMON/pid")"; echo stopped >"$E2E_DAEMON/stopped"; }; }
 EOF2
 touch .verify-scenario; G add -A; G commit -q -m verify; G push -q origin main
 : >"$GHLOG"
@@ -110,9 +177,45 @@ else ko "the run stops without error"; tail -40 "$WORK/run8.log"; fi
 check "the spec stage wrote a feature path" bash -c "git ls-files docs/changes | grep -q 'issue-8-.*/feature-path.md'"
 check "a failed feature path went back to implementation" grep -q 'feature path fails, back to implementation' <(git log --format=%s)
 check "the second verify passed" grep -q 'test(verify): feature path passes for #8' <(git log --format=%s)
-left=$(pgrep -af 'sleep 6[0]' || true); check "the system was stopped after verify" test -z "$left"; [ -z "$left" ] || echo "       left: $left"
+left=$(pgrep -fx 'sleep 6[0]' || true); check "the system was stopped after verify" test -z "$left"; [ -z "$left" ] || echo "       left: $left"
 check "the migration stops the merge for a human" grep -q '"reason":"one-way"' "$GHLOG"
 check "nothing was merged" bash -c "! grep -q '^gh pr merge' '$GHLOG'"
+
+echo "a system that starts in the background"
+mkdir -p "$WORK/daemon"; : >"$GHLOG"
+if E2E_DAEMON=$WORK/daemon FACTORY_LOG_DIR=$WORK/logs9 FACTORY_SECURITY=0 .factory/core/bin/factory run 9 >"$WORK/run9.log" 2>&1; then ok "the run goes on"
+else ko "the run goes on"; tail -30 "$WORK/run9.log"; fi
+check "verify ran against it" grep -q 'test(verify): feature path passes for #9' <(git log --all --format=%s)
+check "project_stop stopped it" test -s "$WORK/daemon/stopped"
+left=$(pgrep -fx 'sleep 6[2]' || true); check "nothing of it is left" test -z "$left"
+
+echo "a usage limit during the parallel review"
+echo limit >"$GHLOG.mode"; : >"$GHLOG"
+if FACTORY_LOG_DIR=$WORK/logs22 FACTORY_SECURITY=0 .factory/core/bin/factory run 22 >"$WORK/run22.log" 2>&1; then ko "the run ends with an error"; else ok "the run ends with an error"; fi
+rm -f "$GHLOG.mode"
+check "it is reported as a usage limit, so the supervisor waits for the reset" grep -q '"reason":"usage-limit","stage":"review"' "$GHLOG"
+check "with the reset time" grep -q '"resets_at":"' "$GHLOG"
+
+echo "an unknown stage in state.json"
+G switch -q -c ai-dev/issue-41 main
+mkdir -p docs/changes/2026-01-01-0000-issue-41-x; echo '{"issue": 41, "stage": "deploy", "round": 0}' >docs/changes/2026-01-01-0000-issue-41-x/state.json
+G add -A; G commit -q -m "state from elsewhere"; G push -q origin ai-dev/issue-41; G switch -q main; G branch -q -D ai-dev/issue-41
+: >"$GHLOG"
+if FACTORY_LOG_DIR=$WORK/logs41 .factory/core/bin/factory run 41 >"$WORK/run41.log" 2>&1; then ko "the run fails"; else ok "the run fails"; fi
+check "and says which stage and how to fix it" grep -q "records the stage 'deploy', which this version of the factory does not have" "$GHLOG"
+
+echo "stops that only the owner can resolve"
+for mode in decline dependency; do
+  echo "$mode" >"$GHLOG.mode"; : >"$GHLOG"
+  n=$([ "$mode" = decline ] && echo 20 || echo 21)
+  if FACTORY_LOG_DIR=$WORK/logs$n FACTORY_SECURITY=0 .factory/core/bin/factory run "$n" >"$WORK/run$n.log" 2>&1; then ok "a $mode stop ends the run without error"
+  else ko "a $mode stop ends the run without error"; tail -20 "$WORK/run$n.log"; fi
+  cp "$GHLOG" "$WORK/gh-$mode.log"
+done
+rm -f "$GHLOG.mode"
+check "a declined request stops at spec, for the owner" grep -q '"reason":"declined","stage":"spec"' "$WORK/gh-decline.log"
+check "a missing dependency stops at implement, for a human" grep -q '"reason":"dependency","stage":"implement"' "$WORK/gh-dependency.log"
+check "with the label factory:needs-human" grep -q 'add-label factory:needs-human' "$WORK/gh-dependency.log"
 
 echo "doctor"
 G switch -q main

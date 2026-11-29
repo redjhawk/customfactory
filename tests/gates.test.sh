@@ -18,6 +18,9 @@ R=$WORK/repo; mkdir -p "$R"; cd "$R"
 G init -q -b main
 mkdir -p .agents/skills/team-style docs/specifications/cart src
 printf -- '---\nname: team-style\ndescription: "Our style rules."\n---\nTabs.\n' >.agents/skills/team-style/SKILL.md
+mkdir -p .agents/skills/grill-me .agents/skills/noisy
+printf -- '---\nname: grill-me\ndescription: Interview the user.\ndisable-model-invocation: true\n---\nAsk.\n' >.agents/skills/grill-me/SKILL.md
+printf -- '---\nname: noisy\ndescription: Not for this project.\n---\nX.\n' >.agents/skills/noisy/SKILL.md
 printf '| FR-CART-001 | existing |\n' >docs/specifications/cart/functional.md
 echo 'export const a = 1' >src/a.ts
 G add -A; G commit -q -m init; G remote add origin "$WORK/origin.git"; G push -q origin main
@@ -26,6 +29,7 @@ cat >.factory/config.sh <<'EOF'
 FACTORY_BASE_BRANCH=main
 FACTORY_CODE_PATHS=("src/**" "tests/**")
 FACTORY_CODE_COMMANDS=("Bash(npm test:*)")
+FACTORY_SKILL_EXCLUDE="noisy"
 project_tests() { [ ! -f FAIL ]; }
 EOF
 mkdir -p .factory/local/prompts; echo "Always cite the ticket." >.factory/local/prompts/spec.md
@@ -49,6 +53,10 @@ echo "project skills"
 skills=$(project_skills)
 check "the project's skills are listed with their description" grep -qF '`.agents/skills/team-style/SKILL.md`: Our style rules.' <<<"$skills"
 check "the factory's own skills are listed apart" nope grep -q factory- <<<"$skills"
+check "user-invoked skills are left out: an unattended stage cannot follow them" nope grep -q grill-me <<<"$skills"
+check "FACTORY_SKILL_EXCLUDE leaves a skill out" nope grep -q noisy <<<"$skills"
+eq "and both are known, with the reason" "$(all_skills | awk -F'\t' '$3 != "" {print $2 ":" $3}' | sort | tr '\n' ' ')" "grill-me:user-invoked noisy:FACTORY_SKILL_EXCLUDE "
+check "the run context names the test files that lock" grep -qF 'Test files: the paths that match the extended regex' <<<"$(ISSUE=7 run_context)"
 
 echo "prompts"
 p=$(stage_prompt spec)
@@ -66,6 +74,19 @@ for p in spec docs code review verify merge; do
   check "$p agents cannot read the environment of processes or the logins on the runner" \
     grep -qF 'Read(//proc/**),Read(//sys/**),Read(~/.config/gh/**),Read(~/.git-credentials),Read(~/.claude/**)' <<<"$(denied_for "$p")"
 done
+
+echo "merge conflicts in single-writer files"
+# shellcheck disable=SC2034 # read by tools_for
+MERGE_FILES="docs/GLOSSARY.md src/a.ts"
+check "the merge agent may resolve a conflict in the glossary" grep -qF 'Edit(docs/GLOSSARY.md)' <<<"$(tools_for merge)"
+check "it is not denied it" nope grep -q 'GLOSSARY' <<<"$(denied_for merge)"
+unset MERGE_FILES
+
+echo "refused tool calls"
+mkdir -p "$WORK/logs"; LOG_DIR=$WORK/logs
+printf 'Done.\n\n## Permission denials\n- Write: {"file_path":"/abs/docs/x.md"}\n- Bash: {"command":"cd docs"}\n' >"$LOG_DIR/usecases.log"
+eq "a retry is told which calls were refused" "$(refused_calls usecases | tr '\n' '|')" '- Write: {"file_path":"/abs/docs/x.md"}|- Bash: {"command":"cd docs"}|'
+eq "nothing when nothing was refused" "$(refused_calls absent)" ""
 
 echo "single writer"
 G commit -q --allow-empty -m base
@@ -112,10 +133,12 @@ echo '[{"file":"a","line":1,"category":"spec","body":"x","axis":"spec"}]' >"$WOR
 echo '[{"file":"b","line":2,"category":"nit","body":"y","axis":"standards"},{"file":"c","line":3,"category":"nit","body":"z","axis":"standards"}]' >"$WORK/q.json"
 merge_reviews 4 "$WORK/r.json" "$WORK/s.json" "$WORK/q.json"
 eq "findings of both axes get unique ids" "$(jq -r '[.[] | .id + ":" + .axis] | join(" ")' "$WORK/r.json")" "R4-01:spec R4-02:standards R4-03:standards"
-good='[{"id":"R4-01","blocking":true,"reason":"r"},{"id":"R4-02","blocking":false,"reason":"r","followup":"note","todo":"t"},{"id":"R4-03","blocking":false,"reason":"r","followup":"issue","consequence":"c","title":"t","todo":"t"}]'
+good='[{"id":"R4-01","blocking":true,"fix":"code","reason":"r"},{"id":"R4-02","blocking":false,"reason":"r","followup":"note","todo":"t"},{"id":"R4-03","blocking":false,"reason":"r","followup":"issue","consequence":"c","title":"t","todo":"t"}]'
 echo "$good" >"$WORK/t.json"; check "a complete triage is valid" validate_triage "$WORK/r.json" "$WORK/t.json"
 jq '.[2].consequence = ""' <<<"$good" >"$WORK/t.json"
 check "an issue without a named consequence is refused" nope validate_triage "$WORK/r.json" "$WORK/t.json"
+jq 'del(.[0].fix)' <<<"$good" >"$WORK/t.json"
+check "a blocking finding without who fixes it is refused" nope validate_triage "$WORK/r.json" "$WORK/t.json"
 jq 'del(.[1])' <<<"$good" >"$WORK/t.json"
 check "a missing decision is refused" nope validate_triage "$WORK/r.json" "$WORK/t.json"
 
