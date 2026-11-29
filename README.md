@@ -14,6 +14,21 @@ issue ─► spec ─► use cases ─► test cases ─► tech spec ─► tes
 
 The full reference is [core/docs/WORKFLOW.md](core/docs/WORKFLOW.md) (installed as `.factory/core/docs/WORKFLOW.md`).
 
+## Documentation
+
+| For | Read |
+|---|---|
+| setting it up on GitHub: secrets, token permissions, variables, runners, costs | [docs/GITHUB.md](docs/GITHUB.md) |
+| choosing the configuration for a stack | [docs/CONFIGURATION.md](docs/CONFIGURATION.md) |
+| day-to-day use: giving it work, following a change, every stop and what to do | [docs/OPERATING.md](docs/OPERATING.md) |
+| project rules, stricter gates, hooks, without forking | [docs/CUSTOMIZING.md](docs/CUSTOMIZING.md) |
+| updating a project to a new version | [core/docs/UPDATING.md](core/docs/UPDATING.md) |
+| the threat model and its limits | [docs/SECURITY.md](docs/SECURITY.md) |
+| the stages, gates, state and supervisor, in detail | [core/docs/WORKFLOW.md](core/docs/WORKFLOW.md) |
+| releasing a version (maintainers) | [docs/RELEASING.md](docs/RELEASING.md) |
+| the evaluations of the prompts and skills | [evals/README.md](evals/README.md) |
+| the decisions behind the design | [docs/adr/](docs/adr/) |
+
 ## Install
 
 Requirements: `bash` 4+, `git`, `jq`, `sha256sum` (or `shasum`), `gh` and the `claude` CLI; on Linux `bwrap` and `socat` (the Claude Code sandbox).

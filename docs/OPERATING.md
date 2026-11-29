@@ -1,0 +1,55 @@
+# Operating the factory
+
+Day-to-day use once the factory runs on GitHub ([GITHUB.md](GITHUB.md)). The reference of the stages and gates is `.factory/core/docs/WORKFLOW.md`.
+
+## Giving it work
+
+- **One issue, one pull request.** Write issues that a person who was not in the conversation could build: intention, expected behaviour, business rules, acceptance criteria, a feature path (the journey a user takes to see it work), what is out of scope, what it depends on. `/factory-request` interviews you and writes them.
+- **Start one** with the label `ai-dev` (`FACTORY_LABEL`). Or let the supervisor's queue pick the next ready issue: opened by you, never in the factory, not blocked by an open issue, not labelled for a human.
+- **Order** with `priority:high` and `priority:low`; within them a ranking agent orders by blocking bugs, dependencies, size and age. **Dependencies** come from GitHub's "blocked by" relationships and from `Blocked by` / `Depends on` sections in the body: a blocked issue waits.
+- **Keep one out** with `factory-hold`. Triage labels `ready-for-human`, `needs-info` and `needs-triage` keep an issue out by default.
+
+## Following a change
+
+- The issue's `factory:<stage>` label says where it is. Each stage commits to the branch `ai-dev/issue-<n>`; the change folder `docs/changes/<date>-issue-<n>-<slug>/` holds its state, the test cases, the reviews and triages, the follow-ups.
+- The pull request carries the evidence (gates passed, the feature path's report) and the merge danger: whether it is a one-way door, and the areas it touches.
+- Non-blocking review findings become a note in the change's `followups.md`, or an issue when the triage named the consequence of leaving them.
+
+## When it stops
+
+Every stop is a comment on the issue that says why, and a label. **Any comment of yours on the issue resumes it** from the stage where it stopped, with your comment as input. The supervisor resumes the stops marked "by itself".
+
+| Label | Reason | What happened | What to do |
+|---|---|---|---|
+| `factory:needs-input` | `questions` | the specification needs functional decisions | answer the numbered questions in a comment |
+| | `declined` | the request crosses the project's boundary or an accepted decision | change the request, or confirm in a comment that it should be built |
+| | `gate` | a stage's output failed its gate twice (the supervisor first tries a repair) | read the gate's output in the comment; say how to proceed, or fix the cause on the base branch |
+| | `test-problem` | the developer reported, a second time, that a locked test is wrong | say who is right: the test or the specification |
+| | `verify` | the feature path still fails on the running system after two returns to implementation | read the findings; clarify the behaviour or the feature path |
+| | `max-rounds` | blocking review findings after six review rounds | say how to resolve the findings |
+| | `checks` | the pull request's own checks still fail, or never finish | fix the CI or the code, then comment |
+| | `security` | `project_security_scan` failed | fix the vulnerability or the scanner, then comment |
+| `factory:needs-human` | `dependency` | the change needs a package the project does not have | add it on the base branch (manifests are yours), then comment |
+| | `sensitive` | the pull request changes files the factory never merges (CI, the factory, agent instructions, skills, dependencies, your protected paths) | review and merge it by hand |
+| | `one-way` | the pull request contains a change that is hard to undo (a migration, your one-way pattern) | review the change and its rollback, then merge by hand |
+| | `merge-conflict` | merging the base branch into the change failed and the merge agent could not resolve it | resolve it on the branch, push, comment |
+| | `merge-failed` | `gh pr merge` failed (branch protection, a conflict) | fix the cause or merge by hand; the supervisor also retries |
+| `factory:blocked` | `blocked-env` | a command could not run (a missing tool, a sandbox error), or the system did not start for verify | the supervisor repairs it; otherwise fix the runner or `project_start` |
+| `factory:waiting` | `base-bug` | the whole suite fails on the base branch too; an issue was opened to fix it | nothing: it resumes when that issue is closed |
+| `factory:waiting-limit` | `usage-limit` | the AI account hit a limit | nothing: it resumes after the reset |
+| `factory:failed` | `error` | anything else (a crash, a failed command) | nothing at first: the supervisor retries three times, then repairs; read the run's log if it gives up |
+
+When the supervisor gives up (a repair could not fix the cause), the issue gets `factory:needs-human` and a comment with the repair agent's diagnosis: what it found and what you have to do.
+
+## The supervisor
+
+It runs whenever a factory or repair run ends and about every 15 minutes. Its summary (in the workflow run) lists each issue, what it decided and why, the queue, and the issues it left out. `factory supervise --dry-run` prints the same decisions locally without acting.
+
+- **Off**: repository variable `FACTORY_SUPERVISOR=off`. **No new launches**: `FACTORY_MAX_ACTIVE=0`. **More at once**: `FACTORY_MAX_ACTIVE=2` (changes can then conflict with each other).
+- **Repairs**: a technical stop that a relaunch would not cure starts a repair agent, which fixes the cause on the base branch (this project's code, tests, docs or `.factory/local/`) and merges it only when the whole suite passes. Repairs show up as pull requests `fix(factory): repair the stop of #<n>`; read them, they say what agents got wrong.
+
+## Health and cost
+
+- `factory doctor` after every change to the configuration and every update.
+- Costs: [GITHUB.md](GITHUB.md#costs). Usage limits pause the factory; see "Account limits" in WORKFLOW.md.
+- Updates: [UPDATING.md](../core/docs/UPDATING.md).
