@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1 — 2026-11-29
+
+### Changes
+
+- A block that needs a download stops for the owner (`dependency`) instead of going to a repair. `Category: dependency` now covers third-party files to add as published (a library's built files, fonts, binaries), not only packages. An `environment` report about a download (`curl`, `npm pack`, a registry, no network) is treated as a dependency, since agents have no network and a repair could not download it either (redjhawk/atalaya#14: Leaflet's files).
+
 ## 0.4.0 — 2026-11-29
 
 ### Upgrade notes
