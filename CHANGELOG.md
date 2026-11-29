@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1 — 2026-11-29
+
+### Changes
+
+- `README.md` and `docs/GITHUB.md` document the reasoning effort (`FACTORY_EFFORT`, `FACTORY_EFFORT_<AGENT>`) and the `type:` labels with sub-issues: installation steps, costs, first issue.
+
 ## 0.3.0 — 2026-11-29
 
 ### Upgrade notes

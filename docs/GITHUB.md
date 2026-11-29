@@ -58,12 +58,12 @@ All optional (Settings → Secrets and variables → Actions → Variables):
 
 ## Costs
 
-- **Claude.** Every stage is an agent; a change through every stage, with one review round, takes roughly a dozen agent runs. The account's usage limits pause the factory (it resumes after the reset): see "Account limits" in `.factory/core/docs/WORKFLOW.md`.
+- **Claude.** Every stage is an agent; a change through every stage, with one review round, takes roughly a dozen agent runs. Their reasoning effort is the main lever on what each run spends: `medium` by default since 0.3 (0.2 ran every agent at `high`); raise it only for the agents whose mistakes cost you a review round, with `FACTORY_EFFORT_<AGENT>` (see [CONFIGURATION.md](CONFIGURATION.md#reasoning-effort-factory_effort)). The account's usage limits pause the factory (it resumes after the reset): see "Account limits" in `.factory/core/docs/WORKFLOW.md`.
 - **Actions minutes.** The factory's jobs run while agents work (minutes to an hour per stage on large changes). The supervisor's loop keeps a GitHub-hosted runner asleep for 13 of every 15 minutes: free on public repositories, about 37,000 minutes a month on a private one, against 2,000 in the free plan. On a private repository set `FACTORY_SUPERVISOR_LOOP=off`; the supervisor then runs whenever a factory or repair run ends, and on GitHub's 15-minute schedule (best effort: it can be late or skipped), so timed retries and usage-limit resumes may wait longer.
 
 ## First issue
 
 1. Run `.factory/core/bin/factory doctor` and fix its errors.
 2. Write an issue with `/factory-request` (or by hand: intention, behaviour, rules, acceptance criteria, feature path).
-3. Add the label `ai-dev`. The `factory` workflow starts; the issue's `factory:<stage>` label shows where it is, and every stop is a comment that says why and what to do.
+3. Add the label `ai-dev` to a use case (`type:use-case`), not to the request that groups them. The `factory` workflow starts; the issue's `factory:<stage>` label shows where it is, and every stop is a comment that says why and what to do.
 4. Answer questions in a comment on the issue: any owner comment resumes the run.
