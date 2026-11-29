@@ -94,9 +94,9 @@ The repair agent follows the same rule: it fixes recurring agent mistakes in `.f
 
 ## Where it comes from
 
-CustomFactory is an independently developed software factory. Its initial architectural foundations grew out of an earlier software factory designed and implemented by the author for a separate project. That earlier repository's ownership and rights should be confirmed before commercial distribution.
+CustomFactory is an independently developed software factory. Its base is [pricetracker](https://github.com/redjhawk/pricetracker), where the author designed and implemented the first factory, built for that project alone. CustomFactory generalizes that factory so it installs into any repository, and improves it with the two sources below. That earlier repository's ownership and rights should be confirmed before commercial distribution.
 
-This version subsequently combines original engineering work with two documented sources:
+The improvements combine original engineering work with two documented sources:
 
 - **mattpocock/skills** (MIT, pinned to commit `6f7f783`) supplied selected review, test-writing and agent-process practices. Copied and adapted files are identified in `THIRD_PARTY_NOTICES.md` and copied skill folders retain their license notices.
 - **Loulen/prompt-driven-software-factory (PDSF)** (no license identified at audited commit `9c19385`) was consulted for workflow concepts. Its ideas were reimplemented in this project's own architecture and wording; no PDSF text or code is claimed to be MIT-licensed.
