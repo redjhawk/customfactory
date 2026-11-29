@@ -4,7 +4,7 @@
 
 ### Upgrade notes
 
-- Nothing is required: the update pull request is enough, with no new token permission (labels and sub-issues need *Issues: read and write*, which `FACTORY_TOKEN` already has) and no change to `state.json`. Changes in flight resume as they are.
+- The update pull request is enough unless you want the agents to keep 0.2's `high` effort (below): no new token permission (labels and sub-issues need *Issues: read and write*, which `FACTORY_TOKEN` already has) and no change to `state.json`. Changes in flight resume as they are.
 - The supervisor's queue now leaves out issues labelled `type:request`. If your repository already uses a label of that name for issues the factory should build, rename it before merging the update.
 - If you edited `.claude/skills/factory-request/SKILL.md` or `.agents/skills/factory-request/SKILL.md`, its section 5 changed and will likely come as a `*.factory-new` to merge by hand.
 - If a local `.factory/local/spec.md` repeats the old decision-record sentence ("Without this record, a competent agent would …"), align it with the new format (`Design consequence:`, `Decision:`, `Reason:`, `Evidence:`). Existing records stay as they are.
