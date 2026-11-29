@@ -220,7 +220,7 @@ ensure_type_label() {
 # them). Returns 1 on failure; callers never stop the factory for it, since the body also says "Part of #parent".
 link_sub_issue() {
   local id
-  id=$(gh api "repos/{owner}/{repo}/issues/$2" -q .id 2>/dev/null) || return 1
+  id=$(gh api "repos/{owner}/{repo}/issues/$2" -q .id 2>/dev/null) && [ -n "$id" ] || return 1
   gh api -X POST "repos/{owner}/{repo}/issues/$1/sub_issues" -F sub_issue_id="$id" >/dev/null 2>&1
 }
 

@@ -67,7 +67,7 @@ Use the glossary's terms. When the session settled a decision worth recording, s
 
 Show the final issues and ask before creating them. The issues form a tree, told apart by a `type:` label:
 
-- **the request**, labelled `type:request`: the owner's need in their words, the outcome and the list of its use cases. The factory never develops it.
+- **the request**, labelled `type:request`: the owner's need in their words and the outcome it seeks; GitHub lists its use cases as its sub-issues. The factory never develops it.
 - **its use cases**, labelled `type:use-case`: the slices of section 4, each a GitHub sub-issue of the request, with `Part of #<request>` as the first line of the body.
 - technical tasks, labelled `type:technical`, are not written here: the factory opens them as sub-issues of the use case they come from.
 
