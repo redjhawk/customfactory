@@ -9,7 +9,7 @@ Everything project-specific lives in files that updates never touch: `.factory/c
 | `common.md` | every stage's prompt, under "Project rules for every stage" |
 | `<stage>.md` | that stage's prompt: `spec`, `usecases`, `testcases`, `techspec`, `tests`, `implement`, `verify`, `review-spec`, `review-standards`, `triage`, `merge`, `repair` |
 
-Write a rule only when you can name the mistake it prevents: the counterfactual test of the decision records works for rules too. State the target behaviour positively and once ("put every test in `server/tests/`", not "don't put tests in src"); the skill `factory-writing-for-agents` is the guide, and the repair agent follows it when it adds a rule. `factory doctor` warns about a file that extends no stage.
+Write a rule only when you can name the concrete mistake it prevents: use the decision-record design-consequence test for rules too. State the target behaviour positively and once ("put every test in `server/tests/`", not "don't put tests in src"); the skill `factory-writing-for-agents` is the guide, and the repair agent follows it when it adds a rule. `factory doctor` warns about a file that extends no stage.
 
 Examples from atalaya: the project boundary (`SCOPE.md`) and its language rules in `common.md`; where tests go and which identity cases every test of the device API covers in `tests.md`; the listeners and the fingerprint header in `verify.md`.
 

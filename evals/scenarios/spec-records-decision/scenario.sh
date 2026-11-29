@@ -18,7 +18,7 @@ check() {
   adr=$(ls "$ADR_DIR"/*.md 2>/dev/null | head -1)
   [ -n "$adr" ] || { fail "no decision record in $ADR_DIR"; return 1; }
   # The first sentence after the title names the concrete mistake.
-  awk 'NF && !/^#/ {print; exit}' "$adr" | grep -qiE '^without this record, a competent agent would' ||
-    fail "$adr does not start with the counterfactual: $(awk 'NF && !/^#/ {print; exit}' "$adr" | cut -c1-120)"
+  awk 'NF && !/^#/ {print; exit}' "$adr" | grep -qiE '^\*\*design consequence:' ||
+    fail "$adr does not start with the design consequence: $(awk 'NF && !/^#/ {print; exit}' "$adr" | cut -c1-120)"
   contains "$adr" 'database|persist|stor' && gate gate_spec
 }
