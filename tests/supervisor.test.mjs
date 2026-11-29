@@ -133,6 +133,15 @@ test('a base-bug stop waits until the blocking issue is closed', () => {
   assert.deepEqual([resumed.action, resumed.reason, resumed.counted], ['relaunch', 'base-bug', true]);
 });
 
+test('a waiting-issue stop waits until the issue it needs is closed, then resumes its stage', () => {
+  const s = (state) => snapshot({ runs: [run(30)], comments: [stop(20, { reason: 'waiting-issue', stage: 'tests', round: 0, waiting_on: 12 })], blockers: { 12: state } });
+  const waiting = decide(s('OPEN'));
+  assert.match(waiting.why, /waiting for #12/);
+  assert.equal(waiting.busy, true, 'it keeps its place: it goes on without the owner');
+  const resumed = decide(s('CLOSED'));
+  assert.deepEqual([resumed.action, resumed.reason], ['relaunch', 'waiting-issue']);
+});
+
 test('stops that need the owner are not relaunched', () => {
   for (const reason of ['questions', 'test-problem', 'max-rounds', 'sensitive', 'security', 'merge-conflict']) {
     assert.equal(decide(snapshot({ runs: [run(300)], comments: [stop(200, { reason, stage: 'x', round: 0 })] })).action, 'none', reason);

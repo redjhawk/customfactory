@@ -150,7 +150,7 @@ goto_stage() { # goto_stage <stage> <commit message>: jump back (blocking findin
 stop_for_user() {
   local next
   case "$2" in
-    base-bug) next="The supervisor resumes it when that issue is closed." ;;
+    base-bug|waiting-issue) next="The supervisor resumes it when that issue is closed." ;;
     blocked-env|merge-failed) next="The supervisor retries it; you can also answer in a comment." ;;
     dependency) next="Answer in a comment once the dependency is on the base branch." ;;
     *) next="Answer in a comment to resume it." ;;
@@ -183,6 +183,12 @@ run_stage() {
   for attempt in $(seq 1 "$STAGE_ATTEMPTS"); do
     run_agent "$name" "$profile" "$extra$feedback"
     [ "$name" != spec ] || { stop_if_declined; stop_if_questions; }
+    if [ "$name" = tests ] && [ -s "$CHANGE_DIR/blocked.md" ]; then
+      handle_blocked tests "the test author" "the same specifications"
+      feedback="
+$BLOCKED_FEEDBACK"
+      continue
+    fi
     if out=$(run_gate "$gate" 2>&1); then return 0; fi
     log "attempt $attempt of $name failed $gate: $(gate_log <<<"$out" | tail -1)"
     feedback="
@@ -239,6 +245,64 @@ stage_testcases() {
 stage_techspec() {
   run_stage techspec docs gate_techspec
   advance "docs(tech): technical specification for #$ISSUE"
+}
+
+# handle_blocked <stage> <who> <what it resumes with>: acts on $CHANGE_DIR/blocked.md, which an agent writes when it
+# cannot finish for a reason outside this change. The first line names the category:
+#   dependency   a package the project does not have: stops for the owner;
+#   issue        code of another issue that is not on the base branch yet (the report names it, #n): waits for
+#                that issue to be closed, then the supervisor resumes this one; when it is closed already, the
+#                stage runs again on the merged base branch;
+#   base-branch  tests outside this change fail: the whole suite runs on the base branch; failing there too, a
+#                base-bug issue is opened and waited for; passing, the stage runs again with that verdict;
+#   anything else, environment included: a blocked-env stop, which the supervisor repairs.
+# Returns only when the stage should run again, with the feedback for its agent in BLOCKED_FEEDBACK.
+BLOCKED_FEEDBACK=""
+handle_blocked() {
+  local stage=$1 who=$2 resumes=$3 blocked out rc waits state
+  blocked=$(cat "$CHANGE_DIR/blocked.md")
+  rm -f "$CHANGE_DIR/blocked.md"
+  if grep -qiE '^Category:[[:space:]]*dependency' <<<"$blocked"; then
+    stop_for_user needs-human dependency "${who^} needs a dependency the project does not have (dependency manifests are the owner's):
+
+$blocked
+
+Add it on \`$FACTORY_BASE_BRANCH\` (or say in a comment how to do without it), then answer here: the run resumes at \`$stage\` with $resumes."
+  fi
+  if grep -qiE '^Category:[[:space:]]*issue' <<<"$blocked"; then
+    waits=$(grep -oE '#[0-9]+' <<<"$blocked" | tr -d '#' | grep -vx "$ISSUE" | head -1 || true)
+    if [ -n "$waits" ]; then
+      state=$(gh issue view "$waits" --json state -q .state 2>/dev/null || true)
+      if [ "$state" = CLOSED ]; then
+        sync_base
+        BLOCKED_FEEDBACK="The previous attempt reported that this change needs #$waits, which is closed: its change is on \`$FACTORY_BASE_BRANCH\`, merged into this branch now. Build on it. That report:
+$blocked"
+        log "$stage stage: #$waits is closed; running again on the merged base branch"
+        return 0
+      fi
+      stop_for_user waiting waiting-issue "${who^} needs the change of #$waits, which is not on \`$FACTORY_BASE_BRANCH\` yet:
+
+$blocked
+
+The run resumes at \`$stage\` once #$waits is closed (its pull request merged)." "{\"waiting_on\": $waits}"
+    fi
+  fi
+  if grep -qiE '^Category:[[:space:]]*base-branch' <<<"$blocked"; then
+    rc=0; out=$(base_suite 2>&1) || rc=$?
+    case $rc in
+      0) log "$stage stage: the suite passes on $FACTORY_BASE_BRANCH, so the reported failures come from this change"
+         BLOCKED_FEEDBACK="The previous attempt wrote blocked.md about tests failing outside this change, but the whole suite passes on \`$FACTORY_BASE_BRANCH\`: this change causes those failures. Fix them and do not report them as a base-branch problem again. That report:
+$blocked"
+         return 0 ;;
+      1) wait_for_base_fix "$blocked" "$out" ;;
+      *) die "could not prepare a worktree of $FACTORY_BASE_BRANCH to check the report: $(tail -5 <<<"$out")" ;;
+    esac
+  fi
+  stop_for_user blocked blocked-env "${who^} cannot finish for a reason outside this change:
+
+$blocked
+
+Fix it on the runner and run the factory again, or let the supervisor retry: it resumes at \`$stage\` with $resumes."
 }
 
 stage_tests() {
@@ -419,34 +483,11 @@ stage_implement() {
 $feedback"
     discard_test_edits
     if [ -s "$CHANGE_DIR/blocked.md" ]; then
-      # Not a test of this change: the environment, the base branch or a missing dependency. Stay at implement.
-      blocked=$(cat "$CHANGE_DIR/blocked.md")
-      rm -f "$CHANGE_DIR/blocked.md"
-      if grep -qiE '^Category:[[:space:]]*dependency' <<<"$blocked"; then
-        stop_for_user needs-human dependency "The developer needs a dependency the project does not have (dependency manifests are the owner's):
-
-$blocked
-
-Add it on \`$FACTORY_BASE_BRANCH\` (or say in a comment how to do without it), then answer here: the run resumes at \`implement\` with the same tests."
-      fi
-      if grep -qiE '^Category:[[:space:]]*base-branch' <<<"$blocked"; then
-        rc=0; out=$(base_suite 2>&1) || rc=$?
-        case $rc in
-          0) log "implement stage: the suite passes on $FACTORY_BASE_BRANCH, so the reported failures come from this change"
-             feedback="The previous attempt wrote blocked.md about tests failing outside this change, but the whole suite passes on \`$FACTORY_BASE_BRANCH\`: this change causes those failures. Fix them and do not report them as a base-branch problem again. That report:
-$blocked"
-             [ ! -s "$CHANGE_DIR/blocking.md" ] || feedback+="
+      handle_blocked implement "the developer" "the same tests"
+      feedback=$BLOCKED_FEEDBACK
+      [ ! -s "$CHANGE_DIR/blocking.md" ] || feedback+="
 Also fix the blocking findings in $CHANGE_DIR/blocking.md."
-             continue ;;
-          1) wait_for_base_fix "$blocked" "$out" ;;
-          *) die "could not prepare a worktree of $FACTORY_BASE_BRANCH to check the developer's report: $(tail -5 <<<"$out")" ;;
-        esac
-      fi
-      stop_for_user blocked blocked-env "The developer cannot finish for a reason outside this change:
-
-$blocked
-
-Fix it on the runner and run the factory again, or let the supervisor retry: it resumes at \`implement\` with the same tests."
+      continue
     fi
     if [ -s "$CHANGE_DIR/test-problem.md" ]; then
       # A locked test is wrong: back to the test stage. The test author, an independent agent, checks the

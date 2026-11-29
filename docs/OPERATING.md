@@ -36,6 +36,7 @@ Every stop is a comment on the issue that says why, and a label. **Any comment o
 | | `merge-conflict` | merging the base branch into the change failed and the merge agent could not resolve it | resolve it on the branch, push, comment |
 | | `merge-failed` | `gh pr merge` failed (branch protection, a conflict) | fix the cause or merge by hand; the supervisor also retries |
 | `factory:blocked` | `blocked-env` | a command could not run (a missing tool, a sandbox error), or the system did not start for verify | the supervisor repairs it; otherwise fix the runner or `project_start` |
+| `factory:waiting` | `waiting-issue` | the tests or the code need another issue's change, which is not on the base branch yet | nothing: it resumes when that issue is closed; merge its pull request |
 | `factory:waiting` | `base-bug` | the whole suite fails on the base branch too; an issue was opened to fix it | nothing: it resumes when that issue is closed |
 | `factory:waiting-limit` | `usage-limit` | the AI account hit a limit | nothing: it resumes after the reset |
 | `factory:failed` | `error` | anything else (a crash, a failed command) | nothing at first: the supervisor retries three times, then repairs; read the run's log if it gives up |

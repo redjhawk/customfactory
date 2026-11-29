@@ -4,6 +4,7 @@
 
 ### Changes
 
+- The test author can report a block, as the developer could (`blocked.md`): an environment problem, a missing dependency, or `Category: issue`, code of another issue that is not on the base branch yet. Until now the tests stage ignored the report and stopped at its gate, which the supervisor sent to a repair that could not fix it. A `Category: issue` block, from either stage, waits for that issue to be closed (`waiting-issue`) and the supervisor resumes the run then.
 - Titles say where an issue comes from: `/factory-request` titles each use case `[#<request>] …`, and the factory titles each technical task `[#<request> › #<use case>] …` (`[#<issue>] …` when the issue it came from has no parent).
 
 ## 0.3.1 — 2026-11-29
