@@ -99,7 +99,9 @@ export PATH="$BIN:$PATH"
 # ---- repository ----
 git init -q --bare "$WORK/origin.git"
 R=$WORK/repo; mkdir -p "$R/src"; cd "$R"
-G init -q -b main; echo base >src/base.txt; G add -A; G commit -q -m init
+G init -q -b main; echo base >src/base.txt
+mkdir -p .agents/skills/shop-style; printf -- '---\nname: shop-style\ndescription: How the shop writes code.\n---\nTabs.\n' >.agents/skills/shop-style/SKILL.md
+G add -A; G commit -q -m init
 G remote add origin "$WORK/origin.git"; G push -q origin main
 "$ROOT/install.sh" --from "$ROOT" --target "$R" >/dev/null
 cat >.factory/config.sh <<'EOF'
@@ -147,6 +149,7 @@ check "it goes back to the tests stage, not to the developer" grep -q 'blocking 
 check "the tests are written and locked again" test "$(git log --all --format=%s | grep -c 'test: failing tests for #11')" -ge 2
 check "and the change is merged afterwards" grep -q '^gh pr merge 12' "$GHLOG"
 check "the developer is pointed at the earlier implementation after the reset" grep -q 'An earlier implementation of this change is in commit' "$GHLOG.dev"
+check "the project's skills reach the agents' prompts (a config.sh that leaves every skill setting unset)" grep -qF '.agents/skills/shop-style/SKILL.md' "$GHLOG.dev"
 
 echo "a reviewer whose write is refused runs again"
 echo nowrite >"$GHLOG.mode"; : >"$GHLOG"; rm -f "$GHLOG.nowrite" "$GHLOG.reviewer"

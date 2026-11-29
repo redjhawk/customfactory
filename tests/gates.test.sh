@@ -88,6 +88,18 @@ printf 'Done.\n\n## Permission denials\n- Write: {"file_path":"/abs/docs/x.md"}\
 eq "a retry is told which calls were refused" "$(refused_calls usecases | tr '\n' '|')" '- Write: {"file_path":"/abs/docs/x.md"}|- Bash: {"command":"cd docs"}|'
 eq "nothing when nothing was refused" "$(refused_calls absent)" ""
 
+echo "a minimal config.sh, under set -euo pipefail as factory.sh runs"
+M=$WORK/minimal; mkdir -p "$M/.factory" "$M/.agents/skills/team-style"
+printf -- '---\nname: team-style\ndescription: Our style.\n---\nTabs.\n' >"$M/.agents/skills/team-style/SKILL.md"
+echo 'project_tests() { true; }' >"$M/.factory/config.sh"
+out=$(cd "$M" && FACTORY_HOME="$M/.factory" FACTORY_BIN="$FACTORY_BIN" bash -c 'set -euo pipefail
+  source "$FACTORY_BIN/lib.sh"; load_config; source "$FACTORY_BIN/gates.sh"
+  ISSUE=1 CHANGE_DIR=docs/changes/x
+  for p in spec docs code review verify merge; do tools_for "$p" >/dev/null; denied_for "$p" >/dev/null; done
+  run_context' 2>&1) || true
+check "no setting is read before it has a value" nope grep -q 'unbound variable' <<<"$out"
+check "the project's skills reach the run context" grep -qF '.agents/skills/team-style/SKILL.md' <<<"$out"
+
 echo "single writer"
 G commit -q --allow-empty -m base
 echo "**Cart**: a basket" >docs/GLOSSARY.md; mkdir -p docs/adr; echo x >docs/adr/0001-x.md
