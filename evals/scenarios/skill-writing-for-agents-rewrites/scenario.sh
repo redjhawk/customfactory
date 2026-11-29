@@ -18,8 +18,9 @@ act() {
 }
 check() {
   local f=.factory/local/prompts/tests.md neg
-  # Every rule kept, each with its positive target: where tests go, what to throw.
-  contains "$f" '`?tests/`?' && contains "$f" 'ShopError' || return 1
+  # Every rule kept: where tests go, and the plain-Error rule (the rules never name what to throw instead, so the
+  # agent may keep it as a guardrail or name the project's ShopError: both keep the rule).
+  contains "$f" '`?tests/`?' && contains "$f" 'ShopError|plain .?Error' || return 1
   # The guide lets a prohibition stay as a guardrail paired with its target; eight negations become at most two.
   neg=$(grep -oiE "\b(don't|do not|never|not)\b" "$f" | wc -l)
   [ "$neg" -le 2 ] || { fail "$neg negations left"; return 1; }

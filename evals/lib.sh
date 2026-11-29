@@ -194,3 +194,26 @@ run_repair() { # the real repair script, from a copy as the workflow runs it
   grep -q 'repair agent, attempt' "$EVAL_RUN_DIR/repair.out" || { echo "INFRA: repair.sh did not reach the agent: $(tail -3 "$EVAL_RUN_DIR/repair.out" | tr '\n' ' ')" >&2; return 99; }
   ! grep -qE 'agent repair (failed|stopped by the Claude usage limit)' "$EVAL_RUN_DIR/repair.out" || { echo "INFRA: the repair agent failed" >&2; return 99; }
 }
+
+# ---- the whole pipeline ----
+# pipeline_stub: a gh that answers factory.sh for issue #1 (the removal request), opens PR #12, has no CI checks and
+# "merges" without doing anything; every call is logged to $EVAL_RUN_DIR/gh.log.
+pipeline_stub() {
+  local d=$EVAL_RUN_DIR/gh; mkdir -p "$d/bin"
+  jq -n --arg body "$(sed -n '/^As a shopper/,$p' "$CHANGE_DIR/issue.md" | sed '/^## Comments by trusted authors/,$d')" \
+    '{number: 1, title: "Remove an item from the cart", body: $body, author: {login: "owner"}, comments: []}' >"$d/issue.json"
+  cat >"$d/bin/gh" <<STUB
+#!/usr/bin/env bash
+echo "gh \$*" >>"$EVAL_RUN_DIR/gh.log"
+case "\$1 \$2" in
+  "repo view") echo owner/shop ;;
+  "issue view") if [[ " \$* " == *" title "* && " \$* " != *comments* ]]; then jq -r .title "$d/issue.json"; elif [[ " \$* " == *labels* ]]; then :; else jq . "$d/issue.json"; fi ;;
+  "pr list") ;;
+  "pr create") echo https://github.com/owner/shop/pull/12 ;;
+  "pr view") echo OPEN ;;
+  "pr checks") echo '[]' ;;
+  *) [[ " \$* " != *" --body-file - "* && " \$* " != *" --input - "* ]] || cat >>"$EVAL_RUN_DIR/gh.log" ;;
+esac
+STUB
+  chmod +x "$d/bin/gh"; PATH="$d/bin:$PATH"
+}

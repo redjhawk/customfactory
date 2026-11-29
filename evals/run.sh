@@ -42,6 +42,7 @@ cover_paths() {
   local c
   for c in $(covers "$1"); do
     case $c in
+      prompt:rank) echo "core/bin/supervisor.mjs" ;;
       prompt:*) echo "core/prompts/${c#prompt:}.md" ;;
       skill:*) echo "skills/${c#skill:}/" ;;
     esac
