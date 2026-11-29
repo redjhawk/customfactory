@@ -617,10 +617,13 @@ stage_review() {
   local pr round review a pids=()
   pr=$(state_get pr); round=$(( $(state_get round) + 1 ))
   review="$CHANGE_DIR/review-r$round.json"
+  review_context() { # review_context <axis> [note]
+    printf '%s\n' "- Pull request: #$pr, head $(git rev-parse HEAD)" "- Diff: git diff origin/$FACTORY_BASE_BRANCH...HEAD" \
+      "- Write your findings to $CHANGE_DIR/review-r$round-$1.json"
+    [ -z "${2:-}" ] || printf '%s\n' "$2"
+  }
   for a in spec standards; do
-    run_agent "review-$a" review "- Pull request: #$pr, head $(git rev-parse HEAD)
-- Diff: git diff origin/$FACTORY_BASE_BRANCH...HEAD
-- Write your findings to $CHANGE_DIR/review-r$round-$a.json" &
+    run_agent "review-$a" review "$(review_context "$a")" &
     pids+=($!)
   done
   local failed=0
@@ -629,8 +632,18 @@ stage_review() {
     die_if_usage_limit review-spec review-standards
     die "a review agent failed (logs in $LOG_DIR: review-spec.log, review-standards.log)"
   fi
+  local attempt
   for a in spec standards; do
     json_from_log "review-$a" "$CHANGE_DIR/review-r$round-$a.json"
+    # A reviewer that left no array (its write refused, an answer without the JSON block) runs again, alone.
+    for attempt in $(seq 2 "$STAGE_ATTEMPTS"); do
+      ! jq -e 'type == "array"' "$CHANGE_DIR/review-r$round-$a.json" >/dev/null 2>&1 || break
+      log "review-$a wrote no JSON array: attempt $attempt of $STAGE_ATTEMPTS"
+      cp "$LOG_DIR/review-$a.log" "$LOG_DIR/review-$a.attempt$((attempt - 1)).log" 2>/dev/null || true
+      rm -f "$CHANGE_DIR/review-r$round-$a.json"
+      run_agent "review-$a" review "$(review_context "$a" "- Attempt $attempt of $STAGE_ATTEMPTS: the previous attempt left no JSON array in that file. Write it with the Write tool; if the write is refused, end your answer with the findings in a \`\`\`json block.")"
+      json_from_log "review-$a" "$CHANGE_DIR/review-r$round-$a.json"
+    done
     jq -e 'type == "array"' "$CHANGE_DIR/review-r$round-$a.json" >/dev/null 2>&1 || die "review-$a did not write a JSON array"
     jq --arg a "$a" 'map(. + {axis: $a})' "$CHANGE_DIR/review-r$round-$a.json" >"$CHANGE_DIR/review-r$round-$a.json.tmp"
     mv "$CHANGE_DIR/review-r$round-$a.json.tmp" "$CHANGE_DIR/review-r$round-$a.json"
