@@ -48,8 +48,8 @@ Then:
 1. Edit `.factory/config.sh`: the stack, the test command (`project_tests`), the paths and commands the agents may use, and `project_start` if you want the verify stage. [examples/go-react/config.sh](examples/go-react/config.sh) is a complete one.
 2. Run `.factory/core/bin/factory doctor`: it checks tools, configuration, workflows, and lists the project skills the agents will read.
 3. Commit the result: everything the installer did is one reviewable diff.
-4. For GitHub Actions: secrets `FACTORY_TOKEN` (contents, pull requests, issues) and `CLAUDE_CODE_OAUTH_TOKEN`; optional variables `FACTORY_RUNNER`, `FACTORY_BASE_BRANCH`, `FACTORY_LABEL`, `FACTORY_MAX_ACTIVE`, `FACTORY_SUPERVISOR`.
-5. Prepare issues with the owner using `/factory-request`, then label them `ai-dev` (or let the supervisor's queue pick them up).
+4. For GitHub Actions: secrets `FACTORY_TOKEN` (contents, pull requests, issues) and `CLAUDE_CODE_OAUTH_TOKEN`; optional variables `FACTORY_RUNNER`, `FACTORY_BASE_BRANCH`, `FACTORY_LABEL`, `FACTORY_MAX_ACTIVE`, `FACTORY_SUPERVISOR`, `FACTORY_EFFORT` (the agents' reasoning effort, `medium` by default, and `FACTORY_EFFORT_<AGENT>` for one agent: [docs/CONFIGURATION.md](docs/CONFIGURATION.md#reasoning-effort-factory_effort)).
+5. Prepare issues with the owner using `/factory-request`: it creates a `type:request` issue for the need and its use cases as `type:use-case` sub-issues. Label the use cases `ai-dev` (or let the supervisor's queue pick them up); the request itself is never developed, and the technical tasks the factory opens are `type:technical` sub-issues of their use case ([docs/OPERATING.md](docs/OPERATING.md)).
 
 ## What the installer writes
 
