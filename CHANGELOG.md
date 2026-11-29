@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.0 — 2026-11-29
+
+### Upgrade notes
+
+- Nothing is required: the update pull request is enough, with no new token permission (labels and sub-issues need *Issues: read and write*, which `FACTORY_TOKEN` already has) and no change to `state.json`. Changes in flight resume as they are.
+- The supervisor's queue now leaves out issues labelled `type:request`. If your repository already uses a label of that name for issues the factory should build, rename it before merging the update.
+- If you edited `.claude/skills/factory-request/SKILL.md` or `.agents/skills/factory-request/SKILL.md`, its section 5 changed and will likely come as a `*.factory-new` to merge by hand.
+- If a local `.factory/local/spec.md` repeats the old decision-record sentence ("Without this record, a competent agent would …"), align it with the new format (`Design consequence:`, `Decision:`, `Reason:`, `Evidence:`). Existing records stay as they are.
+- Optional: label the issues opened before 0.3.0 (see "From 0.2 to 0.3" in `core/docs/UPDATING.md`).
+
+### Changes
+
+- Issues are told apart by a `type:` label and nested as GitHub sub-issues: `type:request` (the owner's request, a parent the factory never develops), `type:use-case` (its slices, sub-issues of the request) and `type:technical` (review follow-ups, sub-issues of the use case they came from, and `base-bug` fixes). `/factory-request` creates the request and its use cases; the factory labels and links the technical tasks; the supervisor never launches a `type:request`.
+- Decision records written by the spec stage use a compact `Design consequence:` / `Decision:` / `Reason:` / `Evidence:` format.
+- The verify prompt's heading is "Live-system verifier".
+- Provenance and similarity audits of the prompts (`docs/LICENSING_AUDIT.md`, `docs/PDSF_SIMILARITY_AUDIT.md`).
+
 ## 0.2.1 — 2026-11-29
 
 ### Upgrade notes

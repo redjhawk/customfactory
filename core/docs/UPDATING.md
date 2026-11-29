@@ -61,6 +61,29 @@ The installer does not print the upgrade notes (`factory update` does, from then
 - on a private repository, set the variable `FACTORY_SUPERVISOR_LOOP=off`;
 - run `factory doctor`, and merge by hand any `*.factory-new` it lists.
 
+## From 0.2 to 0.3
+
+The update pull request is enough: no token permission, setting or `state.json` change, and changes in flight resume as they are. Before merging it:
+
+- **A label of your own named `type:request`?** The queue now leaves those issues out: rename the label first.
+- **Edited `factory-request` skill?** Its "Publish" section changed: merge the `*.factory-new` by hand.
+
+What changes after the merge: `/factory-request` creates a `type:request` issue and its use cases as `type:use-case` sub-issues; the factory opens its review follow-ups as `type:technical` sub-issues of the use case in development, and labels `base-bug` issues `type:technical`. It creates the three labels when they are missing and leaves existing ones as they are.
+
+Issues opened before 0.3.0 keep working without labels: an unlabelled issue is launched as before. To label them anyway (optional, once, from the repository):
+
+```sh
+for l in type:request:5319E7 type:use-case:1D76DB type:technical:C5DEF5; do
+  gh label create "${l%:*}" --color "${l##*:}" 2>/dev/null || true
+done
+# review follow-ups and base bugs opened by 0.2 are technical tasks
+{ gh issue list --state open --search '"From review finding" in:body' --json number -q '.[].number'
+  gh issue list --state open --label base-bug --json number -q '.[].number'; } |
+  sort -u | xargs -r -I{} gh issue edit {} --add-label type:technical
+```
+
+Older use cases are best labelled by hand (`gh issue edit <n> --add-label type:use-case`), since 0.2 did not record which issues came from one request. To group them under a request afterwards, create the request and link each use case: `gh api -X POST repos/{owner}/{repo}/issues/<request>/sub_issues -F sub_issue_id=$(gh api repos/{owner}/{repo}/issues/<use case> -q .id)`.
+
 ## What an update changes, and what it never does
 
 | Files | On update |
