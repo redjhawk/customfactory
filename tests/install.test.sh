@@ -34,6 +34,9 @@ untouched() { # every file of the original repository is byte for byte the same,
     same "$WORK/original/$f" "$1/$f" || { echo "changed: $f"; return 1; }
   done < <(cd "$WORK/original" && git ls-files)
 }
+# source_copy <dir>: a copy of the factory's source, as a release ships it: no .git, no evaluation results (they
+# reach gigabytes, and /tmp is often a small tmpfs).
+source_copy() { mkdir -p "$1"; tar -C "$ROOT" --exclude=./.git --exclude=./evals/results -cf - . | tar -C "$1" -xf -; }
 starts_with_original() { head -c "$(wc -c <"$WORK/original/$2")" "$1/$2" | cmp -s - "$WORK/original/$2"; }
 
 echo "install"
@@ -61,7 +64,7 @@ check "refused" bash -c "! '$ROOT/install.sh' --from '$ROOT' --target '$R'"
 git -C "$R" checkout -q AGENTS.md
 
 echo "update over local edits"
-SRC=$WORK/v2; cp -r "$ROOT" "$SRC"; rm -rf "$SRC/.git"
+SRC=$WORK/v2; source_copy "$SRC"
 echo "0.2.0" >"$SRC/core/VERSION"
 echo "new spec rule" >>"$SRC/core/prompts/spec.md"
 echo "new tests rule" >>"$SRC/core/prompts/tests.md"
@@ -116,6 +119,56 @@ echo "CLAUDE.md that already imports AGENTS.md"
 printf '@AGENTS.md\n' >"$R3/CLAUDE.md"; commit_all "$R3" claude
 quiet "$ROOT/install.sh" --from "$ROOT" --target "$R3"
 check "gets no block" bash -c "! grep -q factory:begin '$R3/CLAUDE.md'"
+
+echo "three-way merge of an edited managed file"
+R4=$WORK/repo4; rm -rf "$WORK/original"; git_repo "$R4"
+quiet "$ROOT/install.sh" --from "$ROOT" --target "$R4"; commit_all "$R4" install
+f=.factory/core/prompts/implement.md
+sed -i '1s/$/ (our wording)/' "$R4/$f"; commit_all "$R4" "edit the first line"
+V3=$WORK/v3; source_copy "$V3"; echo "0.3.0" >"$V3/core/VERSION"
+echo "- upstream rule at the end." >>"$V3/$(sed 's|^.factory/||' <<<"$f")"
+quiet "$ROOT/install.sh" --from "$V3" --target "$R4"
+check "a clean merge keeps the project's edit" grep -q '(our wording)' "$R4/$f"
+check "and adds the factory's change" grep -q 'upstream rule at the end' "$R4/$f"
+check "it is reported as merged" grep -q "merged .*$f" "$WORK/last.log"
+check "no .factory-new is left" test ! -e "$R4/$f.factory-new"
+check "the new upstream version is kept as the base of the next merge" cmp -s "$V3/core/prompts/implement.md" "$R4/.factory/base/$f"
+commit_all "$R4" "update to 0.3"
+V4=$WORK/v4; cp -r "$V3" "$V4"; echo "0.4.0" >"$V4/core/VERSION"; sed -i 's/^- upstream rule at the end\.$/- upstream rule, reworded./' "$V4/core/prompts/implement.md"
+quiet "$ROOT/install.sh" --from "$V4" --target "$R4"
+check "the next update merges again, from the kept base" bash -c "grep -q '(our wording)' '$R4/$f' && grep -q 'upstream rule, reworded' '$R4/$f' && ! grep -q 'at the end' '$R4/$f'"
+commit_all "$R4" "update to 0.4"
+sed -i '1s/(our wording)/(our second wording)/' "$R4/$f"; commit_all "$R4" "edit again"
+V5=$WORK/v5; cp -r "$V4" "$V5"; echo "0.5.0" >"$V5/core/VERSION"; sed -i '1s/$/ (upstream wording)/' "$V5/core/prompts/implement.md"
+cp "$R4/$f" "$WORK/edited.md"
+quiet "$ROOT/install.sh" --from "$V5" --target "$R4"
+check "a conflicting change leaves the project's file as it was" same "$R4/$f" "$WORK/edited.md"
+check "and writes the merge with conflict markers beside it" bash -c "grep -q '^<<<<<<< $f (yours)' '$R4/$f.factory-new' && grep -q '(upstream wording)' '$R4/$f.factory-new'"
+check "it is reported as a conflict" grep -q "conflict .*$f" "$WORK/last.log"
+
+echo "factory update from a release"
+REL=$WORK/rel; mkdir -p "$REL/releases/download/v9.9.9"
+V9=$WORK/v9; source_copy "$V9"; echo "9.9.9" >"$V9/core/VERSION"
+printf '# Changelog\n\n## 9.9.9 — 2099-01-01\n\n### Upgrade notes\n\n- Set FACTORY_NEW_THING.\n\n## 0.1.0 — 2026-11-27\n\nFirst.\n' >"$V9/CHANGELOG.md"
+tar -czf "$REL/releases/download/v9.9.9/agent-factory-v9.9.9.tar.gz" -C "$WORK" --transform 's|^v9|agent-factory-v9.9.9|' v9
+(cd "$REL/releases/download/v9.9.9" && sha256sum agent-factory-v9.9.9.tar.gz >SHA256SUMS)
+R5=$WORK/repo5; rm -rf "$WORK/original"; git_repo "$R5"
+quiet "$ROOT/install.sh" --from "$ROOT" --target "$R5" --with-github; commit_all "$R5" install
+out=$(cd "$R5" && .factory/core/bin/factory update --check --repo "file://$REL" --ref v9.9.9)
+check "--check says an update is available" grep -qx 'available v9.9.9' <<<"$out"
+(cd "$R5" && quiet .factory/core/bin/factory update --repo "file://$REL" --ref v9.9.9 --summary "$WORK/summary.md")
+check "the release's own installer updated the factory" grep -qx '# version 9.9.9' "$R5/.factory/manifest.tsv"
+check "the manifest remembers where updates come from" grep -qx "# repo file://$REL" "$R5/.factory/manifest.tsv"
+check "the upgrade notes are shown" grep -q 'Set FACTORY_NEW_THING' "$WORK/last.log"
+check "the summary for the pull request has the versions and the notes" bash -c "grep -q 'to \*\*v9.9.9\*\*' '$WORK/summary.md' && grep -q 'FACTORY_NEW_THING' '$WORK/summary.md'"
+check "the update workflow is installed with the others" test -f "$R5/.github/workflows/factory-update.yml"
+check "every pre-existing skill and file is still unchanged" untouched "$R5"
+commit_all "$R5" update
+out=$(cd "$R5" && .factory/core/bin/factory update --check --repo "file://$REL" --ref v9.9.9)
+check "then it is up to date" grep -qx 'up-to-date v9.9.9' <<<"$out"
+echo tampered >>"$REL/releases/download/v9.9.9/agent-factory-v9.9.9.tar.gz"
+sed -i 's/^# version 9.9.9$/# version 0.1.0/' "$R5/.factory/manifest.tsv"; commit_all "$R5" "pretend old"
+check "a release whose checksum does not match is refused" bash -c "cd '$R5' && ! .factory/core/bin/factory update --repo 'file://$REL' --ref v9.9.9 >/dev/null 2>&1"
 
 echo "uninstall"
 quiet "$ROOT/install.sh" --target "$R" --uninstall

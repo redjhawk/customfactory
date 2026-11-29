@@ -21,7 +21,7 @@ gh secret set CLAUDE_CODE_OAUTH_TOKEN -R <owner>/<repo>   # paste the token when
 | Actions | Read and write | the supervisor reads the factory's runs and dispatches its own next run; a repair downloads the agents' logs |
 | Checks | Read | waiting for the pull request's checks before merging |
 | Commit statuses | Read | the same, for CI that reports statuses instead of checks |
-| Workflows | Read and write | only for update pull requests that change `.github/workflows/` (see [UPDATING.md](UPDATING.md)) |
+| Workflows | Read and write | only for update pull requests that change `.github/workflows/` (see [UPDATING.md](../core/docs/UPDATING.md)) |
 | Metadata | Read | always granted |
 
 ```sh

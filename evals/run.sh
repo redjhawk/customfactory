@@ -75,7 +75,12 @@ runs_of() { echo "${RUNS_OF[$1]:-$RUNS}"; }
 if [ "$LIST" = 1 ]; then for s in "${SELECTED[@]}"; do printf '%-36s %s run(s)  %s\n' "$s" "$(runs_of "$s")" "$(covers "$s")"; done; exit 0; fi
 
 STAMP=$(date -u +%Y%m%d-%H%M%S)
-OUT="$EVALS_DIR/results/$STAMP"; mkdir -p "$OUT"
+if [ -n "${EVAL_SETUP_ONLY:-}" ]; then
+  # Fixtures only (the offline tests): nothing worth keeping, so nothing piles up in results/.
+  OUT=$(mktemp -d); trap 'rm -rf "$OUT"' EXIT
+else
+  OUT="$EVALS_DIR/results/$STAMP"; mkdir -p "$OUT"
+fi
 echo "evals: ${#SELECTED[@]} scenario(s), $RUNS run(s) each (engine-only changes: ${ENGINE_RUNS:-1}), model ${EVAL_MODEL:-${FACTORY_MODEL:-claude-opus-5-5}}, results in $OUT"
 
 run_cost() { # the cost of every agent of a run, from the agents' JSON output

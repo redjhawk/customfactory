@@ -33,7 +33,7 @@ done
 expect "every skill has a valid frontmatter, its folder's name and the factory- prefix" "$p"
 
 p=""
-for f in skills/*/*.md core/docs/*.md README.md; do
+for f in skills/*/*.md core/docs/*.md docs/*.md README.md; do
   for link in $(grep -oE '\]\([^)#: ]+\)' "$f" | sed 's/^](//; s/)$//'); do
     [ -e "$(dirname "$f")/$link" ] || p+="$f: broken link $link"$'\n'
   done
@@ -107,7 +107,7 @@ expect "the config seed and the config reference carry the same settings" "$p"
 p=""
 for v in $(grep -ohE '\$\{?FACTORY_[A-Z_]+' core/bin/*.sh core/bin/supervisor.mjs | tr -d '${' | sort -u) $(grep -ohE 'process\.env\.FACTORY_[A-Z_]+' core/bin/supervisor.mjs | sed 's/process\.env\.//' | sort -u); do
   case $v in FACTORY_HOME|FACTORY_BIN|FACTORY_PUSH|FACTORY_GH_TOKEN|FACTORY_MARKER|FACTORY_SKILLS_DIR) continue ;; esac
-  grep -q "$v" templates/config.example.sh core/docs/WORKFLOW.md templates/github/workflows/*.yml || p+="$v is read by the code but documented nowhere"$'\n'
+  grep -q "$v" templates/config.example.sh core/docs/*.md templates/github/workflows/*.yml || p+="$v is read by the code but documented nowhere"$'\n'
 done
 expect "every setting the code reads is documented" "$p"
 
