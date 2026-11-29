@@ -95,7 +95,7 @@ case "$prompt" in
       touch "$GHLOG.testfix"
       jq '[.[] | {id, blocking: true, fix: "tests", reason: "no test proves the total"}]' "$review" >"$out"
     else
-      jq '[.[] | {id, blocking: false, reason: "style", followup: "note", title: "", todo: "rename it  "}]' "$review" >"$out"
+      jq '[.[] | {id, blocking: false, reason: "style", followup: "note", title: "", todo: ("rename it" + ("x" * 80) + " then the rest  ")}]' "$review" >"$out"
     fi ;;
 esac
 echo '{"result":"done","permission_denials":[]}'
@@ -144,7 +144,8 @@ rm -f "$GHLOG.mode" "$GHLOG.checked"
 check "a failed check sends the change back to implementation" grep -q 'the checks of #12 fail, back to implementation' <(git log --all --format=%s)
 check "with the check's log as the blocking finding" bash -c "git log --all -p --format= -- 'docs/changes/*issue-10-*/blocking.md' | grep -q 'trailing whitespace'"
 check "and the change is merged once the checks pass" grep -q '^gh pr merge 12' "$GHLOG"
-trailing=$(for b in $(git for-each-ref --format='%(refname)' refs/remotes/origin/ai-dev); do git grep -nE '[[:space:]]$' "$b" -- docs/changes; done)
+# Every commit of every run, not only the branch heads: a run's branch is gone once it is merged.
+trailing=$(for c in $(git log --all --format=%H -- docs/changes); do git grep -nE '[[:space:]]$' "$c" -- docs/changes || true; done)
 check "no file the factory writes ends a line with whitespace (a project's lint would fail)" test -z "$trailing"
 
 echo "a blocking finding about the tests"

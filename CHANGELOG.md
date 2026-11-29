@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- A follow-up's title no longer ends with a space when the 90-character cut falls after one, so `followups.md` passes a project's trailing-whitespace lint (redjhawk/atalaya#45). The end-to-end test now checks every commit of a run, not only branch heads that are gone once merged.
+
 ## 0.4.1 — 2026-11-29
 
 ### Changes
