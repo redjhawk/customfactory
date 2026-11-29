@@ -229,6 +229,19 @@ check "a declined request stops at spec, for the owner" grep -q '"reason":"decli
 check "a missing dependency stops at implement, for a human" grep -q '"reason":"dependency","stage":"implement"' "$WORK/gh-dependency.log"
 check "with the label factory:needs-human" grep -q 'add-label factory:needs-human' "$WORK/gh-dependency.log"
 
+echo "a change started by factory 0.1.0 resumes with this version"
+# What 0.1.0 left on a work branch after its first review: its state.json fields, a review without axes.
+G switch -q -c ai-dev/issue-50 main
+C=docs/changes/2026-11-27-1200-issue-50-add-items-to-the-cart; mkdir -p "$C" src
+echo '{"issue": 50, "stage": "triage", "round": 1, "series_start": 0, "pr": "12"}' >"$C/state.json"
+echo '[{"id":"R1-01","file":"src/cart.txt","line":1,"category":"nit","body":"name it better"}]' >"$C/review-r1.json"
+printf '| FR-CART-001 | x |\n' >"$C/testcases.md"; echo implemented >src/cart.txt
+G add -A; G commit -q -m "state left by 0.1.0"; G push -q origin ai-dev/issue-50; G switch -q main; G branch -q -D ai-dev/issue-50
+: >"$GHLOG"
+if FACTORY_LOG_DIR=$WORK/logs50 FACTORY_SECURITY=0 .factory/core/bin/factory run 50 >"$WORK/run50.log" 2>&1; then ok "it runs to the end"
+else ko "it runs to the end"; tail -20 "$WORK/run50.log"; fi
+check "triage and merge go on from the recorded stage" grep -q '^gh pr merge 12' "$GHLOG"
+
 echo "doctor"
 G switch -q main
 rc=0; doctor=$(.factory/core/bin/factory doctor 2>&1) || rc=$?
