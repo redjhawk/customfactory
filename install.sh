@@ -60,14 +60,26 @@ if [ -n "$FROM" ]; then
   FROM=$(cd -- "$FROM" && pwd)
   [ -f "$FROM/$VERSION_FILE" ] || fail "$FROM is not an agent factory checkout (no $VERSION_FILE)"
   SOURCE_DESC="$FROM@$(git -C "$FROM" describe --tags --always --dirty 2>/dev/null || echo unversioned)"
+  # factory update runs a downloaded release's installer with --from; --repo and --ref then say where it came from.
+  [ -z "$REPO_URL" ] || [ -z "$REF" ] || SOURCE_DESC="$REPO_URL@$REF"
 elif [ "$UNINSTALL" = 0 ]; then
   [ -n "$REF" ] || fail "give --from <checkout> or --ref <tag>"
   [ -n "$REPO_URL" ] || fail "--ref needs --repo <https://github.com/owner/repo> (or FACTORY_REPO_URL)"
   command -v curl >/dev/null || fail "curl is required to download $REF"
-  curl -fsSL "${REPO_URL%/}/archive/refs/tags/$REF.tar.gz" -o "$TMP/src.tar.gz" || fail "could not download $REF from $REPO_URL"
+  # A release publishes agent-factory-<tag>.tar.gz and its SHA256SUMS: download both and check one against the
+  # other. Any other ref (a commit, a branch) is GitHub's source archive, checked only against --sha256.
+  asset="agent-factory-$REF.tar.gz"
+  if curl -fsSL "${REPO_URL%/}/releases/download/$REF/$asset" -o "$TMP/src.tar.gz" 2>/dev/null; then
+    curl -fsSL "${REPO_URL%/}/releases/download/$REF/SHA256SUMS" -o "$TMP/SHA256SUMS" || fail "release $REF has no SHA256SUMS"
+    listed=$(awk -v f="$asset" '$2 == f || $2 == "*" f {print $1}' "$TMP/SHA256SUMS")
+    [ -n "$listed" ] || fail "SHA256SUMS of $REF does not list $asset"
+    [ "$(file_sha "$TMP/src.tar.gz")" = "$listed" ] || fail "checksum mismatch for $asset: SHA256SUMS says $listed"
+  else
+    curl -fsSL "${REPO_URL%/}/archive/$REF.tar.gz" -o "$TMP/src.tar.gz" || fail "could not download $REF from $REPO_URL"
+    [ -n "$SHA" ] || say "note: $REF is not a release; no --sha256 given, so its archive is not checked (sha256 $(file_sha "$TMP/src.tar.gz"))"
+  fi
   got=$(file_sha "$TMP/src.tar.gz")
-  if [ -n "$SHA" ]; then [ "$got" = "$SHA" ] || fail "checksum mismatch for $REF: expected $SHA, got $got"
-  else say "note: no --sha256 given; downloaded archive has sha256 $got"; fi
+  [ -z "$SHA" ] || [ "$got" = "$SHA" ] || fail "checksum mismatch for $REF: expected $SHA, got $got"
   mkdir "$TMP/src"; tar -xzf "$TMP/src.tar.gz" -C "$TMP/src" --strip-components=1
   FROM="$TMP/src"; SOURCE_DESC="$REPO_URL@$REF"
 fi
@@ -107,6 +119,44 @@ do_side() { # do_side <src> <dst>: the new version next to a file the installer 
   cp "$1" "$2.factory-new"
 }
 
+# base_of <dst> <hash> <out>: the content the installer installed at <dst> (its sha256 is <hash>), for a three-way
+# merge: the copy in .factory/base/ (kept after an earlier merge), else the revision of <dst> in this repository's
+# history with that content (the commit of the installation). Fails when neither has it.
+BASE_DIR=.factory/base
+base_of() {
+  local dst=$1 hash=$2 out=$3 rev
+  if [ -f "$BASE_DIR/$dst" ] && [ "$(file_sha "$BASE_DIR/$dst")" = "$hash" ]; then cp "$BASE_DIR/$dst" "$out"; return 0; fi
+  git rev-parse --git-dir >/dev/null 2>&1 || return 1
+  for rev in $(git log --format=%H -n 100 -- "$dst" 2>/dev/null); do
+    git show "$rev:$dst" >"$out" 2>/dev/null || continue
+    [ "$(file_sha "$out")" = "$hash" ] && return 0
+  done
+  return 1
+}
+
+# merge_edited <src> <dst> <installed hash>: dst was edited after the installer wrote it. With the installed
+# version as base, a three-way merge keeps the edits and adds what changed upstream. A clean merge is written to
+# dst; the new upstream version becomes the base of the next merge (.factory/base/). A conflicting one leaves dst
+# as it is and writes the merge, with conflict markers, beside it. Without a base: the new version beside it.
+merge_edited() {
+  local src=$1 dst=$2 old=$3 rc=0
+  if ! command -v git >/dev/null || ! base_of "$dst" "$old" "$TMP/base"; then
+    do_side "$src" "$dst"; note modified "$dst (edited locally: kept; new version in $dst.factory-new)"; record file "$dst" "$old"; return
+  fi
+  git merge-file -p -L "$dst (yours)" -L "$dst (installed)" -L "$dst (factory $VERSION)" "$dst" "$TMP/base" "$src" >"$TMP/merged" 2>/dev/null || rc=$?
+  if [ "$rc" = 0 ]; then
+    do_write "$TMP/merged" "$dst"; [ ! -x "$src" ] || [ "$DRY" = 1 ] || chmod +x "$dst"
+    do_write "$src" "$BASE_DIR/$dst"
+    note merged "$dst (your edits kept, the factory's changes added)"; record file "$dst" "$(file_sha "$src")"; record base "$BASE_DIR/$dst" "$(file_sha "$src")"
+    [ "$DRY" = 1 ] || rm -f -- "$dst.factory-new"
+  else
+    do_side "$TMP/merged" "$dst"
+    [ -f "$BASE_DIR/$dst" ] || do_write "$TMP/base" "$BASE_DIR/$dst"
+    note conflict "$dst (edited locally and changed upstream: kept; the merge, with conflict markers, in $dst.factory-new)"
+    record file "$dst" "$old"; record base "$BASE_DIR/$dst" "$old"
+  fi
+}
+
 # install_file <src> <dst>: the decision table of a managed file.
 install_file() {
   local src=$1 dst=$2 new old cur
@@ -129,7 +179,7 @@ install_file() {
     do_write "$src" "$dst"; note updated "$dst"; record file "$dst" "$new"
     [ "$DRY" = 1 ] || rm -f -- "$dst.factory-new"
   else
-    do_side "$src" "$dst"; note modified "$dst (edited locally: kept; new version in $dst.factory-new)"; record file "$dst" "$old"
+    merge_edited "$src" "$dst" "$old"
   fi
 }
 
@@ -188,7 +238,7 @@ if [ "$UNINSTALL" = 1 ]; then
   [ -f "$MANIFEST" ] || fail "no $MANIFEST in $TARGET: nothing installed by this installer"
   while IFS=$'\t' read -r kind path hash; do
     case $kind in
-      file)
+      file|base)
         if [ ! -e "$path" ] || [ "$hash" = - ]; then continue; fi
         if [ "$(file_sha "$path")" = "$hash" ]; then
           [ "$DRY" = 1 ] || rm -f -- "$path"; note removed "$path"
@@ -239,8 +289,8 @@ install_block .gitignore "$FROM/templates/gitignore-block.txt"
 # Files of the previous version that this version no longer ships.
 if [ -f "$MANIFEST" ]; then
   while IFS=$'\t' read -r kind path hash; do
-    [ "$kind" = file ] || continue
-    awk -F'\t' -v p="$path" '$1 == "file" && $2 == p {found=1} END {exit !found}' "$NEW_MANIFEST" && continue
+    case $kind in file|base) ;; *) continue ;; esac
+    awk -F'\t' -v k="$kind" -v p="$path" '$1 == k && $2 == p {found=1} END {exit !found}' "$NEW_MANIFEST" && continue
     if [ "$hash" = - ] || [ ! -e "$path" ]; then continue; fi
     if [ "$(file_sha "$path")" = "$hash" ]; then
       [ "$DRY" = 1 ] || rm -f -- "$path"; note removed "$path (no longer part of the factory; it was never edited)"
@@ -254,6 +304,7 @@ if [ "$DRY" = 0 ]; then
   mkdir -p .factory
   { printf '# agent factory manifest: the files and blocks the installer manages (kind, path, sha256 as installed)\n'
     printf '# version %s\n# source %s\n' "$VERSION" "$SOURCE_DESC"
+    [ -z "$REPO_URL" ] || printf '# repo %s\n' "$REPO_URL"
     cat "$NEW_MANIFEST"; } >"$MANIFEST"
 fi
 
