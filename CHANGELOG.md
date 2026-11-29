@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.1 — 2026-11-29
+
+### Upgrade notes
+
+- The first update from 0.1.0 needs these `FACTORY_TOKEN` permissions on top of 0.1.0's: Actions *read and write*, Commit statuses *read*, Workflows *read and write*. (0.2.0's notes also asked for a Checks permission, which fine-grained tokens do not have: it is not needed.)
+
+### Changes
+
+- `core/docs/UPDATING.md`: the first update from 0.1.0 lists the token permissions, the supervisor loop on private repositories, and `factory doctor`.
+- `docs/GITHUB.md`: no Checks permission.
+
 ## 0.2.0 — 2026-11-29
 
 The first version tried on a real project (atalaya): its fixes, a security fix, and a way to update.
