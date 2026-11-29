@@ -77,7 +77,14 @@ case "$prompt" in
     # As seen with Claude Code 2.1.332: exit status 0, the limit in an error result.
     if [ "$mode" = limit-json ]; then echo '{"is_error":true,"result":"You'"'"'ve hit your 5-hour limit · resets 4:40pm (UTC)","api_error_status":429}'; exit 0; fi
     echo '[]' >"$out" ;;
-  *"standards axis"*) echo '[{"file":"src/cart.txt","line":1,"category":"nit","body":"name it better"}]' >"$out" ;;
+  *"standards axis"*)
+    # mode nowrite: the first attempt's write is refused, and its answer has no JSON block
+    if [ "$mode" = nowrite ] && [ ! -e "$GHLOG.nowrite" ]; then
+      touch "$GHLOG.nowrite"; printf '%s\n' "$prompt" >"$GHLOG.nowrite"
+      echo '{"result":"The write was refused. Findings: 1. name it better","permission_denials":[]}'; exit 0
+    fi
+    printf '%s\n' "$prompt" >"$GHLOG.reviewer"
+    echo '[{"file":"src/cart.txt","line":1,"category":"nit","body":"name it better"}]' >"$out" ;;
   *"## Review triage"*)
     review=$(sed -n 's/^- Review to triage: //p' <<<"$prompt" | head -1)
     if [ "$mode" = testfix ] && [ ! -e "$GHLOG.testfix" ]; then
@@ -95,7 +102,9 @@ export PATH="$BIN:$PATH"
 # ---- repository ----
 git init -q --bare "$WORK/origin.git"
 R=$WORK/repo; mkdir -p "$R/src"; cd "$R"
-G init -q -b main; echo base >src/base.txt; G add -A; G commit -q -m init
+G init -q -b main; echo base >src/base.txt
+mkdir -p .agents/skills/shop-style; printf -- '---\nname: shop-style\ndescription: How the shop writes code.\n---\nTabs.\n' >.agents/skills/shop-style/SKILL.md
+G add -A; G commit -q -m init
 G remote add origin "$WORK/origin.git"; G push -q origin main
 "$ROOT/install.sh" --from "$ROOT" --target "$R" >/dev/null
 cat >.factory/config.sh <<'EOF'
@@ -143,6 +152,17 @@ check "it goes back to the tests stage, not to the developer" grep -q 'blocking 
 check "the tests are written and locked again" test "$(git log --all --format=%s | grep -c 'test: failing tests for #11')" -ge 2
 check "and the change is merged afterwards" grep -q '^gh pr merge 12' "$GHLOG"
 check "the developer is pointed at the earlier implementation after the reset" grep -q 'An earlier implementation of this change is in commit' "$GHLOG.dev"
+check "the project's skills reach the agents' prompts (a config.sh that leaves every skill setting unset)" grep -qF '.agents/skills/shop-style/SKILL.md' "$GHLOG.dev"
+
+echo "a reviewer whose write is refused runs again"
+echo nowrite >"$GHLOG.mode"; : >"$GHLOG"; rm -f "$GHLOG.nowrite" "$GHLOG.reviewer"
+if FACTORY_LOG_DIR=$WORK/logs15 FACTORY_SECURITY=0 .factory/core/bin/factory run 15 >"$WORK/run15.log" 2>&1; then ok "the run ends without error"
+else ko "the run ends without error"; tail -30 "$WORK/run15.log"; fi
+rm -f "$GHLOG.mode"
+check "the reviewer that wrote nothing runs a second time" grep -q 'review-standards wrote no JSON array: attempt 2 of 2' "$WORK/run15.log"
+check "told that the previous attempt left nothing" grep -q 'the previous attempt left no JSON array' "$GHLOG.reviewer"
+check "and the change is merged" grep -q '^gh pr merge 12' "$GHLOG"
+rm -f "$GHLOG.nowrite" "$GHLOG.reviewer"
 
 echo "verify on the running system, and a one-way door"
 G switch -q main

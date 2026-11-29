@@ -103,6 +103,18 @@ printf 'my-gateway: budget spent\n' >"$LOG_DIR/gateway.log"
 rc=0; ( FACTORY_LIMIT_PATTERN='budget spent' die_if_usage_limit gateway ) >/dev/null 2>&1 || rc=$?
 eq "FACTORY_LIMIT_PATTERN adds a pattern" "$rc" 1
 
+echo "a minimal config.sh, under set -euo pipefail as factory.sh runs"
+M=$WORK/minimal; mkdir -p "$M/.factory" "$M/.agents/skills/team-style"
+printf -- '---\nname: team-style\ndescription: Our style.\n---\nTabs.\n' >"$M/.agents/skills/team-style/SKILL.md"
+echo 'project_tests() { true; }' >"$M/.factory/config.sh"
+out=$(cd "$M" && FACTORY_HOME="$M/.factory" FACTORY_BIN="$FACTORY_BIN" bash -c 'set -euo pipefail
+  source "$FACTORY_BIN/lib.sh"; load_config; source "$FACTORY_BIN/gates.sh"
+  ISSUE=1 CHANGE_DIR=docs/changes/x
+  for p in spec docs code review verify merge; do tools_for "$p" >/dev/null; denied_for "$p" >/dev/null; done
+  run_context' 2>&1) || true
+check "no setting is read before it has a value" nope grep -q 'unbound variable' <<<"$out"
+check "the project's skills reach the run context" grep -qF '.agents/skills/team-style/SKILL.md' <<<"$out"
+
 echo "single writer"
 G commit -q --allow-empty -m base
 echo "**Cart**: a basket" >docs/GLOSSARY.md; mkdir -p docs/adr; echo x >docs/adr/0001-x.md
