@@ -182,13 +182,15 @@ run_stage() {
   local name=$1 profile=$2 gate=$3 extra=${4:-} attempt out feedback="" refused
   for attempt in $(seq 1 "$STAGE_ATTEMPTS"); do
     run_agent "$name" "$profile" "$extra$feedback"
-    [ "$name" != spec ] || { stop_if_declined; stop_if_questions; }
-    if [ "$name" = tests ] && [ -s "$CHANGE_DIR/blocked.md" ]; then
-      handle_blocked tests "the test author" "the same specifications"
+    # Every stage but implement (which handles it in its own loop) may report a block outside the change; for a
+    # specification stage it is above all another issue whose change is not on the base branch yet.
+    if [ -s "$CHANGE_DIR/blocked.md" ]; then
+      handle_blocked "$name" "$(stage_author "$name")" "$([ "$name" = tests ] && echo "the same specifications" || echo "the issue as it is")"
       feedback="
 $BLOCKED_FEEDBACK"
       continue
     fi
+    [ "$name" != spec ] || { stop_if_declined; stop_if_questions; }
     if out=$(run_gate "$gate" 2>&1); then return 0; fi
     log "attempt $attempt of $name failed $gate: $(gate_log <<<"$out" | tail -1)"
     feedback="
@@ -204,6 +206,13 @@ $refused
 \`\`\`"
   done
   gate_failed "$gate" "$out"
+}
+
+stage_author() {
+  case $1 in
+    spec) echo "the functional specifier" ;; usecases) echo "the use-case writer" ;; testcases) echo "the test designer" ;;
+    techspec) echo "the technical specifier" ;; tests) echo "the test author" ;; *) echo "the $1 agent" ;;
+  esac
 }
 
 stop_if_declined() {
