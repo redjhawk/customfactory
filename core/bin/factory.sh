@@ -870,22 +870,7 @@ Answer with how to proceed; the next run returns to implementation with these ch
 stage_merge() {
   local pr sensitive oneway
   pr=$(state_get pr)
-  sensitive=$(sensitive_files)
-  if [ -n "$sensitive" ]; then
-    stop_for_user needs-human sensitive "PR #$pr is ready, but it changes files the factory never merges on its own:
-\`\`\`
-$sensitive
-\`\`\`
-Review and merge it by hand."
-  fi
-  oneway=$(one_way_changes)
-  if [ -n "$oneway" ]; then
-    stop_for_user needs-human one-way "PR #$pr is ready, but it contains changes that are hard to undo after the merge (FACTORY_ONE_WAY_PATHS / FACTORY_ONE_WAY_PATTERN):
-\`\`\`
-$oneway
-\`\`\`
-Review the migration and its rollback, then merge it by hand."
-  fi
+  # CI first: a PR whose checks fail goes back to implementation, even one that will need a human merge.
   if [ "${FACTORY_SECURITY:-1}" = 1 ]; then
     local scan
     scan=$(project_security_scan 2>&1) || stop_for_user needs-input security "The security scan (project_security_scan) failed on PR #$pr:
@@ -896,6 +881,22 @@ $(tail -30 <<<"$scan")
   [ "${FACTORY_PUSH:-1}" = 1 ] || { log "--no-push: not merging"; exit 0; }
   checkpoint "chore(factory): ready to merge #$pr"
   checks_gate "$pr" || return 0
+  sensitive=$(sensitive_files)
+  if [ -n "$sensitive" ]; then
+    stop_for_user needs-human sensitive "PR #$pr is ready and its checks pass, but it changes files the factory never merges on its own:
+\`\`\`
+$sensitive
+\`\`\`
+Review and merge it by hand."
+  fi
+  oneway=$(one_way_changes)
+  if [ -n "$oneway" ]; then
+    stop_for_user needs-human one-way "PR #$pr is ready and its checks pass, but it contains changes that are hard to undo after the merge (FACTORY_ONE_WAY_PATHS / FACTORY_ONE_WAY_PATTERN):
+\`\`\`
+$oneway
+\`\`\`
+Review these changes and how to undo them (for a migration, its rollback), then merge it by hand."
+  fi
   if [ "$(gh pr view "$pr" --json state -q .state)" != MERGED ]; then
     local out
     if ! out=$(gh pr merge "$pr" --squash --match-head-commit "$(git rev-parse HEAD)" 2>&1); then

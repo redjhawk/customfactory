@@ -193,6 +193,15 @@ left=$(pgrep -fx 'sleep 6[0]' || true); check "the system was stopped after veri
 check "the migration stops the merge for a human" grep -q '"reason":"one-way"' "$GHLOG"
 check "nothing was merged" bash -c "! grep -q '^gh pr merge' '$GHLOG'"
 
+echo "a one-way door whose checks fail"
+echo checks >"$GHLOG.mode"; : >"$GHLOG"; rm -f "$GHLOG.checked"
+if FACTORY_LOG_DIR=$WORK/logs26 FACTORY_SECURITY=0 .factory/core/bin/factory run 26 >"$WORK/run26.log" 2>&1; then ok "the run stops without error"
+else ko "the run stops without error"; tail -30 "$WORK/run26.log"; fi
+rm -f "$GHLOG.mode" "$GHLOG.checked"
+check "the failed check goes back to implementation before any human stop" bash -c "git log --all --grep='Refs: #26' --format=%s | grep -q 'the checks of #12 fail, back to implementation'"
+check "the human merge is asked for only once the checks pass" grep -q '"reason":"one-way"' "$GHLOG"
+check "and its message says the checks pass" grep -q 'is ready and its checks pass' "$GHLOG"
+
 echo "a system that starts in the background"
 mkdir -p "$WORK/daemon"; : >"$GHLOG"
 if E2E_DAEMON=$WORK/daemon FACTORY_LOG_DIR=$WORK/logs9 FACTORY_SECURITY=0 .factory/core/bin/factory run 9 >"$WORK/run9.log" 2>&1; then ok "the run goes on"

@@ -31,8 +31,8 @@ Every stop is a comment on the issue that says why, and a label. **Any comment o
 | | `checks` | the pull request's own checks still fail, or never finish | fix the CI or the code, then comment |
 | | `security` | `project_security_scan` failed | fix the vulnerability or the scanner, then comment |
 | `factory:needs-human` | `dependency` | the change needs something from outside the repository: a package, or third-party files to add as published (agents have no network) | add it on the base branch (manifests are yours), then comment |
-| | `sensitive` | the pull request changes files the factory never merges (CI, the factory, agent instructions, skills, dependencies, your protected paths) | review and merge it by hand |
-| | `one-way` | the pull request contains a change that is hard to undo (a migration, your one-way pattern) | review the change and its rollback, then merge by hand |
+| | `sensitive` | the pull request changes files the factory never merges (CI, the factory, agent instructions, skills, dependencies, your protected paths) | its checks already pass: review and merge it by hand |
+| | `one-way` | the pull request contains a change that is hard to undo (a migration, your one-way pattern) | its checks already pass: review the change and how to undo it (a migration's rollback), then merge by hand |
 | | `merge-conflict` | merging the base branch into the change failed and the merge agent could not resolve it | resolve it on the branch, push, comment |
 | | `merge-failed` | `gh pr merge` failed (branch protection, a conflict) | fix the cause or merge by hand; the supervisor also retries |
 | `factory:blocked` | `blocked-env` | a command could not run (a missing tool, a sandbox error), or the system did not start for verify | the supervisor repairs it; otherwise fix the runner or `project_start` |
