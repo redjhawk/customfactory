@@ -53,6 +53,7 @@ out=$(sed -n 's/^- Write your \(findings\|decisions\|report\|summary\) to \(.*\)
 mode=$(cat "$GHLOG.mode" 2>/dev/null)
 case "$prompt" in
   *"## Functional specifier"*)
+    if [ "$mode" = spec-issue ] && [ ! -e "$GHLOG.state" ]; then printf 'Category: issue\nThe cart this request extends is built by #13, not on main yet.\n' >"$change/blocked.md"; echo '{"result":"blocked"}'; exit 0; fi
     if [ "$mode" = decline ]; then echo "Crosses SCOPE.md: payments are out of scope." >"$change/declined.md"; echo '{"result":"declined"}'; exit 0; fi
     mkdir -p docs/specifications/cart
     printf '# Cart\n\n| FR-CART-001 | The shopper adds an item; the cart shows it. |\n' >docs/specifications/cart/functional.md
@@ -256,6 +257,18 @@ echo CLOSED >"$GHLOG.state"; : >"$GHLOG"
 if FACTORY_LOG_DIR=$WORK/logs24b FACTORY_SECURITY=0 .factory/core/bin/factory run 24 >"$WORK/run24b.log" 2>&1; then ok "resumed once the issue is closed, the run goes on"
 else ko "resumed once the issue is closed, the run goes on"; tail -20 "$WORK/run24b.log"; fi
 check "and the tests are written" grep -q 'test: failing tests for #24' <(git log --all --format=%s)
+rm -f "$GHLOG.mode" "$GHLOG.state"
+
+echo "a functional specifier who needs another issue's change"
+echo spec-issue >"$GHLOG.mode"; : >"$GHLOG"; rm -f "$GHLOG.state"
+if FACTORY_LOG_DIR=$WORK/logs27 FACTORY_SECURITY=0 .factory/core/bin/factory run 27 >"$WORK/run27.log" 2>&1; then ok "the run stops without error"
+else ko "the run stops without error"; tail -20 "$WORK/run27.log"; fi
+check "it waits for that issue at the spec stage" grep -q '"reason":"waiting-issue","stage":"spec".*"waiting_on":13' "$GHLOG"
+check "with no functional question for the owner" bash -c "! grep -q '\"reason\":\"questions\"' '$GHLOG'"
+echo CLOSED >"$GHLOG.state"; : >"$GHLOG"
+if FACTORY_LOG_DIR=$WORK/logs27b FACTORY_SECURITY=0 .factory/core/bin/factory run 27 >"$WORK/run27b.log" 2>&1; then ok "resumed once the issue is closed, the run goes on"
+else ko "resumed once the issue is closed, the run goes on"; tail -20 "$WORK/run27b.log"; fi
+check "and the specification is written" grep -q 'docs(spec): functional specification for #27' <(git log --all --format=%s)
 rm -f "$GHLOG.mode" "$GHLOG.state"
 
 echo "a change started by factory 0.1.0 resumes with this version"

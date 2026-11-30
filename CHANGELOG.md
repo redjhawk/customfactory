@@ -5,6 +5,7 @@
 ### Fixes
 
 - The merge stage waits for the pull request's checks before it stops for a human merge (sensitive files, one-way door): a failing check goes back to implementation, and a `needs-human` merge stop is only posted for a PR whose checks pass. The one-way message no longer assumes a migration (#44).
+- The specification stages (spec, use cases, test cases, tech spec) can wait for another issue: a `blocked.md` with `Category: issue` and `#N` stops the run as `waiting-issue`, which the supervisor resumes once #N is closed, instead of a functional question that never resumes. Their prompts say to report a missing prerequisite issue this way (#45).
 
 ## 0.5.0 — 2026-11-29
 
