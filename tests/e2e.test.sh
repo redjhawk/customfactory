@@ -53,6 +53,7 @@ out=$(sed -n 's/^- Write your \(findings\|decisions\|report\|summary\) to \(.*\)
 mode=$(cat "$GHLOG.mode" 2>/dev/null)
 case "$prompt" in
   *"## Functional specifier"*)
+    [ "$mode" != notrunnable ] || printf '%s\n' "$prompt" >"$GHLOG.spec"
     if [ "$mode" = spec-issue ] && [ ! -e "$GHLOG.state" ]; then printf 'Category: issue\nThe cart this request extends is built by #13, not on main yet.\n' >"$change/blocked.md"; echo '{"result":"blocked"}'; exit 0; fi
     if [ "$mode" = decline ]; then echo "Crosses SCOPE.md: payments are out of scope." >"$change/declined.md"; echo '{"result":"declined"}'; exit 0; fi
     mkdir -p docs/specifications/cart
@@ -74,6 +75,7 @@ case "$prompt" in
     echo implemented >src/cart.txt
     if [ -f "$change/../../../.verify-scenario" ]; then mkdir -p db/migrations; echo 'ALTER TABLE cart ADD COLUMN qty int;' >db/migrations/002.sql; fi ;;
   *"## Live-system verifier"*)
+    if [ "$mode" = notrunnable ]; then echo '{"steps":[{"step":"Add an item","status":"pass","observed":"1 item"},{"step":"Restart the shop","status":"not-runnable","observed":"needs a restart; only curl is allowed"}],"findings":[]}' >"$out"; exit 0; fi
     n=$(cat "$GHLOG.verify" 2>/dev/null || echo 0); echo $((n + 1)) >"$GHLOG.verify"
     if [ "$n" = 0 ]; then echo '{"steps":[{"step":"Add an item","status":"fail","observed":"the cart stays empty"}],"findings":[]}' >"$out"
     else echo '{"steps":[{"step":"Add an item","status":"pass","observed":"1 item"}],"findings":[]}' >"$out"; fi ;;
@@ -202,6 +204,15 @@ rm -f "$GHLOG.mode" "$GHLOG.checked"
 check "the failed check goes back to implementation before any human stop" bash -c "git log --all --grep='Refs: #26' --format=%s | grep -q 'the checks of #12 fail, back to implementation'"
 check "the human merge is asked for only once the checks pass" grep -q '"reason":"one-way"' "$GHLOG"
 check "and its message says the checks pass" grep -q 'is ready and its checks pass' "$GHLOG"
+
+echo "a feature path step the verifier cannot run"
+echo notrunnable >"$GHLOG.mode"; : >"$GHLOG"
+if FACTORY_LOG_DIR=$WORK/logs28 FACTORY_SECURITY=0 .factory/core/bin/factory run 28 >"$WORK/run28.log" 2>&1; then ok "the run stops without error"
+else ko "the run stops without error"; tail -30 "$WORK/run28.log"; fi
+check "the spec stage is told what the verifier can run" grep -q 'cannot restart or reconfigure the system' "$GHLOG.spec"
+check "it stops for the owner at verify, naming the feature path" grep -q '"reason":"feature-path","stage":"verify"' "$GHLOG"
+check "never back to implementation" bash -c "! git log --all --grep='Refs: #28' --format=%s | grep -q 'back to implementation'"
+rm -f "$GHLOG.mode" "$GHLOG.spec"
 
 echo "a system that starts in the background"
 mkdir -p "$WORK/daemon"; : >"$GHLOG"

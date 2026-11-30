@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- A feature path step the verify stage cannot run (a restart, another configuration, time passing) no longer loops between implement and verify. The verifier reports it as `not-runnable` and the run stops for the owner as `feature-path`, naming the feature path as what has to change; an implement `blocked.md` can say the same with `Category: feature-path`. The spec stage's run context says what the verifier can run, and the spec prompt keeps such behaviour in the automated tests. An `environment` report is treated as a download only when it says so (`download`, `offline`, a package command), no longer for any `curl` or URL (#47).
+
 ## 0.5.1 — 2026-11-30
 
 ### Fixes
