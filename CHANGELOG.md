@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- The merge stage waits for the pull request's checks before it stops for a human merge (sensitive files, one-way door): a failing check goes back to implementation, and a `needs-human` merge stop is only posted for a PR whose checks pass. The one-way message no longer assumes a migration (#44).
+
 ## 0.5.0 — 2026-11-29
 
 ### Upgrade notes
