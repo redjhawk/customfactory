@@ -4,8 +4,10 @@ COVERS="prompt:tickets"
 setup() {
   fixture_shop
   issue "Wish list" <<'BODY'
-Shoppers should keep a wish list: add an item from the catalogue to it, see the list, and move an item from the
-wish list to the cart. The wish list is per shopper and lives as long as the cart does.
+Shoppers should keep a wish list next to the cart: add an item to it (sku and unit price in cents, given the same
+way as when adding to the cart), see the list with its items, and move an item from the wish list to the cart (it
+leaves the wish list and is added to the cart with quantity 1). Adding a sku already in the wish list keeps one
+entry. The wish list is per shopper and lives as long as the cart does.
 BODY
   step "issue"
 }
