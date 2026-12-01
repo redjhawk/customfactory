@@ -6,7 +6,7 @@ factory core (`.factory/core/`); nothing replaces it, so core updates keep reach
 | File | Effect |
 |---|---|
 | `prompts/common.md` | Appended to every stage prompt, under "Project rules for every stage". |
-| `prompts/<stage>.md` | Appended to that stage's prompt (`spec`, `usecases`, `testcases`, `techspec`, `tests`, `implement`, `verify`, `review-spec`, `review-standards`, `triage`, `merge`, `repair`). |
+| `prompts/<stage>.md` | Appended to that stage's prompt (`spec`, `usecases`, `testcases`, `techspec`, `tests`, `implement`, `verify`, `review-spec`, `review-standards`, `triage`, `merge`, `repair`, `tickets`). |
 | `gates.sh` | Functions `local_gate_<name>` (e.g. `local_gate_green`) run after the core gate passes. They can only make a gate stricter. |
 | `hooks.sh` | Functions `hook_before_<stage>` / `hook_after_<stage>`, run by the factory around each stage. |
 | `out-of-scope.md` | Kinds of review finding this project rejects; the triage agent drops them without a follow-up. |

@@ -60,7 +60,7 @@ if gh auth status >/dev/null 2>&1; then
   if gh label list --limit 1000 --json name -q '.[].name' 2>/dev/null | grep -qxF "$FACTORY_LABEL"; then ok "label $FACTORY_LABEL exists"
   else warn "label $FACTORY_LABEL not found on GitHub: the supervisor creates it at its first launch (or: gh label create $FACTORY_LABEL)"; fi
 fi
-for f in .github/workflows/factory.yml .github/workflows/factory-supervisor.yml .github/workflows/factory-repair.yml; do
+for f in .github/workflows/factory.yml .github/workflows/factory-supervisor.yml .github/workflows/factory-repair.yml .github/workflows/factory-tickets.yml; do
   [ -f "$f" ] && ok "$f" || warn "$f missing: install with --with-github to run the factory from GitHub Actions"
 done
 if git config --local --get-regexp '^http\..*\.extraheader$' >/dev/null 2>&1 || git remote -v | grep -qE '://[^/@[:space:]]+@'; then
