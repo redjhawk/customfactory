@@ -90,3 +90,29 @@ Where effort pays: the stages whose mistakes the gates do not catch (`spec`, the
 
 - `FACTORY_TICKETS_MAX`: the most use cases one request is split into. Default: `12`.
 - `FACTORY_TICKETS_MAX_TURNS`: the agent's turn limit. Default: `60`.
+
+## Monorepos: components (`FACTORY_COMPONENTS`)
+
+A flat `config.sh` describes one component, and stays the way to configure a project with one. A monorepo with independently built parts (a Rust server, an Android app, scripts) declares them instead, so that a change pays only for the part it touches:
+
+```sh
+FACTORY_COMPONENTS=("server=server/" "locator=apps/locator/")   # <name>=<root>
+component_server() {
+  FACTORY_STACK="Rust HTTP server"; FACTORY_TEST_HINT="cargo test"; FACTORY_REQUIRED_TOOLS=(cargo)
+  FACTORY_CODE_COMMANDS=("Bash(cargo test:*)"); FACTORY_TEST_FILE_PATTERN='^server/tests/.*\.rs$'
+  project_tests() { (cd server && cargo test); }
+  project_start() { (cd server && cargo run); }
+  project_ready() { curl -fs http://localhost:8080/health >/dev/null; }
+}
+component_locator() {
+  FACTORY_STACK="Kotlin Android app"; FACTORY_TEST_HINT="./gradlew test"
+  FACTORY_CODE_COMMANDS=("Bash(./gradlew test:*)"); FACTORY_TEST_FILE_PATTERN='^apps/locator/.*Test\.kt$'
+  project_tests() { (cd apps/locator && ./gradlew test); }   # no project_start: no verify stage
+}
+```
+
+- **Per component**, set in its `component_<name>` function (`-` becomes `_`): `FACTORY_STACK`, `FACTORY_TEST_HINT`, `FACTORY_REQUIRED_TOOLS`, `FACTORY_CODE_PATHS` (default `<root>**`), `FACTORY_CODE_COMMANDS`, `FACTORY_TEST_FILE_PATTERN`, `FACTORY_LOCKED_EXTRA`, `FACTORY_VERIFY_URL`, `FACTORY_VERIFY_COMMANDS`, and `project_setup`, `project_tests` (required), `project_red_checks`, `project_start`, `project_ready`, `project_stop`. Values set outside the functions are ignored for these. Everything else is shared: sensitive and one-way patterns, documentation layout, effort, labels, `project_security_scan`.
+- **No labels on issues.** The specification stages see every component. The technical specification names the files to change, and the change is bound to the components whose roots contain them (recorded in `state.json`). From then on only that component's settings, permissions, suite, test lock and live system apply. A component without `project_start` has no verify stage. `techspec` cannot be skipped with components.
+- **Changes across components.** The technical specification writes the contract between them once, as `<docs>/specifications/<subject>/contract.md` (or an OpenAPI or JSON Schema `contract.*`). The `techspec` gate rejects a change across components without one, or one with open points (`TBD`, `TODO`, "to be decided", a field without a type); a gap only the owner can settle goes to them as questions. The `split` stage then merges the specifications and the contract in a pull request of their own, and opens one sub-issue per component, each an ordinary one-component run with its own branch that starts at the test cases. The sub-issues do not wait for each other. Each one's test cases include contract tests derived from the contract's examples, and it cannot edit the contract: a gap stops it (`Category: contract`), and is reported on the parent issue, so every side sees the same fix. The last component merged closes the parent.
+- `factory doctor` checks each component: its function, root, tools, and code paths outside its root.
+

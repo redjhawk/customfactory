@@ -28,14 +28,37 @@ if [ -f "$FACTORY_HOME/config.example.sh" ]; then
   missing=$(comm -23 <(grep -oE 'FACTORY_[A-Z_]+' "$FACTORY_HOME/config.example.sh" | sort -u) <(grep -oE 'FACTORY_[A-Z_]+' "$FACTORY_HOME/config.sh" | sort -u) | tr '\n' ' ')
   [ -z "${missing// }" ] || warn "settings documented in config.example.sh that config.sh leaves at their default: $missing"
 fi
-for p in "${FACTORY_CODE_PATHS[@]}"; do
-  case $p in *\**) q="${p%%\**}x" ;; *) q=$p ;; esac # a glob is checked through a path inside it
-  is_sensitive "$q" && err "FACTORY_CODE_PATHS entry $p is a sensitive path: agents would edit what the factory never merges"
-done
-if declare -F project_start >/dev/null && ! declare -F project_ready >/dev/null; then
-  warn "project_start without project_ready: the verify stage takes the system as up when project_start still runs after 3 seconds"
+if components_declared; then
+  ok "components: $(component_names | tr '\n' ' ')(a change is bound to those its technical specification names)"
+  for c in $(component_names); do
+    if ! out=$( ( activate_component "$c" ) 2>&1 ); then err "component $c: $(tail -1 <<<"$out" | sed 's/.*ERROR: //')"; continue; fi
+    ( activate_component "$c"
+      root=$(component_root "$c")
+      [ -d "$root" ] || echo "warn	root $root does not exist"
+      for p in "${FACTORY_CODE_PATHS[@]}"; do
+        case $p in "$root"*) ;; *) echo "warn	FACTORY_CODE_PATHS entry $p is outside the root $root: its changes can edit another component" ;; esac
+        case $p in *\**) q="${p%%\**}x" ;; *) q=$p ;; esac
+        ! is_sensitive "$q" || echo "err	FACTORY_CODE_PATHS entry $p is a sensitive path"
+      done
+      for t in ${FACTORY_REQUIRED_TOOLS[@]+"${FACTORY_REQUIRED_TOOLS[@]}"}; do command -v "$t" >/dev/null || echo "err	$t not found"; done
+      if declare -F project_start >/dev/null; then echo "ok	verify stage enabled"; else echo "ok	no project_start: no verify stage"; fi
+    ) 2>/dev/null | while IFS=$'\t' read -r level msg; do printf '%s\t%s\n' "$level" "component $c: $msg"; done >"${TMPDIR:-/tmp}/doctor-components.$$"
+    while IFS=$'\t' read -r level msg; do
+      case $level in ok) ok "$msg" ;; warn) warn "$msg" ;; err) err "$msg" ;; esac
+    done <"${TMPDIR:-/tmp}/doctor-components.$$"
+    rm -f "${TMPDIR:-/tmp}/doctor-components.$$"
+  done
 fi
-declare -F project_start >/dev/null && ok "verify stage enabled (project_start defined)" || warn "verify stage disabled: define project_start (and project_ready) to drive the feature path on the running system"
+if ! components_declared; then
+  for p in "${FACTORY_CODE_PATHS[@]}"; do
+    case $p in *\**) q="${p%%\**}x" ;; *) q=$p ;; esac # a glob is checked through a path inside it
+    is_sensitive "$q" && err "FACTORY_CODE_PATHS entry $p is a sensitive path: agents would edit what the factory never merges"
+  done
+  if declare -F project_start >/dev/null && ! declare -F project_ready >/dev/null; then
+    warn "project_start without project_ready: the verify stage takes the system as up when project_start still runs after 3 seconds"
+  fi
+  declare -F project_start >/dev/null && ok "verify stage enabled (project_start defined)" || warn "verify stage disabled: define project_start (and project_ready) to drive the feature path on the running system"
+fi
 [ -z "$FACTORY_SKIP_STAGES" ] || ok "skipped stages: $FACTORY_SKIP_STAGES"
 if problems=$(check_efforts); then
   overrides=$(for a in $EFFORT_AGENTS; do v=$(effort_var "$a"); [ -z "${!v:-}" ] || printf ' %s=%s' "$a" "${!v}"; done)

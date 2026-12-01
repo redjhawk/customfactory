@@ -68,3 +68,26 @@ project_tests() { npm test && npm run build; }
 # project_stop() { docker compose down; }                           # only for a system that project_start left running elsewhere
 # FACTORY_VERIFY_URL=http://localhost:4173
 # FACTORY_VERIFY_COMMANDS=("Bash(npx playwright-cli:*)" "Bash(curl:*)")
+
+# ---- monorepos: several components (optional) ----
+# Leave this out for one component: the settings above are it. With components, a change is bound to the components
+# whose roots its technical specification names; only those settings, permissions, suite and system then apply. A
+# change across components is split: its contract first, then one sub-issue per component (core/docs/WORKFLOW.md).
+# Per component, in component_<name> (- becomes _): FACTORY_STACK FACTORY_TEST_HINT FACTORY_REQUIRED_TOOLS
+# FACTORY_CODE_PATHS (default: "<root>**") FACTORY_CODE_COMMANDS FACTORY_TEST_FILE_PATTERN FACTORY_LOCKED_EXTRA
+# FACTORY_VERIFY_URL FACTORY_VERIFY_COMMANDS, and project_setup project_tests project_red_checks project_start
+# project_ready project_stop. Without project_start, that component has no verify stage. Everything else is shared.
+# FACTORY_COMPONENTS=("server=server/" "locator=apps/locator/")
+# component_server() {
+#   FACTORY_STACK="Rust HTTP server (axum), SQLite"; FACTORY_TEST_HINT="cargo test"; FACTORY_REQUIRED_TOOLS=(cargo)
+#   FACTORY_CODE_COMMANDS=("Bash(cargo test:*)" "Bash(cargo build:*)"); FACTORY_TEST_FILE_PATTERN='^server/tests/.*\.rs$'
+#   project_setup() { (cd server && cargo fetch); }
+#   project_tests() { (cd server && cargo test); }
+#   project_start() { (cd server && cargo run); }
+#   project_ready() { curl -fs http://localhost:8080/health >/dev/null; }
+# }
+# component_locator() {
+#   FACTORY_STACK="Kotlin Android app, Gradle"; FACTORY_TEST_HINT="./gradlew test"; FACTORY_REQUIRED_TOOLS=(java)
+#   FACTORY_CODE_COMMANDS=("Bash(./gradlew test:*)"); FACTORY_TEST_FILE_PATTERN='^apps/locator/.*/src/test/.*Test\.kt$'
+#   project_tests() { (cd apps/locator && ./gradlew test); }   # no project_start: verified through its tests
+# }
