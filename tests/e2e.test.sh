@@ -136,6 +136,7 @@ check "every stage left a commit" bash -c "for s in 'docs(spec)' 'docs(use-cases
 check "the tests were locked at the red commit" bash -c "git show '$last:$(dirname "$change")/tests.lock' | grep -q src/cart.test.sh"
 check "the spec stage wrote the glossary" bash -c "git show '$last:docs/GLOSSARY.md' | grep -q Cart"
 check "another stage could not change it" bash -c "! git show '$last:docs/GLOSSARY.md' | grep -q sneaky"
+check "a first review reads the whole pull request" nope grep -q 'Review round' "$GHLOG.reviewer"
 check "the reviews of both axes were merged" bash -c "git show '$last:$(dirname "$change")/review-r1.json' | jq -e '.[0].id == \"R1-01\" and .[0].axis == \"standards\"'"
 check "a note went to followups.md without an issue" bash -c "git show '$last:$(dirname "$change")/followups.md' | grep -q '^## R1-01' && ! grep -q 'issue create' '$GHLOG'"
 check "the pull request states the door" grep -q 'Door:\*\* two-way' "$GHLOG"
@@ -154,13 +155,15 @@ trailing=$(for c in $(git log --all --format=%H -- docs/changes); do git grep -n
 check "no file the factory writes ends a line with whitespace (a project's lint would fail)" test -z "$trailing"
 
 echo "a blocking finding about the tests"
-echo testfix >"$GHLOG.mode"; : >"$GHLOG"; rm -f "$GHLOG.testfix" "$GHLOG.dev"
+echo testfix >"$GHLOG.mode"; : >"$GHLOG"; rm -f "$GHLOG.testfix" "$GHLOG.dev" "$GHLOG.reviewer"
 if FACTORY_LOG_DIR=$WORK/logs11 FACTORY_SECURITY=0 .factory/core/bin/factory run 11 >"$WORK/run11.log" 2>&1; then ok "the run ends without error"
 else ko "the run ends without error"; tail -30 "$WORK/run11.log"; fi
 rm -f "$GHLOG.mode" "$GHLOG.testfix"
 check "it goes back to the tests stage, not to the developer" grep -q 'blocking findings about the tests return to the tests stage' <(git log --all --format=%s)
 check "the tests are written and locked again" test "$(git log --all --format=%s | grep -c 'test: failing tests for #11')" -ge 2
 check "and the change is merged afterwards" grep -q '^gh pr merge 12' "$GHLOG"
+check "the second review reads the changes since the first" grep -qE 'Review round 2\. Round 1 reviewed the pull request up to [0-9a-f]{40}' "$GHLOG.reviewer"
+check "with the first round's findings and triage" grep -q 'review-r1.json and triage-r1.json' "$GHLOG.reviewer"
 check "the developer is pointed at the earlier implementation after the reset" grep -q 'An earlier implementation of this change is in commit' "$GHLOG.dev"
 check "the project's skills reach the agents' prompts (a config.sh that leaves every skill setting unset)" grep -qF '.agents/skills/shop-style/SKILL.md' "$GHLOG.dev"
 

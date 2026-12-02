@@ -843,9 +843,15 @@ stage_review() {
   local pr round review a pids=()
   pr=$(state_get pr); round=$(( $(state_get round) + 1 ))
   review="$CHANGE_DIR/review-r$round.json"
+  # From the second round on, the reviewers read what changed since the last review: the rest was reviewed already,
+  # and reading the whole pull request again costs a full review per round and raises the same findings again.
+  local last
+  last=$(state_get reviewed_head)
+  { [ -n "$last" ] && git cat-file -e "$last^{commit}" 2>/dev/null; } || last=""
   review_context() { # review_context <axis> [note]
     printf '%s\n' "- Pull request: #$pr, head $(git rev-parse HEAD)" "- Diff: git diff origin/$FACTORY_BASE_BRANCH...HEAD" \
       "- Write your findings to $CHANGE_DIR/review-r$round-$1.json"
+    [ -z "$last" ] || printf '%s\n' "- Review round $round. Round $((round - 1)) reviewed the pull request up to $last; its findings and their triage are in $CHANGE_DIR/review-r$((round - 1)).json and triage-r$((round - 1)).json. Review the changes since then (git diff $last HEAD, leaving out what a merge of $FACTORY_BASE_BRANCH brought): whether they fix the blocking findings, and what they break or add. Read the rest of the diff only as context: do not report again what round $((round - 1)) found or let pass."
     [ -z "${2:-}" ] || printf '%s\n' "$2"
   }
   for a in spec standards; do
@@ -878,6 +884,7 @@ stage_review() {
   rm -f "$CHANGE_DIR/review-r$round-spec.json" "$CHANGE_DIR/review-r$round-standards.json"
   post_review "$pr" "$review" "$round"
   state_set round "$round"
+  state_set reviewed_head "$(git rev-parse HEAD)"
   advance "chore(factory): review round $round of #$pr"
 }
 
