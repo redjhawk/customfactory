@@ -466,20 +466,26 @@ check_efforts() {
 # run_agent <prompt name> <tool profile> [extra context]
 # Every stage is a fresh, independent Claude process: no shared context between roles.
 run_agent() {
-  local name=$1 profile=$2 extra=${3:-} tools denied prompt effort
+  local name=$1 profile=$2 extra=${3:-} tools denied prompt effort names
   tools=$(tools_for "$profile")
   effort=$(effort_for "$name")
   denied=$(denied_for "$profile")
   prompt="$(stage_prompt "$name")
 $(run_context)
 $extra"
+  # Only the tools the profile grants are defined (Edit rules cover Write too): every tool definition is sent with
+  # every request of the session, so the others cost tokens on each turn for nothing.
+  names=$(tr ',' '\n' <<<"$tools" | sed 's/(.*//' | awk '!seen[$0]++' | sed '/^Edit$/a Write' | paste -sd, -)
   log "agent $name ($profile, effort $effort)"
   # The agent never sees the GitHub token, and Claude Code scrubs its own credentials from the environment
   # of the commands it runs (CLAUDE_CODE_SUBPROCESS_ENV_SCRUB). The scrub forces the default permission mode,
   # so the agent only gets what --allowedTools grants.
+  # An agent session lasts minutes: a 5-minute prompt cache is enough, and its writes cost less than 1-hour ones.
   env -u GH_TOKEN -u GITHUB_TOKEN -u FACTORY_GH_TOKEN CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1 \
+    CLAUDE_CODE_PROMPT_CACHE_TTL="${FACTORY_PROMPT_CACHE_TTL:-5m}" \
   claude -p "$prompt" \
     --model "$MODEL" --effort "$effort" --max-turns "$MAX_TURNS" \
+    --tools "$names" --strict-mcp-config \
     --allowedTools "$tools" --disallowedTools "$denied" \
     --output-format json >"$LOG_DIR/$name.json" 2>"$LOG_DIR/$name.err" \
     || { agent_log "$name"; agent_failed "$name"; }
