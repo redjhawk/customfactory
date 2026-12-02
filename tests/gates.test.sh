@@ -56,6 +56,9 @@ check "the factory's own skills are listed apart" nope grep -q factory- <<<"$ski
 check "user-invoked skills are left out: an unattended stage cannot follow them" nope grep -q grill-me <<<"$skills"
 check "FACTORY_SKILL_EXCLUDE leaves a skill out" nope grep -q noisy <<<"$skills"
 eq "and both are known, with the reason" "$(all_skills | awk -F'\t' '$3 != "" {print $2 ":" $3}' | sort | tr '\n' ' ')" "grill-me:user-invoked noisy:FACTORY_SKILL_EXCLUDE "
+check "an agent is given only its profile's tools, Write with Edit" test "$(tool_names 'Read,Glob,Grep,Edit(docs/**),Edit(src/**),Bash(npm test:*),Bash(git diff:*)')" = "Read,Glob,Grep,Edit,Write,Bash"
+check "a read-only profile gets no tool that writes" test "$(tool_names 'Read,Glob,Grep')" = "Read,Glob,Grep"
+check "the prompt cache of an agent lasts 5 minutes by default" test "$PROMPT_CACHE_TTL" = 5m
 check "the run context names the test files that lock" grep -qF 'Test files: the paths that match the extended regex' <<<"$(ISSUE=7 run_context)"
 
 echo "prompts"

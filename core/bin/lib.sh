@@ -463,23 +463,36 @@ check_efforts() {
   return $bad
 }
 
+# tool_names <allowed tools>: the tools an agent is given (claude --tools), the names its --allowedTools rules use;
+# Edit rules cover Write too. Every tool definition is sent with every request of a session, so a tool the agent
+# may not use costs tokens on each turn for nothing: with all of them, they outweigh the rest of a small change.
+tool_names() { tr ',' '\n' <<<"$1" | sed 's/(.*//' | awk 'NF && !seen[$0]++' | sed '/^Edit$/a Write' | paste -sd, -; }
+
+# The prompt cache of an agent's session (CLAUDE_CODE_PROMPT_CACHE_TTL): a session lasts minutes, so 5 minutes is
+# enough, and its cache writes cost less than the 1-hour ones Claude Code uses on a subscription.
+PROMPT_CACHE_TTL=${FACTORY_PROMPT_CACHE_TTL:-5m}
+
 # run_agent <prompt name> <tool profile> [extra context]
 # Every stage is a fresh, independent Claude process: no shared context between roles.
 run_agent() {
-  local name=$1 profile=$2 extra=${3:-} tools denied prompt effort
+  local name=$1 profile=$2 extra=${3:-} tools denied prompt effort names
   tools=$(tools_for "$profile")
   effort=$(effort_for "$name")
   denied=$(denied_for "$profile")
   prompt="$(stage_prompt "$name")
 $(run_context)
 $extra"
+  names=$(tool_names "$tools")
   log "agent $name ($profile, effort $effort)"
   # The agent never sees the GitHub token, and Claude Code scrubs its own credentials from the environment
   # of the commands it runs (CLAUDE_CODE_SUBPROCESS_ENV_SCRUB). The scrub forces the default permission mode,
   # so the agent only gets what --allowedTools grants.
+  # Only the profile's tools, and no MCP server from any configuration (the agents use none).
   env -u GH_TOKEN -u GITHUB_TOKEN -u FACTORY_GH_TOKEN CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1 \
+    CLAUDE_CODE_PROMPT_CACHE_TTL="$PROMPT_CACHE_TTL" \
   claude -p "$prompt" \
     --model "$MODEL" --effort "$effort" --max-turns "$MAX_TURNS" \
+    --tools "$names" --strict-mcp-config \
     --allowedTools "$tools" --disallowedTools "$denied" \
     --output-format json >"$LOG_DIR/$name.json" 2>"$LOG_DIR/$name.err" \
     || { agent_log "$name"; agent_failed "$name"; }

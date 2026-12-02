@@ -35,6 +35,16 @@ Define `project_start` and the factory drives each change's feature path on the 
 
 Without `project_start` the stage is skipped. `FACTORY_SKIP_STAGES` also skips `usecases` and `techspec`.
 
+## What each agent is sent
+
+Every request an agent makes resends its whole context, and Claude Code caches it. The factory keeps that context small:
+
+- **Tools.** An agent is given only the tools its profile allows (`claude --tools`): a reviewer gets `Read`, `Glob`, `Grep` and `Bash`, never `WebFetch`, `Task` or `NotebookEdit`. The definitions of the tools it may not use would otherwise be sent with every request, and they outweigh the rest of a small change.
+- **MCP servers.** None (`--strict-mcp-config`): the agents use none, and a server configured for your own sessions on the same machine is not loaded into theirs.
+- **Prompt cache: `FACTORY_PROMPT_CACHE_TTL`.** `5m` by default: an agent's session lasts minutes, and 5-minute cache writes cost less than the 1-hour ones Claude Code uses on a subscription. Set `1h` to go back to them. It applies to the repair agent and the supervisor's probe too.
+
+On the evaluation fixture, these three cut the cost of a whole run by more than half, with the same results; the saving is smaller on a runner with no MCP server configured.
+
 ## Reasoning effort: `FACTORY_EFFORT`
 
 Every agent runs with a reasoning effort (`claude --effort`): `low`, `medium`, `high`, `xhigh` or `max`. More effort thinks longer before acting: it catches more, and costs more tokens, time and account limit.
