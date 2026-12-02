@@ -7,6 +7,7 @@
 - Each agent is sent less: only the tools its profile allows (`--tools`), no MCP server (`--strict-mcp-config`), and a 5-minute prompt cache (`FACTORY_PROMPT_CACHE_TTL`, `1h` to keep the previous one). The repair agent and the supervisor's probe too. On the evaluation fixture a whole run costs 59 % less, with the same results; less on a runner with no MCP server configured.
 - Each agent has a default model: Sonnet for `usecases`, `testcases`, `techspec`, `review-standards`, `merge` and `tickets`, whose work a gate or a later agent checks (about half the cost; every one of their evaluation scenarios passed 3/3 on it), Opus for the others. `FACTORY_MODEL_<AGENT>` sets one agent's model; `FACTORY_MODEL` still sets all of them, and `factory doctor` prints them.
 - Small changes: an issue labelled `factory:small` (`FACTORY_SMALL_LABEL`) skips the use cases and the technical specification (with components, only the use cases). 16 % less on the evaluation fixture; new scenario `pipeline-small-change`.
+- From the second review round on, the reviewers review the changes since the previous round (with its findings and triage) instead of the whole pull request again: 11 % less per round-2 review in a replay of the evaluation fixture, and the findings of round 1 are not reported again. `state.json` records the reviewed commit (`reviewed_head`).
 
 ### Upgrade notes
 
