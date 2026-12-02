@@ -134,7 +134,7 @@ gh issue list --state open --label type:use-case --limit 500 --json number,title
 
 ### Monorepos (`FACTORY_COMPONENTS`)
 
-Nothing to do unless the repository holds several independently built parts (for example a Rust server, a Kotlin app and scripts) and you want each change to run only the suite, tools and live system of the part it touches. Then, in `.factory/config.sh`:
+Step by step, for a new monorepo as well: `docs/MONOREPOS.md` of the factory. Nothing to do unless the repository holds several independently built parts (for example a Rust server, a Kotlin app and scripts) and you want each change to run only the suite, tools and live system of the part it touches. Then, in `.factory/config.sh`:
 
 1. Declare the components: `FACTORY_COMPONENTS=("server=server/" "app=apps/android/" "scripts=scripts/")` (`<name>=<root>`).
 2. Move each part's settings and `project_*` functions into a `component_<name>` function (`-` in a name becomes `_`): `FACTORY_STACK`, `FACTORY_TEST_HINT`, `FACTORY_REQUIRED_TOOLS`, `FACTORY_CODE_PATHS`, `FACTORY_CODE_COMMANDS`, `FACTORY_TEST_FILE_PATTERN`, `FACTORY_LOCKED_EXTRA`, `FACTORY_VERIFY_URL`, `FACTORY_VERIFY_COMMANDS`, `project_setup`, `project_tests` (required), `project_red_checks`, `project_start`, `project_ready`, `project_stop`. Once components are declared, these values outside the functions are ignored; shared settings (sensitive paths, documentation layout, effort, labels, `project_security_scan`) stay where they are. `config.example.sh` and `docs/CONFIGURATION.md` of the factory have a complete example.

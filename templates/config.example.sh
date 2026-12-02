@@ -82,6 +82,7 @@ project_tests() { npm test && npm run build; }
 # Leave this out for one component: the settings above are it. With components, a change is bound to the components
 # whose roots its technical specification names; only those settings, permissions, suite and system then apply. A
 # change across components is split: its contract first, then one sub-issue per component (core/docs/WORKFLOW.md).
+# Step by step: docs/MONOREPOS.md of the factory; a complete example: examples/monorepo/config.sh.
 # Per component, in component_<name> (- becomes _): FACTORY_STACK FACTORY_TEST_HINT FACTORY_REQUIRED_TOOLS
 # FACTORY_CODE_PATHS (default: "<root>**") FACTORY_CODE_COMMANDS FACTORY_TEST_FILE_PATTERN FACTORY_LOCKED_EXTRA
 # FACTORY_VERIFY_URL FACTORY_VERIFY_COMMANDS, and project_setup project_tests project_red_checks project_start

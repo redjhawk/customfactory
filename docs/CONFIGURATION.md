@@ -113,6 +113,7 @@ Where effort pays: the stages whose mistakes the gates do not catch (`spec`, the
 |---|---|
 | Go + SQLite backend, React frontend, Playwright (pricetracker) | [examples/go-react/config.sh](../examples/go-react/config.sh) |
 | Rust server, Axum + SQLx, integration tests in `server/tests/` | [examples/rust-server/config.sh](../examples/rust-server/config.sh) |
+| Monorepo: Rust server, Kotlin Android app, Bash scripts (components) | [examples/monorepo/config.sh](../examples/monorepo/config.sh) |
 | Node, no dependencies, the evaluation fixture | `fixture_shop` in [evals/lib.sh](../evals/lib.sh) |
 
 ## Tickets (`factory tickets`)
@@ -123,6 +124,8 @@ Where effort pays: the stages whose mistakes the gates do not catch (`spec`, the
 - `FACTORY_TICKETS_MAX_TURNS`: the agent's turn limit. Default: `60`.
 
 ## Monorepos: components (`FACTORY_COMPONENTS`)
+
+Step by step, with adding a component later and the stops you may meet: [MONOREPOS.md](MONOREPOS.md). A complete example with a Rust server, a Kotlin app and Bash scripts: [examples/monorepo/config.sh](../examples/monorepo/config.sh).
 
 A flat `config.sh` describes one component, and stays the way to configure a project with one. A monorepo with independently built parts (a Rust server, an Android app, scripts) declares them instead, so that a change pays only for the part it touches:
 
