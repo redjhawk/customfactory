@@ -37,9 +37,6 @@ load_config() {
   FACTORY_DOCS=${FACTORY_DOCS:-docs}
   FACTORY_API_CONTRACT=${FACTORY_API_CONTRACT:-}
   FACTORY_LABEL=${FACTORY_LABEL:-ai-dev}
-  FACTORY_STACK=${FACTORY_STACK:-"(not described: read the README and the build files)"}
-  FACTORY_TEST_HINT=${FACTORY_TEST_HINT:-"(see project_tests in .factory/config.sh)"}
-  FACTORY_TEST_FILE_PATTERN=${FACTORY_TEST_FILE_PATTERN:-'(_test\.go|\.(test|spec)\.[cm]?[jt]sx?|_test\.py|test_[^/]*\.py)$'}
   FACTORY_SKIP_STAGES=${FACTORY_SKIP_STAGES:-}
   FACTORY_SKILL_DIRS=${FACTORY_SKILL_DIRS:-".agents/skills .claude/skills project-skills skills"}
   FACTORY_SKILL_EXCLUDE=${FACTORY_SKILL_EXCLUDE:-}
@@ -47,17 +44,19 @@ load_config() {
   FACTORY_DEPENDENCY_PATTERN=${FACTORY_DEPENDENCY_PATTERN:-'(^|/)(package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock|go\.(mod|sum)|Cargo\.(toml|lock)|requirements[^/]*\.txt|poetry\.lock|pyproject\.toml|Gemfile(\.lock)?|composer\.(json|lock))$'}
   FACTORY_ONE_WAY_PATHS=${FACTORY_ONE_WAY_PATHS:-'(^|/)migrations?/'}
   FACTORY_ONE_WAY_PATTERN=${FACTORY_ONE_WAY_PATTERN:-'\b(CREATE|ALTER|DROP)[[:space:]]+(TABLE|INDEX|COLUMN|SCHEMA|DATABASE)\b'}
-  FACTORY_VERIFY_URL=${FACTORY_VERIFY_URL:-}
   FACTORY_SKILLS_DIR=${FACTORY_SKILLS_DIR:-.agents/skills} # where the installer put the factory-* skills
-  declare -p FACTORY_CODE_PATHS >/dev/null 2>&1 || FACTORY_CODE_PATHS=("src/**" "tests/**")
-  declare -p FACTORY_CODE_COMMANDS >/dev/null 2>&1 || FACTORY_CODE_COMMANDS=()
-  declare -p FACTORY_VERIFY_COMMANDS >/dev/null 2>&1 || FACTORY_VERIFY_COMMANDS=("Bash(curl:*)")
-  declare -p FACTORY_LOCKED_EXTRA >/dev/null 2>&1 || FACTORY_LOCKED_EXTRA=()
+  declare -p FACTORY_COMPONENTS >/dev/null 2>&1 || FACTORY_COMPONENTS=()
+  COMPONENT=""
 
-  declare -F project_tests >/dev/null || die "$FACTORY_HOME/config.sh must define project_tests (the whole suite)"
-  declare -F project_setup >/dev/null || project_setup() { :; }
+  if components_declared; then
+    check_components || die "$(check_components 2>&1 | tail -1)"
+    ! stage_skipped techspec || die "FACTORY_SKIP_STAGES skips techspec, but with FACTORY_COMPONENTS the technical specification is what binds a change to its components"
+    # Until a change is bound to a component, the settings of a component are unset; they never mix.
+    unset -v "${COMPONENT_SETTINGS[@]}"; unset -f "${COMPONENT_FUNCTIONS[@]}"
+  fi
+  component_defaults
+  components_declared || declare -F project_tests >/dev/null || die "$FACTORY_HOME/config.sh must define project_tests (the whole suite)"
   declare -F project_security_scan >/dev/null || project_security_scan() { :; }
-  declare -F project_red_checks >/dev/null || project_red_checks() { :; }
 
   # Read by the scripts that source this file.
   # shellcheck disable=SC2034
@@ -76,7 +75,99 @@ load_config() {
   [ ! -f "$FACTORY_HOME/local/hooks.sh" ] || source "$FACTORY_HOME/local/hooks.sh"
 }
 
-verify_enabled() { declare -F project_start >/dev/null && ! stage_skipped verify; }
+# ---- components (monorepos) ----
+#
+# A flat config.sh describes one component. A monorepo declares several in FACTORY_COMPONENTS, "<name>=<root>/"
+# each, and one function component_<name> per component that sets its own settings and defines its own project_*
+# functions (see config.example.sh). The component of a change comes from the paths its technical specification
+# names; from then on only that component's settings, permissions, suite and system apply. A change whose
+# technical specification spans several components is split (stage split in factory.sh): its contract is fixed
+# first, then one sub-issue per component.
+
+# The settings and functions that belong to one component. Everything else in config.sh is shared.
+COMPONENT_SETTINGS=(FACTORY_STACK FACTORY_TEST_HINT FACTORY_REQUIRED_TOOLS FACTORY_CODE_PATHS FACTORY_CODE_COMMANDS
+  FACTORY_TEST_FILE_PATTERN FACTORY_LOCKED_EXTRA FACTORY_VERIFY_URL FACTORY_VERIFY_COMMANDS)
+COMPONENT_FUNCTIONS=(project_setup project_tests project_red_checks project_start project_ready project_stop)
+
+components_declared() { [ "${#FACTORY_COMPONENTS[@]}" -gt 0 ]; }
+component_names() { local c; for c in "${FACTORY_COMPONENTS[@]}"; do printf '%s\n' "${c%%=*}"; done; }
+component_root() { # component_root <name>: its root, with a trailing slash
+  local c; for c in "${FACTORY_COMPONENTS[@]}"; do [ "${c%%=*}" != "$1" ] || { printf '%s/' "${c#*=}" | sed 's#/*$#/#'; return 0; }; done; return 1
+}
+
+# check_components: prints the first problem of the declaration and returns 1, or returns 0.
+check_components() {
+  local c name root
+  for c in "${FACTORY_COMPONENTS[@]}"; do
+    name=${c%%=*} root=${c#*=}
+    [[ "$c" == *=* && "$name" =~ ^[a-z0-9][a-z0-9_-]*$ && -n "$root" && "$root" != /* ]] ||
+      { echo "FACTORY_COMPONENTS entry '$c' is not <name>=<root>/ (name: lower case letters, digits, - and _; root: a relative path)"; return 1; }
+    declare -F "component_${name//-/_}" >/dev/null || { echo "component $name has no function component_${name//-/_} in config.sh"; return 1; }
+  done
+}
+
+# Defaults of the per-component settings: for a flat config.sh, and for a component that leaves one unset.
+component_defaults() {
+  local root=""
+  [ -z "$COMPONENT" ] || root=$(component_root "$COMPONENT")
+  FACTORY_STACK=${FACTORY_STACK:-"(not described: read the README and the build files)"}
+  FACTORY_TEST_HINT=${FACTORY_TEST_HINT:-"(see project_tests in .factory/config.sh)"}
+  FACTORY_TEST_FILE_PATTERN=${FACTORY_TEST_FILE_PATTERN:-'(_test\.go|\.(test|spec)\.[cm]?[jt]sx?|_test\.py|test_[^/]*\.py)$'}
+  FACTORY_VERIFY_URL=${FACTORY_VERIFY_URL:-}
+  declare -p FACTORY_REQUIRED_TOOLS >/dev/null 2>&1 || FACTORY_REQUIRED_TOOLS=()
+  if ! declare -p FACTORY_CODE_PATHS >/dev/null 2>&1; then
+    if [ -n "$root" ]; then FACTORY_CODE_PATHS=("$root**"); else FACTORY_CODE_PATHS=("src/**" "tests/**"); fi
+  fi
+  declare -p FACTORY_CODE_COMMANDS >/dev/null 2>&1 || FACTORY_CODE_COMMANDS=()
+  declare -p FACTORY_VERIFY_COMMANDS >/dev/null 2>&1 || FACTORY_VERIFY_COMMANDS=("Bash(curl:*)")
+  declare -p FACTORY_LOCKED_EXTRA >/dev/null 2>&1 || FACTORY_LOCKED_EXTRA=()
+  declare -F project_setup >/dev/null || project_setup() { :; }
+  declare -F project_red_checks >/dev/null || project_red_checks() { :; }
+}
+
+# activate_component <name>: binds this process to one component: its settings and functions replace the others.
+activate_component() {
+  component_root "$1" >/dev/null || die "component $1 is not declared in FACTORY_COMPONENTS (.factory/config.sh)"
+  unset -v "${COMPONENT_SETTINGS[@]}"; unset -f "${COMPONENT_FUNCTIONS[@]}"
+  COMPONENT=$1
+  "component_${1//-/_}"
+  component_defaults
+  declare -F project_tests >/dev/null || die "component $1 must define project_tests (its whole suite) in component_${1//-/_}"
+}
+
+# components_summary: one line per component, its root, stack and tests, for agents that choose between them.
+components_summary() {
+  local c
+  for c in $(component_names); do
+    ( activate_component "$c" >/dev/null 2>&1
+      printf -- '- `%s` (root `%s`): %s. Tests: %s.%s\n' "$c" "$(component_root "$c")" "$FACTORY_STACK" "$FACTORY_TEST_HINT" \
+        "$(declare -F project_start >/dev/null || echo " No live system: no verify stage.")" )
+  done
+}
+
+# any_component_verifies: some component defines project_start (the spec stage, before a component is known).
+any_component_verifies() {
+  local c
+  for c in $(component_names); do ( activate_component "$c" >/dev/null 2>&1 && declare -F project_start >/dev/null ) && return 0; done
+  return 1
+}
+
+# components_named <file>...: the components whose root one of the files names as a path, in declaration order.
+components_named() {
+  local c root re
+  [ $# -gt 0 ] || return 0
+  for c in $(component_names); do
+    root=$(component_root "$c")
+    re="(^|[^[:alnum:]_./-])$(sed 's/[.[\*^$()+?{|]/\\&/g' <<<"$root")"
+    grep -qE "$re" "$@" 2>/dev/null && printf '%s\n' "$c"
+  done
+  return 0
+}
+
+verify_enabled() {
+  stage_skipped verify && return 1
+  if components_declared && [ -z "$COMPONENT" ]; then any_component_verifies; else declare -F project_start >/dev/null; fi
+}
 stage_skipped() { [[ " $FACTORY_SKIP_STAGES " == *" $1 "* ]]; }
 
 # Files the factory never merges on its own. The core list protects the pipeline, the agents' instructions
@@ -293,6 +384,7 @@ denied_for() {
   printf '%s' "$SECRET_READS"
   case $1 in spec|merge) return 0 ;; esac
   printf ',Edit(%s),Edit(%s/**)' "$GLOSSARY" "$ADR_DIR"
+  [ -z "${CONTRACT_FILE:-}" ] || printf ',Edit(%s)' "$CONTRACT_FILE"
 }
 
 # stage_prompt <name>: the core prompt, then this project's additions for the same stage. A local addition
@@ -308,6 +400,18 @@ stage_prompt() {
   [ ! -s "$f" ] || printf '\n## Project rules for this stage\n\n%s\n' "$(cat "$f")"
 }
 
+# The project as the agents see it: the bound component, or, before a change has one, every component.
+run_context_project() {
+  if components_declared && [ -z "$COMPONENT" ]; then
+    printf '%s\n' "- Components of this repository (a monorepo). A change belongs to the components whose roots its technical specification names; a change that spans several is split into one change per component, after its contract is fixed:"
+    components_summary
+    return
+  fi
+  [ -z "$COMPONENT" ] || printf '%s\n' "- Component: \`$COMPONENT\` (root \`$(component_root "$COMPONENT")\`). This change is confined to it."
+  printf '%s\n' "- Stack: $FACTORY_STACK" "- Test and build commands: $FACTORY_TEST_HINT"
+  [ -z "${CONTRACT_FILE:-}" ] || printf '%s\n' "- Contract with the other components: \`$CONTRACT_FILE\`, fixed before this change. Build exactly what it says and read it as read-only: when it is wrong or incomplete, write \`<change folder>/blocked.md\` with \`Category: contract\` and the gap; never work around it on one side."
+}
+
 run_context() {
   cat <<EOF
 
@@ -315,8 +419,7 @@ run_context() {
 - Issue: #$ISSUE
 - Change folder: $CHANGE_DIR (issue text and trusted comments in $CHANGE_DIR/issue.md)
 - Base branch: $FACTORY_BASE_BRANCH
-- Stack: $FACTORY_STACK
-- Test and build commands: $FACTORY_TEST_HINT
+$(run_context_project)
 - Documentation root: $FACTORY_DOCS (specifications in $SPEC_DIR, use cases in $USECASE_DIR, glossary $GLOSSARY, decisions $ADR_DIR)
 - API contract: ${FACTORY_API_CONTRACT:-none}
 - Paths the code stages may edit: ${FACTORY_CODE_PATHS[*]}
@@ -398,9 +501,11 @@ $extra"
 # this also covers a file written through another tool.
 restore_single_writer() {
   local p
-  for p in $(git diff --name-only HEAD -- "$GLOSSARY" "$ADR_DIR"; git ls-files -o --exclude-standard -- "$GLOSSARY" "$ADR_DIR"); do
+  local -a kept=("$GLOSSARY" "$ADR_DIR")
+  [ -z "${CONTRACT_FILE:-}" ] || kept+=("$CONTRACT_FILE")
+  for p in $(git diff --name-only HEAD -- "${kept[@]}"; git ls-files -o --exclude-standard -- "${kept[@]}"); do
     if git cat-file -e "HEAD:$p" 2>/dev/null; then git checkout -q HEAD -- "$p"; else rm -f -- "$p"; fi
-    log "restored $p: only the spec stage writes the glossary and the decision records"
+    log "restored $p: only the spec stage writes the glossary and the decision records, and a component's change never edits its contract"
   done
 }
 

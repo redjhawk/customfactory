@@ -5,6 +5,7 @@
 ### Features
 
 - `factory tickets <request>` and the workflow factory-tickets.yml (label `factory:tickets`, `FACTORY_TICKETS_LABEL`) split the owner's request into use-case issues, unattended. The agent writes them to a file without any token; the script publishes them with `FACTORY_TOKEN`, so they are authored by the owner and the factory follows their bodies. Without `FACTORY_TOKEN` (or with a token that is not a trusted author's) the run fails, naming the secret, and creates nothing (#53).
+- Monorepos: `FACTORY_COMPONENTS` declares components in `config.sh`, each with its own stack, test hint, tools, paths, commands, test pattern, locked files and `project_*` functions (`component_<name>`). A change is bound to the components its technical specification names, with no label on the issue: only that component's suite, permissions, context and live system apply, and a component without `project_start` has no verify stage. A change across components needs a complete contract (`techspec` gate); the new `split` stage merges the specifications and the contract first, then opens one sub-issue per component that run in parallel, with contract tests on each side; a contract gap stops a component (`contract`) instead of being patched on one side. A flat `config.sh` works as before (#52).
 
 ### Upgrade notes
 
