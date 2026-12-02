@@ -134,7 +134,7 @@ gh issue list --state open --label type:use-case --limit 500 --json number,title
 
 ### Monorepos (`FACTORY_COMPONENTS`)
 
-Nothing to do unless the repository holds several independently built parts (for example a Rust server, a Kotlin app and scripts) and you want each change to run only the suite, tools and live system of the part it touches. Then, in `.factory/config.sh`:
+Step by step, for a new monorepo as well: `docs/MONOREPOS.md` of the factory. Nothing to do unless the repository holds several independently built parts (for example a Rust server, a Kotlin app and scripts) and you want each change to run only the suite, tools and live system of the part it touches. Then, in `.factory/config.sh`:
 
 1. Declare the components: `FACTORY_COMPONENTS=("server=server/" "app=apps/android/" "scripts=scripts/")` (`<name>=<root>`).
 2. Move each part's settings and `project_*` functions into a `component_<name>` function (`-` in a name becomes `_`): `FACTORY_STACK`, `FACTORY_TEST_HINT`, `FACTORY_REQUIRED_TOOLS`, `FACTORY_CODE_PATHS`, `FACTORY_CODE_COMMANDS`, `FACTORY_TEST_FILE_PATTERN`, `FACTORY_LOCKED_EXTRA`, `FACTORY_VERIFY_URL`, `FACTORY_VERIFY_COMMANDS`, `project_setup`, `project_tests` (required), `project_red_checks`, `project_start`, `project_ready`, `project_stop`. Once components are declared, these values outside the functions are ignored; shared settings (sensitive paths, documentation layout, effort, labels, `project_security_scan`) stay where they are. `config.example.sh` and `docs/CONFIGURATION.md` of the factory have a complete example.
@@ -168,7 +168,11 @@ Six agents now run on Sonnet by default, at about half the cost: `usecases`, `te
 
 ### Agent limits
 
-An agent that reaches its turn limit now stops the run for you (`factory:needs-input`, reason `agent-limit`) instead of failing and being relaunched by the supervisor. Answer on the issue once you have split it or raised `FACTORY_MAX_TURNS` in `.factory/config.sh`. Optional: `FACTORY_MAX_BUDGET_USD` caps what one agent session may spend.
+An agent that reaches its turn limit now stops the run for you (`factory:needs-input`, reason `agent-limit`) instead of failing and being relaunched by the supervisor. Answer on the issue once you have split it or raised `FACTORY_MAX_TURNS` in `.factory/config.sh`. Optional: `FACTORY_MAX_BUDGET_USD`, in `config.sh` or as a repository variable, caps what one agent session may spend. If you edited `factory.yml`, `factory-repair.yml` or `factory-tickets.yml`, merge their new `FACTORY_MAX_BUDGET_USD` line by hand for the repository variable to reach the agents.
+
+### After the merge
+
+Run `.factory/core/bin/factory doctor`. It prints each agent's model and effort, and warns about the labels `factory:small` and `factory:tickets` when they do not exist yet. [docs/COSTS.md](../../docs/COSTS.md) of the factory (also linked from the factory's README) lists what 0.7 turns on by default and what is worth turning on.
 
 ### Review rounds
 

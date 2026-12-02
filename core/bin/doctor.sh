@@ -87,6 +87,14 @@ git ls-remote --exit-code --heads origin "$FACTORY_BASE_BRANCH" >/dev/null 2>&1 
 if gh auth status >/dev/null 2>&1; then
   if gh label list --limit 1000 --json name -q '.[].name' 2>/dev/null | grep -qxF "$FACTORY_LABEL"; then ok "label $FACTORY_LABEL exists"
   else warn "label $FACTORY_LABEL not found on GitHub: the supervisor creates it at its first launch (or: gh label create $FACTORY_LABEL)"; fi
+  labels=$(gh label list --limit 1000 --json name -q '.[].name' 2>/dev/null || true)
+  grep -qxF "$FACTORY_SMALL_LABEL" <<<"$labels" && ok "label $FACTORY_SMALL_LABEL exists (small changes)" ||
+    warn "label $FACTORY_SMALL_LABEL not found: small changes cannot be marked (gh label create $FACTORY_SMALL_LABEL; see docs/COSTS.md of the factory)"
+  if [ -f .github/workflows/factory-tickets.yml ]; then
+    t=${FACTORY_TICKETS_LABEL:-factory:tickets}
+    grep -qxF "$t" <<<"$labels" && ok "label $t exists (factory-tickets.yml)" ||
+      warn "label $t not found: factory-tickets.yml cannot be started (gh label create $t)"
+  fi
 fi
 for f in .github/workflows/factory.yml .github/workflows/factory-supervisor.yml .github/workflows/factory-repair.yml .github/workflows/factory-tickets.yml; do
   [ -f "$f" ] && ok "$f" || warn "$f missing: install with --with-github to run the factory from GitHub Actions"

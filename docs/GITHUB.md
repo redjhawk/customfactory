@@ -45,11 +45,30 @@ All optional (Settings → Secrets and variables → Actions → Variables):
 | `FACTORY_QUEUE_SKIP_LABELS` | none | more labels that keep an issue out of the queue (comma-separated) |
 | `FACTORY_QUEUE_BY_REQUEST` | on | `off` lets use cases of different requests interleave in the queue |
 | `FACTORY_LIMIT_PATTERN` | none | more account-limit messages for the supervisor's probe (extended regex) |
-| `FACTORY_MODEL` | `claude-opus-5-5` | the agents' model |
+| `FACTORY_MODEL` | each agent's default | one model for every agent, in place of the defaults (Opus for spec, tests, implement, verify, review-spec, triage, repair; Sonnet for the others): `claude-opus-5-5` puts them all on Opus |
+| `FACTORY_MODEL_<AGENT>` | the agent's default | one agent's model, winning over `FACTORY_MODEL`; agents named as for the effort below (see [CONFIGURATION.md](CONFIGURATION.md#model-factory_model)) |
+| `FACTORY_MAX_BUDGET_USD` | none | the most one agent session may spend; a session that reaches it stops the run for you (`agent-limit`). See [COSTS.md](COSTS.md) |
 | `FACTORY_EFFORT` | `medium` | the reasoning effort of every agent: `low`, `medium`, `high`, `xhigh` or `max` |
-| `FACTORY_EFFORT_<AGENT>` | `FACTORY_EFFORT` | one agent's effort, overriding the global one: `SPEC`, `USECASES`, `TESTCASES`, `TECHSPEC`, `TESTS`, `IMPLEMENT`, `VERIFY`, `REVIEW_SPEC`, `REVIEW_STANDARDS`, `TRIAGE`, `MERGE`, `REPAIR` (see [CONFIGURATION.md](CONFIGURATION.md#reasoning-effort-factory_effort)) |
+| `FACTORY_EFFORT_<AGENT>` | `FACTORY_EFFORT` | one agent's effort, overriding the global one: `SPEC`, `USECASES`, `TESTCASES`, `TECHSPEC`, `TESTS`, `IMPLEMENT`, `VERIFY`, `REVIEW_SPEC`, `REVIEW_STANDARDS`, `TRIAGE`, `MERGE`, `REPAIR`, `TICKETS` (see [CONFIGURATION.md](CONFIGURATION.md#reasoning-effort-factory_effort)) |
+| `FACTORY_TICKETS_LABEL` | `factory:tickets` | the label that starts factory-tickets.yml on a request |
 | `FACTORY_CLAUDE_VERSION` | `latest` | the Claude Code version the workflows install; pin it so a new release changes your agents only when you decide |
 | `FACTORY_GIT_NAME`, `FACTORY_GIT_EMAIL` | `agent-factory` | the author of the factory's commits |
+
+## Labels
+
+The factory creates the labels it sets itself: its stage labels (`factory:<stage>`), `type:request`, `type:use-case`, `type:technical`, `base-bug`, and `ai-dev` (`FACTORY_LABEL`, at the supervisor's first launch). Two labels are yours to put on issues, and nothing creates them. Create them once:
+
+```sh
+gh label create factory:small   --color C2E0C6 --description "Agent factory: no use cases or technical specification"
+gh label create factory:tickets --color 5319E7 --description "Agent factory: split this request into use cases"
+```
+
+| Label | Put it on | Effect |
+|---|---|---|
+| `factory:small` (`FACTORY_SMALL_LABEL`) | an issue, before or during its run | the change skips the use cases and the technical specification ([COSTS.md](COSTS.md)) |
+| `factory:tickets` (`FACTORY_TICKETS_LABEL`) | a request you opened | factory-tickets.yml splits it into use-case issues, created with `FACTORY_TOKEN` ([OPERATING.md](OPERATING.md#giving-it-work)) |
+
+`factory doctor` warns when one is missing. The stage labels never remove them.
 
 ## Runners
 
@@ -59,7 +78,7 @@ All optional (Settings → Secrets and variables → Actions → Variables):
 
 ## Costs
 
-- **Claude.** Every stage is an agent; a change through every stage, with one review round, takes roughly a dozen agent runs. Their reasoning effort is the main lever on what each run spends: `medium` by default since 0.3 (0.2 ran every agent at `high`); raise it only for the agents whose mistakes cost you a review round, with `FACTORY_EFFORT_<AGENT>` (see [CONFIGURATION.md](CONFIGURATION.md#reasoning-effort-factory_effort)). The account's usage limits pause the factory (it resumes after the reset): see "Account limits" in `.factory/core/docs/WORKFLOW.md`.
+- **Claude.** Every stage is an agent; a change through every stage, with one review round, takes roughly a dozen agent sessions. What each one is sent, its model and its effort decide what it spends. [COSTS.md](COSTS.md) says where the tokens go, what the factory does by default to spend less (0.7 cut a whole run by about two thirds on the evaluation fixture), and what to turn on in a new project. The account's usage limits pause the factory (it resumes after the reset): see "Account limits" in `.factory/core/docs/WORKFLOW.md`.
 - **Actions minutes.** The factory's jobs run while agents work (minutes to an hour per stage on large changes). The supervisor's loop keeps a GitHub-hosted runner asleep for 13 of every 15 minutes: free on public repositories, about 37,000 minutes a month on a private one, against 2,000 in the free plan. On a private repository set `FACTORY_SUPERVISOR_LOOP=off`; the supervisor then runs whenever a factory or repair run ends, and on GitHub's 15-minute schedule (best effort: it can be late or skipped), so timed retries and usage-limit resumes may wait longer.
 
 ## First issue

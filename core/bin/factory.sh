@@ -136,7 +136,7 @@ report_failure() {
     # Not retried: the same session would reach the same limit again. The owner splits the issue or raises it.
     printf '%s\n\n%s\n\n_Agent factory, stage `%s`. Answer in a comment to resume it at this stage._\n%s\n' \
       "The run stopped: $detail" \
-      "Split the issue into smaller ones, or raise the limit (\`FACTORY_MAX_TURNS\`, \`FACTORY_MAX_BUDGET_USD\` in \`.factory/config.sh\`), then answer here." \
+      "Split the issue into smaller ones, or raise the limit (\`FACTORY_MAX_TURNS\`, \`FACTORY_MAX_BUDGET_USD\` in \`.factory/config.sh\`; \`FACTORY_MAX_BUDGET_USD\` also as a repository variable), then answer here." \
       "$(state_get stage)" "$(run_link)" | issue_comment "$(stop_marker agent-limit)"
     set_stage_label needs-input
   else

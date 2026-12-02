@@ -101,6 +101,19 @@ for f in evals/scenarios/*/scenario.sh; do
 done
 expect "every prompt and every skill has at least one evaluation scenario" "$p"
 
+p=$(bash -c '
+  source core/bin/lib.sh
+  source examples/monorepo/config.sh
+  out=$(check_components) || { echo "$out"; exit 0; }
+  for c in $(component_names); do
+    ( activate_component "$c" >/dev/null || exit 1
+      root=$(component_root "$c")
+      for x in "${FACTORY_CODE_PATHS[@]}"; do case $x in "$root"*) ;; *) echo "component $c: $x is outside $root" ;; esac; done
+      case $FACTORY_TEST_FILE_PATTERN in "^$root"*) ;; *) echo "component $c: its test pattern does not start at its root" ;; esac
+    ) || echo "component $c does not activate"
+  done' 2>&1)
+expect "the monorepo example declares valid components, each inside its root" "$p"
+
 echo "documentation"
 p=""
 for s in $(sed -n 's/^STAGES=(\(.*\))/\1/p' core/bin/factory.sh); do grep -q "\`$s\`" core/docs/WORKFLOW.md || p+="WORKFLOW.md does not describe stage $s"$'\n'; done
