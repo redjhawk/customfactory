@@ -6,6 +6,8 @@ Day-to-day use once the factory runs on GitHub ([GITHUB.md](GITHUB.md)). The ref
 
 - **One issue, one pull request.** Write issues that a person who was not in the conversation could build: intention, expected behaviour, business rules, acceptance criteria, a feature path (the journey a user takes to see it work), what is out of scope, what it depends on. `/factory-request` interviews you and writes them.
 - **Three kinds of issue**, told apart by a label and nested as GitHub sub-issues: `type:request` is your need as you asked it (a parent, never developed); `type:use-case` are its slices, sub-issues of the request, each one pull request; `type:technical` are the tasks the factory opens itself (review follow-ups, as sub-issues of the use case they came from, and `base-bug` fixes). `/factory-request` creates the request and its use cases. Titles say where an issue comes from: a use case starts with its request (`[#10] Apply a discount code`), a technical task with its request and use case (`[#10 › #11] Round the discount down`, or `[#11]` when the use case has no request). Issues opened before 0.4.0 get these titles with `.factory/core/bin/factory migrate titles --apply` (`core/docs/UPDATING.md`).
+- **Split a request without the interview**: label a request you opened `factory:tickets` (`FACTORY_TICKETS_LABEL`). factory-tickets.yml has an agent write its use cases, or questions posted on the request (answer them and label it again), and creates them with `FACTORY_TOKEN` as `[#<request>] …` issues labelled `type:use-case`, sub-issues of the request, with their `Blocked by` sections. A request with sub-issues already is not split again. Locally: `.factory/core/bin/factory tickets <request>`.
+- **Small changes**: label the issue `factory:small` too (`FACTORY_SMALL_LABEL`), before or during its run. It skips the use cases and the technical specification; everything else runs. Use it for a wording fix, one rule, a change to one function ([COSTS.md](COSTS.md)).
 - **Start one** with the label `ai-dev` (`FACTORY_LABEL`). Or let the supervisor's queue pick the next ready issue: opened by you, never in the factory, not blocked by an open issue, not labelled for a human.
 - **Order** with `priority:high` and `priority:low`; within them a ranking agent orders by blocking bugs, dependencies, size and age. **Dependencies** come from GitHub's "blocked by" relationships and from `Blocked by` / `Depends on` sections in the body: a blocked issue waits.
 - **Keep one out** with `factory-hold`. Triage labels `ready-for-human`, `needs-info` and `needs-triage` keep an issue out by default.
@@ -30,6 +32,7 @@ Every stop is a comment on the issue that says why, and a label. **Any comment o
 | | `max-rounds` | blocking review findings after six review rounds | say how to resolve the findings |
 | | `checks` | the pull request's own checks still fail, or never finish | fix the CI or the code, then comment |
 | | `security` | `project_security_scan` failed | fix the vulnerability or the scanner, then comment |
+| | `agent-limit` | an agent reached its turn limit (`FACTORY_MAX_TURNS`) or its budget (`FACTORY_MAX_BUDGET_USD`) before finishing; it is not retried, since the same session would reach it again | read its log in the run's artifact: split the issue if the change is too large, or raise the limit if the agent was making progress; then comment |
 | `factory:needs-human` | `dependency` | the change needs something from outside the repository: a package, or third-party files to add as published (agents have no network) | add it on the base branch (manifests are yours), then comment |
 | | `sensitive` | the pull request changes files the factory never merges (CI, the factory, agent instructions, skills, dependencies, your protected paths) | its checks already pass: review and merge it by hand |
 | | `one-way` | the pull request contains a change that is hard to undo (a migration, your one-way pattern) | its checks already pass: review the change and how to undo it (a migration's rollback), then merge by hand |
@@ -54,5 +57,5 @@ It runs whenever a factory or repair run ends and about every 15 minutes. Its su
 ## Health and cost
 
 - `factory doctor` after every change to the configuration and every update.
-- Costs: [GITHUB.md](GITHUB.md#costs). Usage limits pause the factory; see "Account limits" in WORKFLOW.md.
+- Costs: [COSTS.md](COSTS.md) (tokens: what is on by default, what to turn on, how to measure a run) and [GITHUB.md](GITHUB.md#costs) (Actions minutes). Usage limits pause the factory; see "Account limits" in WORKFLOW.md.
 - Updates: [UPDATING.md](../core/docs/UPDATING.md).

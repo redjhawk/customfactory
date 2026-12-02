@@ -168,7 +168,11 @@ Six agents now run on Sonnet by default, at about half the cost: `usecases`, `te
 
 ### Agent limits
 
-An agent that reaches its turn limit now stops the run for you (`factory:needs-input`, reason `agent-limit`) instead of failing and being relaunched by the supervisor. Answer on the issue once you have split it or raised `FACTORY_MAX_TURNS` in `.factory/config.sh`. Optional: `FACTORY_MAX_BUDGET_USD` caps what one agent session may spend.
+An agent that reaches its turn limit now stops the run for you (`factory:needs-input`, reason `agent-limit`) instead of failing and being relaunched by the supervisor. Answer on the issue once you have split it or raised `FACTORY_MAX_TURNS` in `.factory/config.sh`. Optional: `FACTORY_MAX_BUDGET_USD`, in `config.sh` or as a repository variable, caps what one agent session may spend. If you edited `factory.yml`, `factory-repair.yml` or `factory-tickets.yml`, merge their new `FACTORY_MAX_BUDGET_USD` line by hand for the repository variable to reach the agents.
+
+### After the merge
+
+Run `.factory/core/bin/factory doctor`. It prints each agent's model and effort, and warns about the labels `factory:small` and `factory:tickets` when they do not exist yet. [docs/COSTS.md](../../docs/COSTS.md) of the factory (also linked from the factory's README) lists what 0.7 turns on by default and what is worth turning on.
 
 ### Review rounds
 

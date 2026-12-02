@@ -295,7 +295,9 @@ set_stage_label() { # mirrors the stage on the issue, for humans; failures never
   local label="factory:$1" old
   gh label create "$label" --color BFD4F2 --force >/dev/null 2>&1 || true
   for old in $(gh issue view "$ISSUE" --json labels -q '.labels[].name | select(startswith("factory:"))'); do
-    [ "$old" = "$label" ] || gh issue edit "$ISSUE" --remove-label "$old" >/dev/null 2>&1 || true
+    # The owner's labels stay: factory:small is read again by every run of the change.
+    [ "$old" = "$label" ] || [ "$old" = "${FACTORY_SMALL_LABEL:-factory:small}" ] || [ "$old" = "${FACTORY_TICKETS_LABEL:-factory:tickets}" ] ||
+      gh issue edit "$ISSUE" --remove-label "$old" >/dev/null 2>&1 || true
   done
   gh issue edit "$ISSUE" --add-label "$label" >/dev/null 2>&1 || true
 }

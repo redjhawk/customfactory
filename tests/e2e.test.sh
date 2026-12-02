@@ -177,6 +177,7 @@ check "it writes no use cases" nope grep -q 'agent usecases' "$WORK/run16.log"
 check "and no technical specification" nope grep -q 'agent techspec' "$WORK/run16.log"
 check "but the test cases, the tests and the code" bash -c "grep -q 'agent testcases' '$WORK/run16.log' && grep -q 'agent tests' '$WORK/run16.log' && grep -q 'agent implement' '$WORK/run16.log'"
 check "and is merged" grep -q '^gh pr merge 12' "$GHLOG"
+check "the stage labels never take the label away (a resumed run reads it again)" nope grep -q 'remove-label factory:small' "$GHLOG"
 check "a change without the label writes both" bash -c "grep -q 'agent usecases' '$WORK/run.log' && grep -q 'agent techspec' '$WORK/run.log'"
 
 echo "a reviewer whose write is refused runs again"

@@ -10,6 +10,12 @@
 - From the second review round on, the reviewers review the changes since the previous round (with its findings and triage) instead of the whole pull request again: 11 % less per round-2 review in a replay of the evaluation fixture, and the findings of round 1 are not reported again. `state.json` records the reviewed commit (`reviewed_head`).
 - Each agent's prompt names the commands its Bash runs, one per call, and says it has no Bash when it has none: agents stopped trying commands their profile refuses (a reviewer running the tests, a verifier chaining `curl` calls), each a turn that resends the whole context. On six scenarios of verify, repair, merge and review: refusals 24 → 0, cost −15 %.
 - An agent that reaches its turn limit (`FACTORY_MAX_TURNS`) or its new optional budget (`FACTORY_MAX_BUDGET_USD`, `claude --max-budget-usd`) stops the run for the owner (`agent-limit`), instead of failing as an error the supervisor relaunched three times and then repaired, each time running the same session to the same limit.
+- `FACTORY_MAX_BUDGET_USD` is also a repository variable (the workflows pass it on). `factory doctor` warns when the labels `factory:small` or `factory:tickets` (with factory-tickets.yml) do not exist.
+- New guide [docs/COSTS.md](docs/COSTS.md): where the tokens of a run go, what the factory does by default, what to turn on in a new project, how to measure a run. README, GITHUB.md (variables, a Labels section) and OPERATING.md (small changes, splitting a request with `factory:tickets`, the `agent-limit` stop) updated.
+
+### Fixes
+
+- The stage labels no longer remove `factory:small` (nor `factory:tickets`) from an issue: a run resumed after a stop read the label again and found it gone, so it wrote the use cases and the technical specification after all.
 
 ### Upgrade notes
 
