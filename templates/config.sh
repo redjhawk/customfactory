@@ -48,6 +48,7 @@ FACTORY_SENSITIVE_PATTERN='^(deploy/|infra/|Dockerfile$)'
 # for the effort). Also repository variables of the same names.
 # FACTORY_MODEL=claude-opus-5-5
 # FACTORY_MODEL_TECHSPEC=claude-opus-5-5
+# FACTORY_MAX_BUDGET_USD=5   # the most one agent session may spend (claude --max-budget-usd); unset: no cap
 # FACTORY_PROMPT_CACHE_TTL=5m   # prompt cache of each agent's session: 5m (default; cheaper writes) or 1h
 # FACTORY_SKILL_DIRS=".agents/skills .claude/skills project-skills skills"   # where the project's skills live (read, never edited)
 # FACTORY_SKILL_EXCLUDE="grilling prototype"   # skills to leave out of the agents' prompts (user-invoked ones always are)

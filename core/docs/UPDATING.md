@@ -166,6 +166,10 @@ Six agents now run on Sonnet by default, at about half the cost: `usecases`, `te
 - **To keep everything on Opus**: set `FACTORY_MODEL=claude-opus-5-5`, or one agent at a time: `FACTORY_MODEL_TECHSPEC=claude-opus-5-5`.
 - **You edited `factory.yml`, `factory-repair.yml` or `factory-tickets.yml`**: merge their new `FACTORY_MODEL_<AGENT>` lines by hand (the update writes `<file>.factory-new`), or repository variables of those names do not reach the agents. `config.sh` works without them.
 
+### Agent limits
+
+An agent that reaches its turn limit now stops the run for you (`factory:needs-input`, reason `agent-limit`) instead of failing and being relaunched by the supervisor. Answer on the issue once you have split it or raised `FACTORY_MAX_TURNS` in `.factory/config.sh`. Optional: `FACTORY_MAX_BUDGET_USD` caps what one agent session may spend.
+
 ### Review rounds
 
 From the second review round on, the reviewers read the changes since the previous round. Nothing to do: a change in flight whose `state.json` has no `reviewed_head` (it was reviewed by 0.6) gets one full review more, then the shorter ones.

@@ -47,6 +47,8 @@ Every request an agent makes resends its whole context, and Claude Code caches i
 - **MCP servers.** None (`--strict-mcp-config`): the agents use none, and a server configured for your own sessions on the same machine is not loaded into theirs.
 - **Prompt cache: `FACTORY_PROMPT_CACHE_TTL`.** `5m` by default: an agent's session lasts minutes, and 5-minute cache writes cost less than the 1-hour ones Claude Code uses on a subscription. Set `1h` to go back to them. It applies to the repair agent and the supervisor's probe too.
 
+- **Limits.** An agent session stops at `FACTORY_MAX_TURNS` turns (150), and at `FACTORY_MAX_BUDGET_USD` dollars when set (`claude --max-budget-usd`; unset by default). An agent that reaches either stops the run for the owner (`agent-limit`), who splits the issue or raises the limit: relaunching it would run the same session to the same limit again, three times and then in repairs. A typical agent session uses 5 to 20 turns.
+
 On the evaluation fixture, these three cut the cost of a whole run by more than half, with the same results; the saving is smaller on a runner with no MCP server configured.
 
 ## Model: `FACTORY_MODEL`
