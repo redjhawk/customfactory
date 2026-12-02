@@ -109,7 +109,9 @@ BASE=$(git rev-parse HEAD)
 
 reset() { # reset <mode> [issue]: a fresh origin state and logs
   cd "$R"; git checkout -q -f main; git reset -q --hard "$BASE"; git clean -qfdx -e .factory
-  G push -q -f origin main; git push -q origin --delete $(git ls-remote --heads origin 'ai-dev/*' | sed 's#.*refs/heads/##') 2>/dev/null || true
+  G push -q -f origin main
+  # shellcheck disable=SC2046
+  git push -q origin --delete $(git ls-remote --heads origin 'ai-dev/*' | sed 's#.*refs/heads/##') 2>/dev/null || true
   git fetch -q --prune origin
   rm -f "$GHLOG"*; : >"$GHLOG"; echo "$1" >"$GHLOG.mode"; echo "${2:-7}" >"$GHLOG.issue"
 }

@@ -501,9 +501,9 @@ $extra"
 # this also covers a file written through another tool.
 restore_single_writer() {
   local p
-  local -a fixed=("$GLOSSARY" "$ADR_DIR")
-  [ -z "${CONTRACT_FILE:-}" ] || fixed+=("$CONTRACT_FILE")
-  for p in $(git diff --name-only HEAD -- "${fixed[@]}"; git ls-files -o --exclude-standard -- "${fixed[@]}"); do
+  local -a kept=("$GLOSSARY" "$ADR_DIR")
+  [ -z "${CONTRACT_FILE:-}" ] || kept+=("$CONTRACT_FILE")
+  for p in $(git diff --name-only HEAD -- "${kept[@]}"; git ls-files -o --exclude-standard -- "${kept[@]}"); do
     if git cat-file -e "HEAD:$p" 2>/dev/null; then git checkout -q HEAD -- "$p"; else rm -f -- "$p"; fi
     log "restored $p: only the spec stage writes the glossary and the decision records, and a component's change never edits its contract"
   done
