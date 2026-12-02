@@ -273,6 +273,8 @@ tools_for() {
             t+=",Bash(git diff:*),Bash(git status:*),Bash(git log:*),Bash(git show:*),Bash(date -u:*)" ;;
     review) t="Read,Glob,Grep$(edit_rules "$CHANGE_DIR/**"),Bash(git diff:*),Bash(git log:*),Bash(git show:*)" ;;
     verify) t="Read,Glob,Grep$(edit_rules "$CHANGE_DIR/**")$(join_rules "${FACTORY_VERIFY_COMMANDS[@]}")" ;;
+    # The tickets agent only reads the project and writes its result; tickets.sh publishes it.
+    tickets) t="Read,Glob,Grep$(edit_rules "$CHANGE_DIR/**")" ;;
     # Exactly the files of a failed merge (MERGE_FILES, set by resolve_conflicts in factory.sh).
     merge)  local -a merge_files; read -ra merge_files <<<"${MERGE_FILES:-}"
             t="Read,Glob,Grep$(edit_rules "${merge_files[@]}"),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git status:*)" ;;
@@ -332,7 +334,7 @@ EOF
 # FACTORY_EFFORT_<AGENT> overrides it for one agent, the name in capitals with _ for - (FACTORY_EFFORT_REVIEW_SPEC).
 # An empty value counts as unset, as GitHub passes a repository variable that does not exist.
 EFFORT_LEVELS="low medium high xhigh max"
-EFFORT_AGENTS="spec usecases testcases techspec tests implement verify review-spec review-standards triage merge repair"
+EFFORT_AGENTS="spec usecases testcases techspec tests implement verify review-spec review-standards triage merge repair tickets"
 effort_var() { local v=${1//-/_}; printf 'FACTORY_EFFORT_%s' "${v^^}"; }
 
 # effort_for <agent>: the effort that agent runs with.

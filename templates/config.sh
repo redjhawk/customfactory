@@ -38,13 +38,15 @@ FACTORY_SENSITIVE_PATTERN='^(deploy/|infra/|Dockerfile$)'
 # FACTORY_SKIP_STAGES="usecases techspec"   # optional stages: usecases, techspec, verify
 # Reasoning effort of the agents: low, medium (default), high, xhigh or max. One setting for all of them, and one
 # per agent that overrides it, named after the agent in capitals: SPEC USECASES TESTCASES TECHSPEC TESTS IMPLEMENT
-# VERIFY REVIEW_SPEC REVIEW_STANDARDS TRIAGE MERGE REPAIR. Also repository variables of the same names.
+# VERIFY REVIEW_SPEC REVIEW_STANDARDS TRIAGE MERGE REPAIR TICKETS. Also repository variables of the same names.
 # FACTORY_EFFORT=medium
 # FACTORY_EFFORT_IMPLEMENT=high
 # FACTORY_SKILL_DIRS=".agents/skills .claude/skills project-skills skills"   # where the project's skills live (read, never edited)
 # FACTORY_SKILL_EXCLUDE="grilling prototype"   # skills to leave out of the agents' prompts (user-invoked ones always are)
 # FACTORY_LOG_NOISE='^\[WebServer\]'        # gate output lines to hide in issue comments (regex)
 # FACTORY_LIMIT_PATTERN='RESOURCE_EXHAUSTED|my-gateway: budget spent'   # more account-limit messages (regex), added to .factory/core/limits.tsv
+# FACTORY_TICKETS_MAX=12          # factory tickets: the most use cases one request is split into
+# FACTORY_TICKETS_MAX_TURNS=60    # factory tickets: the agent's turn limit
 
 # ---- commands (bash functions) ----
 

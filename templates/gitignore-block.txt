@@ -1,2 +1,3 @@
 .factory-repair/
 .factory-probe
+.factory-tickets/

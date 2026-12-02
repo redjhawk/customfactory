@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# factory tickets: splits a request into use cases published with the owner's token. Offline: stub gh and claude.
+set -euo pipefail
+
+ROOT=$(cd -- "$(dirname -- "$0")/.." && pwd)
+WORK=$(mktemp -d); [ -n "${KEEP:-}" ] || trap 'rm -rf "$WORK"' EXIT
+PASS=0 FAILS=0
+ok() { PASS=$((PASS + 1)); printf '  ok   %s\n' "$1"; }
+ko() { FAILS=$((FAILS + 1)); printf '  FAIL %s\n' "$1"; }
+check() { local name=$1; shift; if "$@" >/dev/null 2>&1; then ok "$name"; else ko "$name"; fi; }
+G() { git -c user.name=t -c user.email=t@t "$@"; }
+
+BIN=$WORK/bin; mkdir -p "$BIN"; GHLOG=$WORK/gh.log; export GHLOG
+cat >"$BIN/gh" <<'EOF'
+#!/usr/bin/env bash
+echo "gh $*" >>"$GHLOG"
+mode=$(cat "$GHLOG.mode" 2>/dev/null)
+case "$1 $2" in
+  "repo view") echo owner/repo ;;
+  "api user") [ "$mode" = bot ] && { echo 'Resource not accessible by integration' >&2; exit 1; }; echo owner ;;
+  "issue view")
+    if [[ " $* " == *" author "* ]]; then echo owner
+    else echo '{"number":5,"title":"Locate the phone","body":"I want to see where my phone is.","author":{"login":"owner"},"comments":[]}'; fi ;;
+  "issue create") n=$(( $(cat "$GHLOG.n" 2>/dev/null || echo 20) + 1 )); echo $n >"$GHLOG.n"
+    echo "https://github.com/owner/repo/issues/$n" ;;
+  "issue comment") cat >>"$GHLOG" ;;
+  "api repos/{owner}/{repo}/issues/"*) [[ "$2" == */sub_issues ]] || echo 9$RANDOM ;;
+  "api repos/owner/repo/issues/5/sub_issues?per_page=100") [ "$mode" = split ] && echo '#30' ;;
+esac
+exit 0
+EOF
+cat >"$BIN/claude" <<'EOF'
+#!/usr/bin/env bash
+out=$(sed -n 's/^- Write your result to \(.*\)$/\1/p' <<<"$2" | head -1)
+printf '%s\n' "$2" >"$GHLOG.prompt"
+if [ "$(cat "$GHLOG.mode" 2>/dev/null)" = questions ]; then echo '{"questions":"1. **Map** - Which map? Recommended: OpenStreetMap."}' >"$out"
+else echo '{"tickets":[{"title":"Report the position","body":"**Outcome**\nThe server stores it.","depends_on":[]},{"title":"Show the position","body":"**Outcome**\nThe owner sees it.","depends_on":[1]}]}' >"$out"; fi
+echo '{"result":"done","permission_denials":[]}'
+EOF
+chmod +x "$BIN/gh" "$BIN/claude"
+export PATH="$BIN:$PATH"
+
+R=$WORK/repo; mkdir -p "$R"; cd "$R"
+G init -q -b main; echo base >README.md; G add -A; G commit -q -m init
+"$ROOT/install.sh" --from "$ROOT" --target "$R" >/dev/null
+printf 'project_tests() { :; }\n' >.factory/config.sh
+run() { : >"$GHLOG"; rm -f "$GHLOG.n" "$GHLOG.prompt"; echo "$1" >"$GHLOG.mode"; FACTORY_LOG_DIR=$WORK/logs .factory/core/bin/factory tickets 5 >"$WORK/run.log" 2>&1; }
+
+echo "tickets with the owner's token"
+check "the run succeeds" run owner
+check "two use cases are created" test "$(grep -c '^gh issue create' "$GHLOG")" = 2
+check "titled with the request's number" grep -q 'issue create --title \[#5\] Report the position --label type:use-case' "$GHLOG"
+check "the second is blocked by the first" bash -c "grep -A12 'title \[#5\] Show the position' '$GHLOG' | grep -q -- '- #21'"
+check "each one starts with Part of" grep -q -- '--body Part of #5' "$GHLOG"
+check "each one becomes a sub-issue of the request" test "$(grep -c 'issues/5/sub_issues -F' "$GHLOG")" = 2
+check "the request is labelled type:request" grep -q 'issue edit 5 --add-label type:request' "$GHLOG"
+check "the request gets the list" grep -q '#22 Show the position (blocked by #21)' "$GHLOG"
+check "the agent has no GitHub write tool" bash -c "! grep -q 'Bash(gh' '$WORK/logs/tickets.json' 2>/dev/null"
+check "the agent prompt is the ticket writer's" grep -q '## Ticket writer' "$GHLOG.prompt"
+
+echo "the workflow's own token"
+fails() { ! run "$1"; }
+check "the run fails" fails bot
+check "naming FACTORY_TOKEN" grep -q 'set the secret FACTORY_TOKEN' "$WORK/run.log"
+check "no agent ran and no issue was created" bash -c "! grep -q 'issue create' '$GHLOG' && [ ! -e '$GHLOG.prompt' ]"
+
+echo "open questions"
+check "the run succeeds" run questions
+check "nothing is created" bash -c "! grep -q 'issue create' '$GHLOG'"
+check "the questions go to the request" grep -q 'Which map' "$GHLOG"
+
+echo "a request already split"
+check "the run succeeds" run split
+check "nothing is created" bash -c "! grep -q 'issue create' '$GHLOG'"
+check "it says why" grep -q 'already has sub-issues (#30)' "$GHLOG"
+
+check "the workflow fails without FACTORY_TOKEN" grep -q "if: env.GH_TOKEN == ''" "$ROOT/templates/github/workflows/factory-tickets.yml"
+
+printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
+[ "$FAILS" -eq 0 ]

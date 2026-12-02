@@ -56,6 +56,7 @@ Every agent runs with a reasoning effort (`claude --effort`): `low`, `medium`, `
   | `triage` | `FACTORY_EFFORT_TRIAGE` | what blocks, what becomes a follow-up |
   | `merge` | `FACTORY_EFFORT_MERGE` | conflicts with the base branch |
   | `repair` | `FACTORY_EFFORT_REPAIR` | the supervisor's repairs of technical stops |
+  | `tickets` | `FACTORY_EFFORT_TICKETS` | splitting a request into use cases (`factory tickets`, factory-tickets.yml) |
 
 Set them in `.factory/config.sh`, for everyone who runs the factory, or as repository variables of the same names (the workflows pass them on); `config.sh` wins when both set one. An empty value counts as unset. An unknown level, or a variable that names no agent (`FACTORY_EFFORT_IMPLEMENTS`), stops the run before any agent starts, and `factory doctor` reports it with the effort each agent gets.
 
@@ -82,3 +83,10 @@ Where effort pays: the stages whose mistakes the gates do not catch (`spec`, the
 | Go + SQLite backend, React frontend, Playwright (pricetracker) | [examples/go-react/config.sh](../examples/go-react/config.sh) |
 | Rust server, Axum + SQLx, integration tests in `server/tests/` | [examples/rust-server/config.sh](../examples/rust-server/config.sh) |
 | Node, no dependencies, the evaluation fixture | `fixture_shop` in [evals/lib.sh](../evals/lib.sh) |
+
+## Tickets (`factory tickets`)
+
+`factory tickets <request>` (and the workflow factory-tickets.yml, started by the label `FACTORY_TICKETS_LABEL`, `factory:tickets` by default) splits a request into use-case issues published with `FACTORY_TOKEN`. Settings, in `.factory/config.sh` or the environment:
+
+- `FACTORY_TICKETS_MAX`: the most use cases one request is split into. Default: `12`.
+- `FACTORY_TICKETS_MAX_TURNS`: the agent's turn limit. Default: `60`.

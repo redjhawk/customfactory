@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- `factory tickets <request>` and the workflow factory-tickets.yml (label `factory:tickets`, `FACTORY_TICKETS_LABEL`) split the owner's request into use-case issues, unattended. The agent writes them to a file without any token; the script publishes them with `FACTORY_TOKEN`, so they are authored by the owner and the factory follows their bodies. Without `FACTORY_TOKEN` (or with a token that is not a trusted author's) the run fails, naming the secret, and creates nothing (#53).
+
+### Upgrade notes
+
+- Use cases created earlier by a workflow with its own `GITHUB_TOKEN` stay untrusted (author `github-actions`). Adopt each one by quoting its body in a comment of yours, or recreate it. A project with its own tickets workflow can replace it with factory-tickets.yml (`install.sh --with-github`), or switch its token to `FACTORY_TOKEN`.
+
 ## 0.5.2 — 2026-11-30
 
 ### Fixes

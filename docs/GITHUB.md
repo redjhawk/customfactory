@@ -17,7 +17,7 @@ gh secret set CLAUDE_CODE_OAUTH_TOKEN -R <owner>/<repo>   # paste the token when
 |---|---|---|
 | Contents | Read and write | pushing the work branches, merging pull requests |
 | Pull requests | Read and write | opening the pull request, posting the review, merging |
-| Issues | Read and write | comments, stage labels, follow-up and base-bug issues, reading issue dependencies |
+| Issues | Read and write | comments, stage labels, follow-up and base-bug issues, reading issue dependencies; the use cases of `factory tickets` (factory-tickets.yml), created as the owner so that the factory follows their bodies, and their sub-issue links |
 | Actions | Read and write | the supervisor reads the factory's runs and dispatches its own next run; a repair downloads the agents' logs |
 | Commit statuses | Read | waiting for the pull request's CI before merging (check runs are read with Contents and Pull requests; fine-grained tokens have no Checks permission) |
 | Workflows | Read and write | only for update pull requests that change `.github/workflows/` (see [UPDATING.md](../core/docs/UPDATING.md)) |
@@ -27,7 +27,7 @@ gh secret set CLAUDE_CODE_OAUTH_TOKEN -R <owner>/<repo>   # paste the token when
 gh secret set FACTORY_TOKEN -R <owner>/<repo>
 ```
 
-Why not the workflow's own `GITHUB_TOKEN`: comments and labels made with it do not start other workflows, and the factory relies on that (the supervisor relaunches a run with a comment, launches an issue with a label). Runs dispatched with it also ended in `startup_failure` in practice.
+Why not the workflow's own `GITHUB_TOKEN`: issues created with it are authored by `github-actions`, and the factory never takes instructions from them (factory-tickets.yml fails without `FACTORY_TOKEN` rather than create such issues). Also, comments and labels made with it do not start other workflows, and the factory relies on that (the supervisor relaunches a run with a comment, launches an issue with a label). Runs dispatched with it also ended in `startup_failure` in practice.
 
 ## Repository variables
 
