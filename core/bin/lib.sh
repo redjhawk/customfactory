@@ -508,6 +508,19 @@ check_models() {
 # may not use costs tokens on each turn for nothing: with all of them, they outweigh the rest of a small change.
 tool_names() { tr ',' '\n' <<<"$1" | sed 's/(.*//' | awk 'NF && !seen[$0]++' | sed '/^Edit$/a Write' | paste -sd, -; }
 
+# bash_rules <allowed tools>: what the agent may run with Bash, in its prompt. Agents try commands their profile does
+# not allow (a reviewer runs the tests, a verifier chains curl calls with ;) and each refusal costs a turn that
+# resends the whole context.
+bash_rules() {
+  local cmds
+  cmds=$(tr ',' '\n' <<<"$1" | sed -n 's/^Bash(\(.*\))$/\1/p' | sed 's/:\*$//; s/ \*$//' | awk '!seen[$0]++' | sed 's/.*/`&`/' | paste -sd, - | sed 's/,/, /g')
+  if [ -z "$cmds" ]; then
+    printf '%s\n' "- Commands: you have no Bash tool. Read files with Read, find them with Glob and Grep."
+  else
+    printf '%s\n' "- Commands: Bash runs only commands that start with one of $cmds, and one per call: it refuses a line that chains commands (\`;\`, \`&&\`, \`|\`, \`cd … &&\`). Read files with Read (not \`cat\`, \`head\`, \`tail\`), search with Grep and Glob; anything else, such as running the tests when your list does not have them, is refused."
+  fi
+}
+
 # The prompt cache of an agent's session (CLAUDE_CODE_PROMPT_CACHE_TTL): a session lasts minutes, so 5 minutes is
 # enough, and its cache writes cost less than the 1-hour ones Claude Code uses on a subscription.
 PROMPT_CACHE_TTL=${FACTORY_PROMPT_CACHE_TTL:-5m}
@@ -522,6 +535,7 @@ run_agent() {
   denied=$(denied_for "$profile")
   prompt="$(stage_prompt "$name")
 $(run_context)
+$(bash_rules "$tools")
 $extra"
   names=$(tool_names "$tools")
   log "agent $name ($profile, $model, effort $effort)"

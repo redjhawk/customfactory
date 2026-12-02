@@ -130,6 +130,7 @@ $( [ ! -s "$FACTORY_HOME/local/prompts/repair.md" ] || printf '\n## Project rule
 - Factory core (read-only for you): .factory/core/ (workflow reference: .factory/core/docs/WORKFLOW.md)
 - Stack: $FACTORY_STACK; tests: $FACTORY_TEST_HINT
 - Write your summary to $CTX/summary.md
+$(bash_rules "$tools")
 - Attempt $1 of $ATTEMPTS
 $2"
   log "repair agent, attempt $1, effort $EFFORT"

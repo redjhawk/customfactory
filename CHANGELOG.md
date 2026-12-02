@@ -8,6 +8,7 @@
 - Each agent has a default model: Sonnet for `usecases`, `testcases`, `techspec`, `review-standards`, `merge` and `tickets`, whose work a gate or a later agent checks (about half the cost; every one of their evaluation scenarios passed 3/3 on it), Opus for the others. `FACTORY_MODEL_<AGENT>` sets one agent's model; `FACTORY_MODEL` still sets all of them, and `factory doctor` prints them.
 - Small changes: an issue labelled `factory:small` (`FACTORY_SMALL_LABEL`) skips the use cases and the technical specification (with components, only the use cases). 16 % less on the evaluation fixture; new scenario `pipeline-small-change`.
 - From the second review round on, the reviewers review the changes since the previous round (with its findings and triage) instead of the whole pull request again: 11 % less per round-2 review in a replay of the evaluation fixture, and the findings of round 1 are not reported again. `state.json` records the reviewed commit (`reviewed_head`).
+- Each agent's prompt names the commands its Bash runs, one per call, and says it has no Bash when it has none: agents stopped trying commands their profile refuses (a reviewer running the tests, a verifier chaining `curl` calls), each a turn that resends the whole context. On six scenarios of verify, repair, merge and review: refusals 24 → 0, cost −15 %.
 
 ### Upgrade notes
 
