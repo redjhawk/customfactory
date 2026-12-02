@@ -133,8 +133,10 @@ $( [ ! -s "$FACTORY_HOME/local/prompts/repair.md" ] || printf '\n## Project rule
 $2"
   log "repair agent, attempt $1, effort $EFFORT"
   env -u GH_TOKEN -u GITHUB_TOKEN -u FACTORY_GH_TOKEN CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1 \
+    CLAUDE_CODE_PROMPT_CACHE_TTL="$PROMPT_CACHE_TTL" \
   claude -p "$prompt" \
     --model "$MODEL" --effort "$EFFORT" --max-turns "$MAX_TURNS" \
+    --tools "$(tool_names "$tools")" --strict-mcp-config \
     --allowedTools "$tools" --disallowedTools "$SECRET_READS" \
     --output-format json >"$LOG_DIR/repair.json" 2>"$LOG_DIR/repair.err" \
     || { agent_log repair; agent_failed repair; }

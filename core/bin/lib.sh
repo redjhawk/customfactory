@@ -463,6 +463,15 @@ check_efforts() {
   return $bad
 }
 
+# tool_names <allowed tools>: the tools an agent is given (claude --tools), the names its --allowedTools rules use;
+# Edit rules cover Write too. Every tool definition is sent with every request of a session, so a tool the agent
+# may not use costs tokens on each turn for nothing: with all of them, they outweigh the rest of a small change.
+tool_names() { tr ',' '\n' <<<"$1" | sed 's/(.*//' | awk 'NF && !seen[$0]++' | sed '/^Edit$/a Write' | paste -sd, -; }
+
+# The prompt cache of an agent's session (CLAUDE_CODE_PROMPT_CACHE_TTL): a session lasts minutes, so 5 minutes is
+# enough, and its cache writes cost less than the 1-hour ones Claude Code uses on a subscription.
+PROMPT_CACHE_TTL=${FACTORY_PROMPT_CACHE_TTL:-5m}
+
 # run_agent <prompt name> <tool profile> [extra context]
 # Every stage is a fresh, independent Claude process: no shared context between roles.
 run_agent() {
@@ -473,16 +482,14 @@ run_agent() {
   prompt="$(stage_prompt "$name")
 $(run_context)
 $extra"
-  # Only the tools the profile grants are defined (Edit rules cover Write too): every tool definition is sent with
-  # every request of the session, so the others cost tokens on each turn for nothing.
-  names=$(tr ',' '\n' <<<"$tools" | sed 's/(.*//' | awk '!seen[$0]++' | sed '/^Edit$/a Write' | paste -sd, -)
+  names=$(tool_names "$tools")
   log "agent $name ($profile, effort $effort)"
   # The agent never sees the GitHub token, and Claude Code scrubs its own credentials from the environment
   # of the commands it runs (CLAUDE_CODE_SUBPROCESS_ENV_SCRUB). The scrub forces the default permission mode,
   # so the agent only gets what --allowedTools grants.
-  # An agent session lasts minutes: a 5-minute prompt cache is enough, and its writes cost less than 1-hour ones.
+  # Only the profile's tools, and no MCP server from any configuration (the agents use none).
   env -u GH_TOKEN -u GITHUB_TOKEN -u FACTORY_GH_TOKEN CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1 \
-    CLAUDE_CODE_PROMPT_CACHE_TTL="${FACTORY_PROMPT_CACHE_TTL:-5m}" \
+    CLAUDE_CODE_PROMPT_CACHE_TTL="$PROMPT_CACHE_TTL" \
   claude -p "$prompt" \
     --model "$MODEL" --effort "$effort" --max-turns "$MAX_TURNS" \
     --tools "$names" --strict-mcp-config \

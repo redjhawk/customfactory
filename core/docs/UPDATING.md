@@ -145,6 +145,19 @@ What changes after that: a change is bound to the components its technical speci
 
 **Declare components when no change is in flight past `techspec`.** A change records its components at that stage; one that passed it before the declaration has none recorded, and would run its remaining stages without any component's settings. Let such changes finish (or move them back to `techspec` in their `state.json`) before merging the `config.sh` change.
 
+## From 0.6 to 0.7
+
+0.7 makes a run cheaper in tokens. The update pull request is enough: no token permission, no `state.json` change, and changes in flight resume as they are. Check the points below that apply to you.
+
+### Each agent is sent less
+
+An agent is now given only the tools its profile allows (`claude --tools`), and no MCP server (`--strict-mcp-config`); its prompt cache lasts 5 minutes instead of an hour (`FACTORY_PROMPT_CACHE_TTL`). Nothing to do, unless:
+
+- **your agents used an MCP server** (a `.mcp.json` in the repository, with `mcp__…` rules in `FACTORY_CODE_COMMANDS` or `FACTORY_VERIFY_COMMANDS`): it is no longer loaded. Tell us in an issue what it was for; until then, stay on 0.6 for that repository.
+- **your test suite or a build runs longer than 5 minutes inside one agent turn** (the `implement` or `tests` agent runs it): the cache expires while it runs and is written again on the next request, which can cost more than the hour did. Set `FACTORY_PROMPT_CACHE_TTL=1h` in `.factory/config.sh`.
+
+`factory doctor` lists `FACTORY_PROMPT_CACHE_TTL` among the settings `config.sh` leaves at their default; that is expected.
+
 ## What an update changes, and what it never does
 
 | Files | On update |

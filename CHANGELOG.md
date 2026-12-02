@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Changes
+
+- Each agent is sent less: only the tools its profile allows (`--tools`), no MCP server (`--strict-mcp-config`), and a 5-minute prompt cache (`FACTORY_PROMPT_CACHE_TTL`, `1h` to keep the previous one). The repair agent and the supervisor's probe too. On the evaluation fixture a whole run costs 59 % less, with the same results; less on a runner with no MCP server configured.
+
+### Upgrade notes
+
+- Nothing is required. An agent no longer loads MCP servers, and a suite that runs longer than 5 minutes in one agent turn is cheaper with `FACTORY_PROMPT_CACHE_TTL=1h`: "From 0.6 to 0.7" in `core/docs/UPDATING.md`.
+
 ## 0.6.0 — 2026-12-02
 
 ### Features
