@@ -132,6 +132,13 @@ report_failure() {
     printf '%s\n\n_Agent factory, stage `%s`. The supervisor relaunches it after the reset; it resumes at this stage._\n%s\n' \
       "The run stopped: $detail" "$(state_get stage)" "$(run_link)" | issue_comment "$(stop_marker usage-limit "$FAIL_EXTRA")"
     set_stage_label waiting-limit
+  elif [ "$FAIL_REASON" = agent-limit ]; then
+    # Not retried: the same session would reach the same limit again. The owner splits the issue or raises it.
+    printf '%s\n\n%s\n\n_Agent factory, stage `%s`. Answer in a comment to resume it at this stage._\n%s\n' \
+      "The run stopped: $detail" \
+      "Split the issue into smaller ones, or raise the limit (\`FACTORY_MAX_TURNS\`, \`FACTORY_MAX_BUDGET_USD\` in \`.factory/config.sh\`), then answer here." \
+      "$(state_get stage)" "$(run_link)" | issue_comment "$(stop_marker agent-limit)"
+    set_stage_label needs-input
   else
     printf '%s\n\n_Agent factory, stage `%s`. The supervisor retries it._\n%s\n' \
       "The run failed: $detail" "$(state_get stage)" "$(run_link)" | issue_comment "$(stop_marker error)"
@@ -862,6 +869,7 @@ stage_review() {
   for a in "${pids[@]}"; do wait "$a" || failed=1; done
   if [ $failed = 1 ]; then
     die_if_usage_limit review-spec review-standards
+    die_if_agent_limit review-spec review-standards
     die "a review agent failed (logs in $LOG_DIR: review-spec.log, review-standards.log)"
   fi
   local attempt

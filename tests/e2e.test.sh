@@ -84,6 +84,7 @@ case "$prompt" in
   *"spec axis"*)
     if [ "$mode" = limit ]; then echo "You've hit your session limit · resets 11:10pm (UTC)"; exit 1; fi
     # As seen with Claude Code 2.1.332: exit status 0, the limit in an error result.
+    if [ "$mode" = maxturns ]; then echo '{"type":"result","subtype":"error_max_turns","is_error":true,"num_turns":150,"result":""}'; exit 0; fi
     if [ "$mode" = limit-json ]; then echo '{"is_error":true,"result":"You'"'"'ve hit your 5-hour limit · resets 4:40pm (UTC)","api_error_status":429}'; exit 0; fi
     echo '[]' >"$out" ;;
   *"standards axis"*)
@@ -251,6 +252,15 @@ echo limit-json >"$GHLOG.mode"; : >"$GHLOG"
 if FACTORY_LOG_DIR=$WORK/logs23 FACTORY_SECURITY=0 .factory/core/bin/factory run 23 >"$WORK/run23.log" 2>&1; then ko "an error result with exit status 0 ends the run too"; else ok "an error result with exit status 0 ends the run too"; fi
 rm -f "$GHLOG.mode"
 check "as a usage limit (a 5-hour limit, seen in practice)" grep -q '"reason":"usage-limit","stage":"review"' "$GHLOG"
+
+echo "an agent that reaches its turn limit"
+git reset -q --hard; git clean -fdq
+echo maxturns >"$GHLOG.mode"; : >"$GHLOG"
+if FACTORY_LOG_DIR=$WORK/logs29 FACTORY_SECURITY=0 .factory/core/bin/factory run 29 >"$WORK/run29.log" 2>&1; then ko "the run stops"; else ok "the run stops"; fi
+rm -f "$GHLOG.mode"
+check "for the owner, not as an error the supervisor retries" grep -q '"reason":"agent-limit","stage":"review"' "$GHLOG"
+check "naming the limit and what to do" bash -c "grep -q 'reached its turn limit (150 turns, FACTORY_MAX_TURNS)' '$GHLOG' && grep -q 'Split the issue into smaller ones' '$GHLOG'"
+check "labelled needs-input" grep -q 'issue edit 29 .*--add-label factory:needs-input' "$GHLOG"
 
 echo "an unknown stage in state.json"
 G switch -q -c ai-dev/issue-41 main

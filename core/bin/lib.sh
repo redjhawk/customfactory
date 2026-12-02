@@ -547,7 +547,7 @@ $extra"
     CLAUDE_CODE_PROMPT_CACHE_TTL="$PROMPT_CACHE_TTL" \
   claude -p "$prompt" \
     --model "$model" --effort "$effort" --max-turns "$MAX_TURNS" \
-    --tools "$names" --strict-mcp-config \
+    --tools "$names" --strict-mcp-config ${FACTORY_MAX_BUDGET_USD:+--max-budget-usd "$FACTORY_MAX_BUDGET_USD"} \
     --allowedTools "$tools" --disallowedTools "$denied" \
     --output-format json >"$LOG_DIR/$name.json" 2>"$LOG_DIR/$name.err" \
     || { agent_log "$name"; agent_failed "$name"; }
@@ -658,10 +658,31 @@ die_if_usage_limit() {
   done
 }
 
-# agent_failed <prompt name>: report a failed agent, telling a usage limit apart from an agent error.
+# die_if_agent_limit <prompt name>...: an agent that reached its turn limit (FACTORY_MAX_TURNS) or its budget
+# (FACTORY_MAX_BUDGET_USD) stops the run for the owner. Relaunched as an error, it would run the same session again
+# to the same limit, three times and then in repairs: the costliest way to fail.
+die_if_agent_limit() {
+  local name kind
+  for name in "$@"; do
+    kind=$(jq -r 'if type == "object" then .subtype // "" else "" end' "$LOG_DIR/$name.json" 2>/dev/null || true)
+    case $kind in
+      error_max_turns) kind="its turn limit ($MAX_TURNS turns, FACTORY_MAX_TURNS)" ;;
+      error_max_budget_usd) kind="its budget (${FACTORY_MAX_BUDGET_USD:-?} USD, FACTORY_MAX_BUDGET_USD)" ;;
+      *) continue ;;
+    esac
+    # Read by the EXIT trap of factory.sh.
+    # shellcheck disable=SC2034
+    FAIL_REASON=agent-limit
+    die "agent $name reached $kind before finishing: the change may be too large for one session, or the agent went in circles (log: $LOG_DIR/$name.log)"
+  done
+}
+
+# agent_failed <prompt name>: report a failed agent, telling a usage limit and an agent's own limit apart from an
+# agent error.
 agent_failed() {
   tail -40 "$LOG_DIR/$1.log" >&2
   die_if_usage_limit "$1"
+  die_if_agent_limit "$1"
   die "agent $1 failed (log: $LOG_DIR/$1.log)"
 }
 

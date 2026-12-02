@@ -9,6 +9,7 @@
 - Small changes: an issue labelled `factory:small` (`FACTORY_SMALL_LABEL`) skips the use cases and the technical specification (with components, only the use cases). 16 % less on the evaluation fixture; new scenario `pipeline-small-change`.
 - From the second review round on, the reviewers review the changes since the previous round (with its findings and triage) instead of the whole pull request again: 11 % less per round-2 review in a replay of the evaluation fixture, and the findings of round 1 are not reported again. `state.json` records the reviewed commit (`reviewed_head`).
 - Each agent's prompt names the commands its Bash runs, one per call, and says it has no Bash when it has none: agents stopped trying commands their profile refuses (a reviewer running the tests, a verifier chaining `curl` calls), each a turn that resends the whole context. On six scenarios of verify, repair, merge and review: refusals 24 → 0, cost −15 %.
+- An agent that reaches its turn limit (`FACTORY_MAX_TURNS`) or its new optional budget (`FACTORY_MAX_BUDGET_USD`, `claude --max-budget-usd`) stops the run for the owner (`agent-limit`), instead of failing as an error the supervisor relaunched three times and then repaired, each time running the same session to the same limit.
 
 ### Upgrade notes
 
