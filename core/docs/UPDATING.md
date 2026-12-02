@@ -100,6 +100,51 @@ It retitles every issue that has a parent (a GitHub sub-issue), with the prefix 
 
 Also new: a test author who cannot write the tests for a reason outside the change reports it (`blocked.md`), as the developer could, and `Category: issue` makes a run wait for another issue's change (`waiting-issue`, resumed when that issue is closed). Nothing to do for it.
 
+## From 0.5 to 0.6
+
+The update pull request is enough for a repository that keeps using the factory as before: no new token permission, no `state.json` change, and changes in flight resume as they are. A flat `config.sh` works unchanged. Two features are new, each with something to do only if you adopt it.
+
+### Splitting a request into use cases from GitHub (`factory-tickets.yml`)
+
+The update installs `.github/workflows/factory-tickets.yml` when the factory's workflows are installed already (as they are with `--with-github`). To use it:
+
+1. **Check `FACTORY_TOKEN`.** The workflow publishes the use cases with it, so that they are authored by the owner and the factory follows their bodies. It needs nothing beyond what `docs/GITHUB.md` already asks (*Issues: read and write*), but it must be the token of a trusted author (`FACTORY_TRUSTED_ACTORS`, by default the repository owner). Without it, or with someone else's token, the job fails, comments on the request naming the secret, and creates nothing.
+2. **Create the trigger label once** (nothing else creates it):
+   ```sh
+   gh label create factory:tickets --color 5319E7 --description "Split this request into use cases (agent factory)"
+   ```
+   Another name: set the repository variable `FACTORY_TICKETS_LABEL` and create that label instead.
+3. **Use it.** On a request issue you opened, add the label. The agent writes the use cases (or questions, posted on the request: answer them and label the request again); the script creates them as `[#<request>] …` issues labelled `type:use-case`, sub-issues of the request, with their `Blocked by` dependencies, and labels the request `type:request`. A request that has sub-issues already is not split again. Locally: `.factory/core/bin/factory tickets <request>`.
+
+Optional settings, in `.factory/config.sh`: `FACTORY_TICKETS_MAX` (default 12 use cases), `FACTORY_TICKETS_MAX_TURNS` (default 60); and the repository variable `FACTORY_EFFORT_TICKETS`.
+
+**If your repository has its own workflow that creates use-case issues** with the workflow's `GITHUB_TOKEN`: those issues are authored by `github-actions[bot]`, so the factory never launches them and drops their bodies. Either replace that workflow with `factory-tickets.yml` (delete it, and create the label above), or keep it and give its issue-creating steps `GH_TOKEN: ${{ secrets.FACTORY_TOKEN }}`.
+
+**Use cases created that way before the update** stay untrusted: the factory never launches an issue whose author is not trusted, and the update does not change them. Recreate them with the owner's token, either way:
+
+- **split the request again**: close the old use cases, remove them from the request's sub-issues (the issue's sidebar, or `gh api -X DELETE repos/{owner}/{repo}/issues/<request>/sub_issue -F sub_issue_id=$(gh api repos/{owner}/{repo}/issues/<use case> -q .id)`), since a request with sub-issues is not split again, and label the request `factory:tickets`;
+- **or copy each one** as the owner, keeping its body: `gh issue view <n> --json title,body -q .body > body.md`, then `gh issue create --title "<title>" --label type:use-case --body-file body.md`, link it as a sub-issue of the request (see "From 0.2 to 0.3"), and close the old one.
+
+To list them:
+
+```sh
+gh issue list --state open --label type:use-case --limit 500 --json number,title,author \
+  -q '.[] | select(.author.is_bot) | "#\(.number) \(.title)"'
+```
+
+### Monorepos (`FACTORY_COMPONENTS`)
+
+Nothing to do unless the repository holds several independently built parts (for example a Rust server, a Kotlin app and scripts) and you want each change to run only the suite, tools and live system of the part it touches. Then, in `.factory/config.sh`:
+
+1. Declare the components: `FACTORY_COMPONENTS=("server=server/" "app=apps/android/" "scripts=scripts/")` (`<name>=<root>`).
+2. Move each part's settings and `project_*` functions into a `component_<name>` function (`-` in a name becomes `_`): `FACTORY_STACK`, `FACTORY_TEST_HINT`, `FACTORY_REQUIRED_TOOLS`, `FACTORY_CODE_PATHS`, `FACTORY_CODE_COMMANDS`, `FACTORY_TEST_FILE_PATTERN`, `FACTORY_LOCKED_EXTRA`, `FACTORY_VERIFY_URL`, `FACTORY_VERIFY_COMMANDS`, `project_setup`, `project_tests` (required), `project_red_checks`, `project_start`, `project_ready`, `project_stop`. Once components are declared, these values outside the functions are ignored; shared settings (sensitive paths, documentation layout, effort, labels, `project_security_scan`) stay where they are. `config.example.sh` and `docs/CONFIGURATION.md` of the factory have a complete example.
+3. Remove `techspec` from `FACTORY_SKIP_STAGES` if it is there: with components, the technical specification is what binds a change to its components, and the factory refuses to skip it.
+4. Run `.factory/core/bin/factory doctor`: it checks each component (its function, root, tools, and code paths outside its root).
+
+What changes after that: a change is bound to the components its technical specification names, with no label on the issue. A component without `project_start` has no verify stage. A change across components needs a complete contract between them (`contract.md`, or an OpenAPI or JSON Schema `contract.*`, in the change's specification folder); the new `split` stage merges the specifications and the contract in a pull request of their own, then opens one sub-issue per component. A gap in the contract stops a component as `contract` for the owner instead of being patched on one side; the last component merged closes the parent.
+
+**Declare components when no change is in flight past `techspec`.** A change records its components at that stage; one that passed it before the declaration has none recorded, and would run its remaining stages without any component's settings. Let such changes finish (or move them back to `techspec` in their `state.json`) before merging the `config.sh` change.
+
 ## What an update changes, and what it never does
 
 | Files | On update |

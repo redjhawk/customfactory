@@ -9,7 +9,10 @@
 
 ### Upgrade notes
 
-- Use cases created earlier by a workflow with its own `GITHUB_TOKEN` stay untrusted (author `github-actions`). Adopt each one by quoting its body in a comment of yours, or recreate it. A project with its own tickets workflow can replace it with factory-tickets.yml (`install.sh --with-github`), or switch its token to `FACTORY_TOKEN`.
+- Nothing is required for a repository that keeps using the factory as before: no new token permission, no `state.json` change, and a flat `config.sh` works unchanged. Step by step, including the two new features: "From 0.5 to 0.6" in `core/docs/UPDATING.md`.
+- To use factory-tickets.yml (installed by the update with the other workflows): `FACTORY_TOKEN` must be a trusted author's token, and the label `factory:tickets` must be created once.
+- Use cases created earlier by a workflow with its own `GITHUB_TOKEN` stay untrusted (author `github-actions`): the factory never launches them. Recreate them with the owner's token. A project with its own tickets workflow can replace it with factory-tickets.yml, or give it `FACTORY_TOKEN`.
+- Monorepos: declare `FACTORY_COMPONENTS` only when no change is in flight past `techspec`, and remove `techspec` from `FACTORY_SKIP_STAGES`.
 
 ## 0.5.2 — 2026-11-30
 
