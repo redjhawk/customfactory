@@ -290,7 +290,7 @@ stage_usecases() {
 stage_testcases() {
   # The exact list gate_testcases checks: new requirements and existing ones whose definition line changed.
   local extra
-  extra="- Requirements to cover (each must appear in testcases.md): $(requirement_ids | tr '\n' ' ' || true)"
+  extra="- Requirements to cover (each must appear in testcases.md): $(requirement_ids | tr '\n' ' ')"
   [ -z "$(state_get split_parent)" ] || extra="- This change is the part of the split change #$(state_get split_parent) that belongs to the component \`$COMPONENT\`. Its specifications are on the base branch already: write the test cases of this component's part of $(state_get parent_change)/testcases.md (keep their FR- and UC- IDs), and contract tests derived from the examples of $CONTRACT_FILE, each saying \"contract\"."
   run_stage testcases docs gate_testcases "$extra"
   advance "docs(test-cases): test cases for #$ISSUE"

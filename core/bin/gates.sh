@@ -18,7 +18,7 @@ requirement_ids() { # FR IDs this change defines or modifies: definition lines a
   { git diff -U0 "$base" -- "$SPEC_DIR/*/functional.md" | sed -n 's/^+//p'
     # shellcheck disable=SC2086
     [ -z "$untracked" ] || cat $untracked
-  } | grep -oE "$FR_DEFINITION" | grep -oE 'FR-[A-Z0-9-]+-[0-9]{3}$' | sort -u
+  } | { grep -oE "$FR_DEFINITION" || true; } | { grep -oE 'FR-[A-Z0-9-]+-[0-9]{3}$' || true; } | sort -u
 }
 
 test_files() { changed_files | grep -E "$FACTORY_TEST_FILE_PATTERN" || true; }
