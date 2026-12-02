@@ -69,6 +69,8 @@ check "FACTORY_MODEL_<AGENT> overrides it for one agent" test "$(FACTORY_MODEL=m
 check "and only for that agent" test "$(FACTORY_MODEL=m1 FACTORY_MODEL_REVIEW_STANDARDS=m2 model_for review-spec)" = m1
 check "a model variable that names no agent stops the run" nope env FACTORY_MODEL_IMPLEMENTS=x bash -c "source '$ROOT/core/bin/lib.sh'; check_models"
 check "a model variable that names an agent passes" env FACTORY_MODEL_IMPLEMENT=x bash -c "source '$ROOT/core/bin/lib.sh'; check_models"
+check "an agent is told the commands its Bash runs" grep -qF 'one of `git diff`, `npm test`, and one per call' <<<"$(bash_rules 'Read,Bash(git diff:*),Bash(npm test:*)')"
+check "and an agent without Bash that it has none" grep -qF 'you have no Bash tool' <<<"$(bash_rules 'Read,Glob,Grep')"
 check "an agent is given only its profile's tools, Write with Edit" test "$(tool_names 'Read,Glob,Grep,Edit(docs/**),Edit(src/**),Bash(npm test:*),Bash(git diff:*)')" = "Read,Glob,Grep,Edit,Write,Bash"
 check "a read-only profile gets no tool that writes" test "$(tool_names 'Read,Glob,Grep')" = "Read,Glob,Grep"
 check "the prompt cache of an agent lasts 5 minutes by default" test "$PROMPT_CACHE_TTL" = 5m
