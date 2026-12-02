@@ -40,6 +40,12 @@ FACTORY_SENSITIVE_PATTERN='^(deploy/|infra/|Dockerfile$)'
 # VERIFY REVIEW_SPEC REVIEW_STANDARDS TRIAGE MERGE REPAIR TICKETS. Also repository variables of the same names.
 # FACTORY_EFFORT=medium
 # FACTORY_EFFORT_IMPLEMENT=high
+# Model of the agents. Each has a default: Opus for spec, tests, implement, verify, review-spec, triage, repair;
+# Sonnet (about half the cost) for usecases, testcases, techspec, review-standards, merge, tickets, whose work a gate
+# or a later agent checks. FACTORY_MODEL sets one model for all of them; FACTORY_MODEL_<AGENT> one agent's (named as
+# for the effort). Also repository variables of the same names.
+# FACTORY_MODEL=claude-opus-5-5
+# FACTORY_MODEL_TECHSPEC=claude-opus-5-5
 # FACTORY_PROMPT_CACHE_TTL=5m   # prompt cache of each agent's session: 5m (default; cheaper writes) or 1h
 # FACTORY_SKILL_DIRS=".agents/skills .claude/skills project-skills skills"   # where the project's skills live (read, never edited)
 # FACTORY_SKILL_EXCLUDE="grilling prototype"   # skills to leave out of the agents' prompts (user-invoked ones always are)

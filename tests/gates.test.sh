@@ -56,6 +56,13 @@ check "the factory's own skills are listed apart" nope grep -q factory- <<<"$ski
 check "user-invoked skills are left out: an unattended stage cannot follow them" nope grep -q grill-me <<<"$skills"
 check "FACTORY_SKILL_EXCLUDE leaves a skill out" nope grep -q noisy <<<"$skills"
 eq "and both are known, with the reason" "$(all_skills | awk -F'\t' '$3 != "" {print $2 ":" $3}' | sort | tr '\n' ' ')" "grill-me:user-invoked noisy:FACTORY_SKILL_EXCLUDE "
+check "an agent whose mistakes nothing checks runs on Opus by default" test "$(FACTORY_MODEL='' model_for implement)" = claude-opus-5-5
+check "an agent whose work a gate or another agent checks runs on Sonnet by default" test "$(FACTORY_MODEL='' model_for usecases)" = claude-sonnet-5-5
+check "every agent has a default model" test "$(for a in $EFFORT_AGENTS; do [ -n "${DEFAULT_MODELS[$a]:-}" ] || echo "$a"; done)" = ""
+check "FACTORY_MODEL sets the model of every agent" test "$(FACTORY_MODEL=m1 model_for implement)" = m1
+check "FACTORY_MODEL_<AGENT> overrides it for one agent" test "$(FACTORY_MODEL=m1 FACTORY_MODEL_REVIEW_STANDARDS=m2 model_for review-standards)" = m2
+check "and only for that agent" test "$(FACTORY_MODEL=m1 FACTORY_MODEL_REVIEW_STANDARDS=m2 model_for review-spec)" = m1
+check "a model variable that names no agent stops the run" nope env FACTORY_MODEL_IMPLEMENTS=x bash -c "source core/bin/lib.sh; check_models"
 check "an agent is given only its profile's tools, Write with Edit" test "$(tool_names 'Read,Glob,Grep,Edit(docs/**),Edit(src/**),Bash(npm test:*),Bash(git diff:*)')" = "Read,Glob,Grep,Edit,Write,Bash"
 check "a read-only profile gets no tool that writes" test "$(tool_names 'Read,Glob,Grep')" = "Read,Glob,Grep"
 check "the prompt cache of an agent lasts 5 minutes by default" test "$PROMPT_CACHE_TTL" = 5m

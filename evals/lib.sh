@@ -48,7 +48,9 @@ factory_env() {
   ISSUE=1 TRUSTED_ACTORS=owner
   CHANGE_DIR="$CHANGES_DIR/2026-01-01-0000-issue-1-eval"
   STATE="$CHANGE_DIR/state.json"
+  # --model sets every agent's model; without it each agent runs on its default (model_for), as the factory ships.
   MODEL=${EVAL_MODEL:-${FACTORY_MODEL:-claude-opus-5-5}}
+  [ -z "${EVAL_MODEL:-}" ] || FACTORY_MODEL=$EVAL_MODEL
   EFFORT=${EVAL_EFFORT:-${FACTORY_EFFORT:-medium}} # the factory's default, so that evaluations measure what ships
   FACTORY_EFFORT=$EFFORT # run_agent resolves each agent's effort from it (effort_for)
   MAX_TURNS=${EVAL_MAX_TURNS:-80}
@@ -190,7 +192,7 @@ repair_issue() {
 }
 run_repair() { # the real repair script, from a copy as the workflow runs it
   cp -r "$REPO/.factory" "$EVAL_RUN_DIR/factory-copy"
-  FACTORY_HOME="$EVAL_RUN_DIR/factory-copy" FACTORY_LOG_DIR="$LOG_DIR" FACTORY_MODEL="$MODEL" FACTORY_EFFORT="$EFFORT" \
+  FACTORY_HOME="$EVAL_RUN_DIR/factory-copy" FACTORY_LOG_DIR="$LOG_DIR" FACTORY_MODEL="${EVAL_MODEL:-}" FACTORY_EFFORT="$EFFORT" \
     "$EVAL_RUN_DIR/factory-copy/core/bin/repair.sh" 1 >"$EVAL_RUN_DIR/repair.out" 2>&1
   grep -q 'repair agent, attempt' "$EVAL_RUN_DIR/repair.out" || { echo "INFRA: repair.sh did not reach the agent: $(tail -3 "$EVAL_RUN_DIR/repair.out" | tr '\n' ' ')" >&2; return 99; }
   ! grep -qE 'agent repair (failed|stopped by the Claude usage limit)' "$EVAL_RUN_DIR/repair.out" || { echo "INFRA: the repair agent failed" >&2; return 99; }

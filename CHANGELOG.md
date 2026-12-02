@@ -5,10 +5,12 @@
 ### Changes
 
 - Each agent is sent less: only the tools its profile allows (`--tools`), no MCP server (`--strict-mcp-config`), and a 5-minute prompt cache (`FACTORY_PROMPT_CACHE_TTL`, `1h` to keep the previous one). The repair agent and the supervisor's probe too. On the evaluation fixture a whole run costs 59 % less, with the same results; less on a runner with no MCP server configured.
+- Each agent has a default model: Sonnet for `usecases`, `testcases`, `techspec`, `review-standards`, `merge` and `tickets`, whose work a gate or a later agent checks (about half the cost; every one of their evaluation scenarios passed 3/3 on it), Opus for the others. `FACTORY_MODEL_<AGENT>` sets one agent's model; `FACTORY_MODEL` still sets all of them, and `factory doctor` prints them.
 
 ### Upgrade notes
 
 - Nothing is required. An agent no longer loads MCP servers, and a suite that runs longer than 5 minutes in one agent turn is cheaper with `FACTORY_PROMPT_CACHE_TTL=1h`: "From 0.6 to 0.7" in `core/docs/UPDATING.md`.
+- Six agents run on Sonnet unless `FACTORY_MODEL` is set: `FACTORY_MODEL=claude-opus-5-5` keeps every agent on Opus. Edited workflows need their new `FACTORY_MODEL_<AGENT>` lines merged by hand.
 
 ## 0.6.0 — 2026-12-02
 

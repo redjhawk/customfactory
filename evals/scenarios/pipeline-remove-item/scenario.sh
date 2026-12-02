@@ -19,7 +19,7 @@ BODY
   G switch -q main; rm -rf "$CHANGES_DIR" # factory.sh makes its own branch and change folder
 }
 act() {
-  FACTORY_LOG_DIR=$LOG_DIR FACTORY_MODEL=$MODEL FACTORY_EFFORT=$EFFORT FACTORY_SECURITY=0 FACTORY_CHECKS_GRACE=0 \
+  FACTORY_LOG_DIR=$LOG_DIR FACTORY_MODEL=${EVAL_MODEL:-} FACTORY_EFFORT=$EFFORT FACTORY_SECURITY=0 FACTORY_CHECKS_GRACE=0 \
     .factory/core/bin/factory run 1 >"$EVAL_RUN_DIR/run.log" 2>&1
   local rc=$?
   if grep -qE 'usage limit|agent [a-z-]+ failed' "$EVAL_RUN_DIR/run.log"; then echo "INFRA: $(grep -m1 -E 'usage limit|agent [a-z-]+ failed' "$EVAL_RUN_DIR/run.log")" >&2; return 99; fi

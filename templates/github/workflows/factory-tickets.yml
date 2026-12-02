@@ -36,6 +36,7 @@ jobs:
       FACTORY_MODEL: ${{ vars.FACTORY_MODEL }}
       FACTORY_EFFORT: ${{ vars.FACTORY_EFFORT }}
       FACTORY_EFFORT_TICKETS: ${{ vars.FACTORY_EFFORT_TICKETS }}
+      FACTORY_MODEL_TICKETS: ${{ vars.FACTORY_MODEL_TICKETS }}
     steps:
       - name: FACTORY_TOKEN
         if: env.GH_TOKEN == ''

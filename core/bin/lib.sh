@@ -463,6 +463,38 @@ check_efforts() {
   return $bad
 }
 
+# Model of the agents (claude --model). Each agent has a default: Opus where a mistake goes unchecked (the
+# specification everything follows, the tests, the code, the verifier, the review against the specification and
+# the triage of findings, the repairs), Sonnet where a gate or a later agent checks the work (use cases, test cases,
+# technical specification, standards review, merges, tickets), which costs about half. FACTORY_MODEL sets one
+# model for every agent instead; FACTORY_MODEL_<AGENT> sets one agent's, named as for the effort
+# (FACTORY_MODEL_REVIEW_STANDARDS), and wins over both. An empty value counts as unset.
+OPUS=claude-opus-5-5 SONNET=claude-sonnet-5-5
+declare -gA DEFAULT_MODELS=([spec]=$OPUS [usecases]=$SONNET [testcases]=$SONNET [techspec]=$SONNET [tests]=$OPUS
+  [implement]=$OPUS [verify]=$OPUS [review-spec]=$OPUS [review-standards]=$SONNET [triage]=$OPUS [merge]=$SONNET
+  [repair]=$OPUS [tickets]=$SONNET)
+model_var() { local v=${1//-/_}; printf 'FACTORY_MODEL_%s' "${v^^}"; }
+
+# model_for <agent>: the model that agent runs with.
+model_for() {
+  local var
+  var=$(model_var "$1")
+  printf '%s' "${!var:-${FACTORY_MODEL:-${DEFAULT_MODELS[$1]:-$OPUS}}}"
+}
+
+# check_models: one line per FACTORY_MODEL_<X> that names no agent, and status 1 when there is one, so that a
+# typo stops the run before any agent spends tokens. The model names themselves are claude's to check.
+check_models() {
+  local v a known bad=0
+  for v in $(compgen -v FACTORY_MODEL_); do
+    [ -n "${!v}" ] || continue
+    known=
+    for a in $EFFORT_AGENTS; do [ "$(model_var "$a")" != "$v" ] || known=1; done
+    [ -n "$known" ] || { echo "$v names no agent; the agents are: $EFFORT_AGENTS"; bad=1; }
+  done
+  return $bad
+}
+
 # tool_names <allowed tools>: the tools an agent is given (claude --tools), the names its --allowedTools rules use;
 # Edit rules cover Write too. Every tool definition is sent with every request of a session, so a tool the agent
 # may not use costs tokens on each turn for nothing: with all of them, they outweigh the rest of a small change.
@@ -475,15 +507,16 @@ PROMPT_CACHE_TTL=${FACTORY_PROMPT_CACHE_TTL:-5m}
 # run_agent <prompt name> <tool profile> [extra context]
 # Every stage is a fresh, independent Claude process: no shared context between roles.
 run_agent() {
-  local name=$1 profile=$2 extra=${3:-} tools denied prompt effort names
+  local name=$1 profile=$2 extra=${3:-} tools denied prompt effort names model
   tools=$(tools_for "$profile")
   effort=$(effort_for "$name")
+  model=$(model_for "$name")
   denied=$(denied_for "$profile")
   prompt="$(stage_prompt "$name")
 $(run_context)
 $extra"
   names=$(tool_names "$tools")
-  log "agent $name ($profile, effort $effort)"
+  log "agent $name ($profile, $model, effort $effort)"
   # The agent never sees the GitHub token, and Claude Code scrubs its own credentials from the environment
   # of the commands it runs (CLAUDE_CODE_SUBPROCESS_ENV_SCRUB). The scrub forces the default permission mode,
   # so the agent only gets what --allowedTools grants.
@@ -491,7 +524,7 @@ $extra"
   env -u GH_TOKEN -u GITHUB_TOKEN -u FACTORY_GH_TOKEN CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1 \
     CLAUDE_CODE_PROMPT_CACHE_TTL="$PROMPT_CACHE_TTL" \
   claude -p "$prompt" \
-    --model "$MODEL" --effort "$effort" --max-turns "$MAX_TURNS" \
+    --model "$model" --effort "$effort" --max-turns "$MAX_TURNS" \
     --tools "$names" --strict-mcp-config \
     --allowedTools "$tools" --disallowedTools "$denied" \
     --output-format json >"$LOG_DIR/$name.json" 2>"$LOG_DIR/$name.err" \

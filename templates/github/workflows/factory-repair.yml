@@ -34,6 +34,7 @@ jobs:
       FACTORY_MODEL: ${{ vars.FACTORY_MODEL }}
       FACTORY_EFFORT: ${{ vars.FACTORY_EFFORT }}
       FACTORY_EFFORT_REPAIR: ${{ vars.FACTORY_EFFORT_REPAIR }}
+      FACTORY_MODEL_REPAIR: ${{ vars.FACTORY_MODEL_REPAIR }}
     steps:
       - uses: actions/checkout@v7
         with:
