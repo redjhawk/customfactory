@@ -8,6 +8,7 @@ WORK=${E2E_WORK:-$(mktemp -d)}; [ -n "${E2E_WORK:-}" ] || trap 'pkill -f "^sleep
 PASS=0 FAILS=0
 ok() { PASS=$((PASS + 1)); printf '  ok   %s\n' "$1"; }
 ko() { FAILS=$((FAILS + 1)); printf '  FAIL %s\n' "$1"; }
+nope() { ! "$@"; }
 check() { local name=$1; shift; if "$@" >/dev/null 2>&1; then ok "$name"; else ko "$name"; fi; }
 G() { git -c user.name=t -c user.email=t@t "$@"; }
 # Checks that do not appear count as none at once (no 60-second wait for a CI that this fixture does not have).
@@ -28,7 +29,8 @@ case "$1 $2" in
     if [[ " $* " == *" number,title,body,author,comments "* ]]; then
       echo '{"number":7,"title":"Add items to the cart","body":"As a shopper I want to add items.","author":{"login":"owner"},"comments":[]}'
     elif [[ " $* " == *" title "* ]]; then echo "Add items to the cart"
-    elif [[ " $* " == *" state "* ]]; then cat "$GHLOG.state" 2>/dev/null || echo OPEN; fi ;;
+    elif [[ " $* " == *" state "* ]]; then cat "$GHLOG.state" 2>/dev/null || echo OPEN
+    elif [[ " $* " == *" labels "* ]]; then cat "$GHLOG.labels" 2>/dev/null || true; fi ;;
   "issue comment") cat >>"$GHLOG" ;;
   "pr list") ;;
   "pr create") echo "https://github.com/owner/repo/pull/12" ;;
@@ -161,6 +163,17 @@ check "the tests are written and locked again" test "$(git log --all --format=%s
 check "and the change is merged afterwards" grep -q '^gh pr merge 12' "$GHLOG"
 check "the developer is pointed at the earlier implementation after the reset" grep -q 'An earlier implementation of this change is in commit' "$GHLOG.dev"
 check "the project's skills reach the agents' prompts (a config.sh that leaves every skill setting unset)" grep -qF '.agents/skills/shop-style/SKILL.md' "$GHLOG.dev"
+
+echo "a small change (label factory:small)"
+echo factory:small >"$GHLOG.labels"; : >"$GHLOG"
+if FACTORY_LOG_DIR=$WORK/logs16 FACTORY_SECURITY=0 .factory/core/bin/factory run 16 >"$WORK/run16.log" 2>&1; then ok "the run ends without error"
+else ko "the run ends without error"; tail -30 "$WORK/run16.log"; fi
+rm -f "$GHLOG.labels"
+check "it writes no use cases" nope grep -q 'agent usecases' "$WORK/run16.log"
+check "and no technical specification" nope grep -q 'agent techspec' "$WORK/run16.log"
+check "but the test cases, the tests and the code" bash -c "grep -q 'agent testcases' '$WORK/run16.log' && grep -q 'agent tests' '$WORK/run16.log' && grep -q 'agent implement' '$WORK/run16.log'"
+check "and is merged" grep -q '^gh pr merge 12' "$GHLOG"
+check "a change without the label writes both" bash -c "grep -q 'agent usecases' '$WORK/run.log' && grep -q 'agent techspec' '$WORK/run.log'"
 
 echo "a reviewer whose write is refused runs again"
 echo nowrite >"$GHLOG.mode"; : >"$GHLOG"; rm -f "$GHLOG.nowrite" "$GHLOG.reviewer"

@@ -166,6 +166,16 @@ Six agents now run on Sonnet by default, at about half the cost: `usecases`, `te
 - **To keep everything on Opus**: set `FACTORY_MODEL=claude-opus-5-5`, or one agent at a time: `FACTORY_MODEL_TECHSPEC=claude-opus-5-5`.
 - **You edited `factory.yml`, `factory-repair.yml` or `factory-tickets.yml`**: merge their new `FACTORY_MODEL_<AGENT>` lines by hand (the update writes `<file>.factory-new`), or repository variables of those names do not reach the agents. `config.sh` works without them.
 
+### Small changes
+
+An issue labelled `factory:small` now skips the use cases and the technical specification. Nothing to do to keep the previous behaviour. To use it, create the label once:
+
+```sh
+gh label create factory:small --color C2E0C6 --description "Agent factory: no use cases or technical specification"
+```
+
+**A label of your own named `factory:small`?** Rename it before merging the update, or set `FACTORY_SMALL_LABEL` in `.factory/config.sh` to another name.
+
 ## What an update changes, and what it never does
 
 | Files | On update |

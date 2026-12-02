@@ -38,6 +38,7 @@ load_config() {
   FACTORY_API_CONTRACT=${FACTORY_API_CONTRACT:-}
   FACTORY_LABEL=${FACTORY_LABEL:-ai-dev}
   FACTORY_SKIP_STAGES=${FACTORY_SKIP_STAGES:-}
+  FACTORY_SMALL_LABEL=${FACTORY_SMALL_LABEL:-factory:small}
   FACTORY_SKILL_DIRS=${FACTORY_SKILL_DIRS:-".agents/skills .claude/skills project-skills skills"}
   FACTORY_SKILL_EXCLUDE=${FACTORY_SKILL_EXCLUDE:-}
   FACTORY_SENSITIVE_PATTERN=${FACTORY_SENSITIVE_PATTERN:-'^$'}
@@ -168,7 +169,14 @@ verify_enabled() {
   stage_skipped verify && return 1
   if components_declared && [ -z "$COMPONENT" ]; then any_component_verifies; else declare -F project_start >/dev/null; fi
 }
-stage_skipped() { [[ " $FACTORY_SKIP_STAGES " == *" $1 "* ]]; }
+# stage_skipped <stage>: skipped for every change (FACTORY_SKIP_STAGES), or for this one. A change whose issue has
+# the label FACTORY_SMALL_LABEL (SMALL_CHANGE=1, read by factory.sh at the start of a run) skips the use cases and
+# the technical specification; with components it keeps the technical specification, which binds it to them.
+stage_skipped() {
+  [[ " $FACTORY_SKIP_STAGES " == *" $1 "* ]] && return 0
+  [ "${SMALL_CHANGE:-0}" = 1 ] || return 1
+  case $1 in usecases) return 0 ;; techspec) ! components_declared ;; *) return 1 ;; esac
+}
 
 # Files the factory never merges on its own. The core list protects the pipeline, the agents' instructions
 # (a prompt injection that persists) and CI; the project adds its own (FACTORY_SENSITIVE_PATTERN).

@@ -1117,6 +1117,10 @@ if [ "$stage" != "done" ] && [[ " ${STAGES[*]} " != *" $stage "* ]]; then
   die "state.json records the stage '$stage', which this version of the factory does not have (stages: ${STAGES[*]}). Set stage in $STATE to one of them, commit and push it, then run the factory again"
 fi
 refresh_issue_context
+# A small change (the owner's label FACTORY_SMALL_LABEL) skips the use cases and the technical specification.
+if gh issue view "$ISSUE" --json labels -q '.labels[].name' 2>/dev/null | grep -qxF "$FACTORY_SMALL_LABEL"; then
+  SMALL_CHANGE=1; log "#$ISSUE is labelled $FACTORY_SMALL_LABEL: no use cases$(components_declared || echo ' and no technical specification')"
+fi
 while :; do
   stage=$(state_get stage)
   [ "$stage" != "done" ] || { log "issue #$ISSUE is done"; break; }

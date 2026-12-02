@@ -35,6 +35,10 @@ Define `project_start` and the factory drives each change's feature path on the 
 
 Without `project_start` the stage is skipped. `FACTORY_SKIP_STAGES` also skips `usecases` and `techspec`.
 
+### Small changes: `FACTORY_SMALL_LABEL`
+
+`FACTORY_SKIP_STAGES` applies to every change. To skip `usecases` and `techspec` for one change, label its issue `factory:small` (`FACTORY_SMALL_LABEL`) before or during its run: a wording fix, a small rule, a change to one function, whose use cases and technical design add nothing to the issue. The specification, the test cases, the tests, the review and the verify stage still run. With components the technical specification still runs, since it binds the change to its components. On the evaluation fixture a small change costs 16 % less; on a real project, where the technical specification reads more code, more. Create the label once: `gh label create factory:small --color C2E0C6 --description "Agent factory: no use cases or technical specification"`.
+
 ## What each agent is sent
 
 Every request an agent makes resends its whole context, and Claude Code caches it. The factory keeps that context small:
