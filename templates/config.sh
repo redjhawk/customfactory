@@ -36,6 +36,7 @@ FACTORY_SENSITIVE_PATTERN='^(deploy/|infra/|Dockerfile$)'
 
 # ---- stages ----
 # FACTORY_SKIP_STAGES="usecases techspec"   # optional stages: usecases, techspec, verify
+# FACTORY_SMALL_LABEL=factory:small   # an issue with this label skips usecases and techspec (a small change)
 # Reasoning effort of the agents: low, medium (default), high, xhigh or max. One setting for all of them, and one
 # per agent that overrides it, named after the agent in capitals: SPEC USECASES TESTCASES TECHSPEC TESTS IMPLEMENT
 # VERIFY REVIEW_SPEC REVIEW_STANDARDS TRIAGE MERGE REPAIR TICKETS. Also repository variables of the same names.

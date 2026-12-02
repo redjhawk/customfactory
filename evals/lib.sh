@@ -210,7 +210,7 @@ pipeline_stub() {
 echo "gh \$*" >>"$EVAL_RUN_DIR/gh.log"
 case "\$1 \$2" in
   "repo view") echo owner/shop ;;
-  "issue view") if [[ " \$* " == *" title "* && " \$* " != *comments* ]]; then jq -r .title "$d/issue.json"; elif [[ " \$* " == *labels* ]]; then :; else jq . "$d/issue.json"; fi ;;
+  "issue view") if [[ " \$* " == *" title "* && " \$* " != *comments* ]]; then jq -r .title "$d/issue.json"; elif [[ " \$* " == *labels* ]]; then cat "$d/labels" 2>/dev/null || true; else jq . "$d/issue.json"; fi ;;
   "pr list") ;;
   "pr create") echo https://github.com/owner/shop/pull/12 ;;
   "pr view") echo OPEN ;;
