@@ -28,8 +28,9 @@ cd "$(git rev-parse --show-toplevel)"
 load_config
 for cmd in claude gh git jq ${FACTORY_REQUIRED_TOOLS[@]+"${FACTORY_REQUIRED_TOOLS[@]}"}; do command -v "$cmd" >/dev/null || die "$cmd is required"; done
 
-MODEL=${FACTORY_MODEL:-claude-opus-5-5}
+MODEL=$(model_for repair)
 efforts=$(check_efforts) || die "$efforts"
+models=$(check_models) || die "$models"
 EFFORT=$(effort_for repair)
 MAX_TURNS=${FACTORY_REPAIR_MAX_TURNS:-200}
 ATTEMPTS=${FACTORY_REPAIR_ATTEMPTS:-2}

@@ -25,10 +25,8 @@ cd "$(git rev-parse --show-toplevel)"
 load_config
 for cmd in claude gh git jq; do command -v "$cmd" >/dev/null || die "$cmd is required"; done
 
-# Read in lib.sh (the agent run, the issue context).
-# shellcheck disable=SC2034
-MODEL=${FACTORY_MODEL:-claude-opus-5-5}
 efforts=$(check_efforts) || die "$efforts"
+models=$(check_models) || die "$models"
 # shellcheck disable=SC2034
 MAX_TURNS=${FACTORY_TICKETS_MAX_TURNS:-60}
 MAX_TICKETS=${FACTORY_TICKETS_MAX:-12}

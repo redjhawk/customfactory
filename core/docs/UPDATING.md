@@ -158,6 +158,14 @@ An agent is now given only the tools its profile allows (`claude --tools`), and 
 
 `factory doctor` lists `FACTORY_PROMPT_CACHE_TTL` among the settings `config.sh` leaves at their default; that is expected.
 
+### Some agents run on Sonnet
+
+Six agents now run on Sonnet by default, at about half the cost: `usecases`, `testcases`, `techspec`, `review-standards`, `merge` and `tickets`, whose work a gate or a later agent checks. The others stay on Opus. `docs/CONFIGURATION.md` of the factory says why, with the evaluation results.
+
+- **You set `FACTORY_MODEL`** (in `config.sh` or as a repository variable): nothing changes, every agent keeps that model.
+- **To keep everything on Opus**: set `FACTORY_MODEL=claude-opus-5-5`, or one agent at a time: `FACTORY_MODEL_TECHSPEC=claude-opus-5-5`.
+- **You edited `factory.yml`, `factory-repair.yml` or `factory-tickets.yml`**: merge their new `FACTORY_MODEL_<AGENT>` lines by hand (the update writes `<file>.factory-new`), or repository variables of those names do not reach the agents. `config.sh` works without them.
+
 ## What an update changes, and what it never does
 
 | Files | On update |

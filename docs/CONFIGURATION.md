@@ -45,6 +45,21 @@ Every request an agent makes resends its whole context, and Claude Code caches i
 
 On the evaluation fixture, these three cut the cost of a whole run by more than half, with the same results; the saving is smaller on a runner with no MCP server configured.
 
+## Model: `FACTORY_MODEL`
+
+Each agent runs on a default model chosen by what a mistake of its costs:
+
+| Opus (`claude-opus-5-5`) | Sonnet (`claude-sonnet-5-5`), about half the cost |
+|---|---|
+| `spec`, `tests`, `implement`, `verify`, `review-spec`, `triage`, `repair`: their mistakes go on unchecked (the specification everything follows, the tests that lock, the code, what blocks a merge) | `usecases`, `testcases`, `techspec`, `review-standards`, `merge`, `tickets`: a gate or a later agent checks their work (the test cases gate, the reviews, triage, the suite after a merge, the owner for tickets) |
+
+On the evaluation scenarios, Sonnet passed every scenario of the agents in the second column 3 times out of 3, at 46–71 % less per scenario; it missed one run in 3 of `implement` asking for a dependency and of `verify` finding a broken flow, which is why those stay on Opus.
+
+- `FACTORY_MODEL` sets one model for every agent, in place of the defaults: `FACTORY_MODEL=claude-opus-5-5` runs everything on Opus, as before 0.7.
+- `FACTORY_MODEL_<AGENT>` sets one agent's model, and wins over both; the agents are named as for the effort below (`FACTORY_MODEL_REVIEW_STANDARDS`). A variable that names no agent stops the run before any agent starts.
+
+Set them in `.factory/config.sh` or as repository variables (the workflows pass them on). `factory doctor` prints the model of every agent. The supervisor's probe and ranking have their own (`FACTORY_MODEL`, `FACTORY_RANK_MODEL`).
+
 ## Reasoning effort: `FACTORY_EFFORT`
 
 Every agent runs with a reasoning effort (`claude --effort`): `low`, `medium`, `high`, `xhigh` or `max`. More effort thinks longer before acting: it catches more, and costs more tokens, time and account limit.

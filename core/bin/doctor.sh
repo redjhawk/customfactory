@@ -66,6 +66,11 @@ if problems=$(check_efforts); then
 else
   while IFS= read -r line; do err "$line"; done <<<"$problems"
 fi
+if problems=$(check_models); then
+  ok "models: $(for a in $EFFORT_AGENTS; do printf '%s=%s ' "$a" "$(model_for "$a")"; done)"
+else
+  while IFS= read -r line; do err "$line"; done <<<"$problems"
+fi
 
 section "Tools"
 for t in $(printf '%s\n' git jq gh claude sha256sum node ${FACTORY_REQUIRED_TOOLS[@]+"${FACTORY_REQUIRED_TOOLS[@]}"} | awk '!seen[$0]++'); do
