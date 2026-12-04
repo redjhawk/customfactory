@@ -240,6 +240,7 @@ test('only issues of trusted authors that never were in the factory and are not 
     issue(5, { labels: [HOLD_LABEL] }), issue(6, { labels: ['wontfix'] }), issue(7, { labels: ['question'] }),
     issue(8, { labels: ['factory-infra'] }), issue(9, { labels: ['bug', 'priority:high'] }),
     issue(10, { labels: ['type:request'] }), issue(11, { labels: ['type:use-case'] }), issue(12, { labels: ['type:technical'] }),
+    issue(13, { labels: ['factory-update'] }),
   ];
   assert.deepEqual(launchCandidates(issues, ['owner']).candidates.map((i) => i.number), [1, 9, 11, 12], 'a request is a parent: its use cases are developed');
 });
