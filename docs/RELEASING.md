@@ -2,6 +2,16 @@
 
 For maintainers of this repository. Projects install and update from releases (see [UPDATING.md](../core/docs/UPDATING.md)), so a release is a promise: what it ships was tested, its checksum is published, and its notes say what a project must do.
 
+## Automatic releases (this repository runs its own factory)
+
+This repository has the factory installed (`.factory/`), so issues labelled `ai-dev` are built by it, and every change it merges is a release:
+
+1. **The implement agent chooses the step** (`.factory/local/prompts/implement.md`): it raises `core/VERSION` by one patch, minor or major step from the compatibility rules below, and writes the changelog entry. The spec reviewer checks that the step is not too small (`.factory/local/prompts/review-spec.md`), and the `green` gate (`.factory/local/gates.sh`) checks it is exactly one step above `main` with a matching entry.
+2. **`auto-release.yml`** runs when a merge into `main` changes `core/VERSION`: the offline tests, then every evaluation scenario 3 times. Only if all pass does it push the tag `vX.Y.Z` (with `FACTORY_TOKEN`, so that `release.yml` starts), and step 5 below publishes the release.
+3. **When evaluations fail** (or an agent hit a usage limit), nothing is released and the run fails: fix the cause through a new issue, whose own version step supersedes the unreleased one, or re-run `auto-release` from the Actions tab once the limit resets.
+
+The manual steps below still work for a release made by hand.
+
 ## Steps
 
 1. **Evaluate.** Run the behavioural evaluations on `main`, several times each: `evals/run.sh --runs 3 --jobs 6`. Every scenario at its bar. (Pull requests ran the scenarios they concern; a release runs all of them on the combination.)
