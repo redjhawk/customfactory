@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.1 — 2026-12-04
+
+### Upgrade notes
+
+- With `FACTORY_COMPONENTS`, a `project_setup` defined in `.factory/local/gates.sh` to prepare every component by hand is no longer needed: `factory setup` now does it. You may remove it.
+
+### Changes
+
+- `factory setup` (the workflow's *Prepare* step) runs every component's `project_setup` in declaration order when `FACTORY_COMPONENTS` is declared, each with its own settings, after a line `==> setup: <name>`. It ran none before, so a component whose suite runs offline had no dependencies on the runner. A failing component stops setup with an error naming it. Flat projects are unchanged.
+
 ## 0.8.0 — 2026-12-04
 
 ### Upgrade notes

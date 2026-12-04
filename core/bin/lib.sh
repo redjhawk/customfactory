@@ -136,6 +136,18 @@ activate_component() {
   declare -F project_tests >/dev/null || die "component $1 must define project_tests (its whole suite) in component_${1//-/_}"
 }
 
+# setup_project: prepares the runner (factory setup). Flat: project_setup. With components: every component's
+# project_setup in declaration order, each in a subshell bound to its component; the first failure stops.
+setup_project() {
+  if ! components_declared; then project_setup; return; fi
+  local c rc
+  for c in $(component_names); do
+    echo "==> setup: $c"
+    rc=0; ( activate_component "$c" && project_setup ) || rc=$?
+    [ "$rc" -eq 0 ] || { echo "ERROR: project_setup of component $c failed (status $rc)" >&2; return 1; }
+  done
+}
+
 # components_summary: one line per component, its root, stack and tests, for agents that choose between them.
 components_summary() {
   local c
