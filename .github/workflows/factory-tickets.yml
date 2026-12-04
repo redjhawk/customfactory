@@ -1,0 +1,73 @@
+# Agent factory tickets (.factory/core/bin/tickets.sh): splits the owner's request into use-case issues when the
+# owner labels it with FACTORY_TICKETS_LABEL (factory:tickets). An agent writes the use cases to a file, without any
+# token; the script publishes them with FACTORY_TOKEN, so they are authored by the owner and the factory follows
+# their bodies. Issues created with this workflow's own GITHUB_TOKEN would be authored by github-actions, which the
+# factory never takes instructions from: without FACTORY_TOKEN the job fails and creates nothing.
+# Installed by the agent factory installer. Local edits are kept on update (the new version goes to *.factory-new).
+#
+# Repository settings: secrets FACTORY_TOKEN (issues: read and write) and CLAUDE_CODE_OAUTH_TOKEN;
+# variables FACTORY_TICKETS_LABEL (factory:tickets), FACTORY_BASE_BRANCH (main), FACTORY_RUNNER (ubuntu-latest).
+name: factory-tickets
+run-name: "factory tickets #${{ github.event.issue.number || inputs.issue }}"
+on:
+  issues:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      issue: {description: 'Request issue number', required: true}
+jobs:
+  tickets:
+    if: >-
+      github.actor == github.repository_owner && (
+        github.event_name == 'workflow_dispatch' ||
+        github.event.label.name == (vars.FACTORY_TICKETS_LABEL || 'factory:tickets'))
+    concurrency:
+      group: factory-tickets-${{ github.event.issue.number || inputs.issue }}
+      cancel-in-progress: false
+    runs-on: ${{ vars.FACTORY_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: write # only to report a missing FACTORY_TOKEN on the request
+    env:
+      ISSUE: ${{ github.event.issue.number || inputs.issue }}
+      GH_TOKEN: ${{ secrets.FACTORY_TOKEN }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      FACTORY_MODEL: ${{ vars.FACTORY_MODEL }}
+      FACTORY_MAX_BUDGET_USD: ${{ vars.FACTORY_MAX_BUDGET_USD }}
+      FACTORY_EFFORT: ${{ vars.FACTORY_EFFORT }}
+      FACTORY_EFFORT_TICKETS: ${{ vars.FACTORY_EFFORT_TICKETS }}
+      FACTORY_MODEL_TICKETS: ${{ vars.FACTORY_MODEL_TICKETS }}
+    steps:
+      - name: FACTORY_TOKEN
+        if: env.GH_TOKEN == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          msg="The secret FACTORY_TOKEN is not set, so no use case was created: issues created with the workflow's own token are authored by github-actions, and the factory never follows their bodies. Add FACTORY_TOKEN (the owner's token, Issues: read and write; see docs/GITHUB.md of the agent factory), then label the request again."
+          echo "::error::$msg"
+          gh issue comment "$ISSUE" -R "$GITHUB_REPOSITORY" --body "$msg" || true
+          exit 1
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ vars.FACTORY_BASE_BRANCH || 'main' }}
+          persist-credentials: false
+      - name: Tools
+        run: |
+          command -v claude >/dev/null || npm install -g "@anthropic-ai/claude-code@${{ vars.FACTORY_CLAUDE_VERSION || 'latest' }}"
+          if ! command -v bwrap >/dev/null || ! command -v socat >/dev/null; then sudo apt-get update -q && sudo apt-get install -y -q bubblewrap socat; fi
+          echo "FACTORY_LOG_DIR=$RUNNER_TEMP/factory-logs" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/factory-logs"
+      - name: Tickets
+        run: .factory/core/bin/factory tickets "$ISSUE"
+      # Runs whatever happened, so the owner can label the request again to retry.
+      - name: Remove the trigger label
+        if: always() && github.event_name == 'issues'
+        run: gh issue edit "$ISSUE" --remove-label "${{ vars.FACTORY_TICKETS_LABEL || 'factory:tickets' }}" || true
+      - name: Agent logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: factory-tickets-logs-${{ env.ISSUE }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/factory-logs
+          if-no-files-found: ignore
