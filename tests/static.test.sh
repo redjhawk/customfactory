@@ -2,6 +2,7 @@
 # Static checks of the factory's text: skills, prompts and documentation agree with each other and with the code.
 # Offline and free; the behaviour of the text is measured by evals/ (real agents).
 set -uo pipefail
+unset -v FACTORY_HOME # the evaluation fixtures load their own config, not the caller's factory (docs/adr/0005)
 
 ROOT=$(cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$ROOT" || exit 1
