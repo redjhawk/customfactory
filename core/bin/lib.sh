@@ -262,8 +262,35 @@ changed_files() { # changed_paths that still exist
   local f; changed_paths "$@" | while IFS= read -r f; do [ -e "$f" ] && printf '%s\n' "$f"; done; return 0
 }
 
-# drop_placeholders: removes the sandbox placeholders an agent run left in the worktree (#64). Not implemented yet.
-drop_placeholders() { return 0; }
+# drop_placeholders: removes the sandbox placeholders an agent run left in the worktree (#64). Claude Code's
+# sandbox creates an empty read-only file for each protected path that does not exist. A placeholder is an
+# untracked, not ignored, regular file of 0 bytes without owner write permission, whatever its name. One that
+# cannot be removed is kept out of git through a block of the clone's exclude file, which the next call strips.
+PLACEHOLDER_MARK='# agent-factory placeholders'
+drop_placeholders() {
+  local exclude p
+  exclude=$(git rev-parse --git-path info/exclude)
+  if [ -f "$exclude" ] && grep -qxF "$PLACEHOLDER_MARK" "$exclude"; then
+    awk -v m="$PLACEHOLDER_MARK" '$0 == m { exit } { print }' "$exclude" >"$exclude.tmp" && mv "$exclude.tmp" "$exclude"
+  fi
+  while IFS= read -r -d '' p; do
+    [ -n "$(find -P "./$p" -maxdepth 0 -type f -size 0 ! -perm -u+w 2>/dev/null)" ] || continue
+    rm -f -- "$p" 2>/dev/null || true
+    if [ ! -e "$p" ] && [ ! -L "$p" ]; then
+      log "removed sandbox placeholder $p"
+    else
+      log "could not remove sandbox placeholder $p"
+      exclude_placeholder "$exclude" "$p"
+    fi
+  done < <(git ls-files -z -o --exclude-standard)
+  return 0
+}
+
+exclude_placeholder() { # exclude_placeholder <exclude file> <path>: root-anchored, glob characters escaped
+  mkdir -p "$(dirname -- "$1")"
+  grep -qxF "$PLACEHOLDER_MARK" "$1" 2>/dev/null || printf '%s\n' "$PLACEHOLDER_MARK" >>"$1"
+  printf '/%s\n' "$(sed 's/[][*?\\]/\\&/g' <<<"$2")" >>"$1"
+}
 
 # ---- GitHub ----
 
@@ -533,7 +560,7 @@ PROMPT_CACHE_TTL=${FACTORY_PROMPT_CACHE_TTL:-5m}
 # run_agent <prompt name> <tool profile> [extra context]
 # Every stage is a fresh, independent Claude process: no shared context between roles.
 run_agent() {
-  local name=$1 profile=$2 extra=${3:-} tools denied prompt effort names model
+  local name=$1 profile=$2 extra=${3:-} tools denied prompt effort names model rc=0
   tools=$(tools_for "$profile")
   effort=$(effort_for "$name")
   model=$(model_for "$name")
@@ -554,8 +581,9 @@ $extra"
     --model "$model" --effort "$effort" --max-turns "$MAX_TURNS" \
     --tools "$names" --strict-mcp-config ${FACTORY_MAX_BUDGET_USD:+--max-budget-usd "$FACTORY_MAX_BUDGET_USD"} \
     --allowedTools "$tools" --disallowedTools "$denied" \
-    --output-format json >"$LOG_DIR/$name.json" 2>"$LOG_DIR/$name.err" \
-    || { agent_log "$name"; agent_failed "$name"; }
+    --output-format json >"$LOG_DIR/$name.json" 2>"$LOG_DIR/$name.err" || rc=$?
+  drop_placeholders # before anything checks or commits the agent's work, even a failed one's
+  [ "$rc" -eq 0 ] || { agent_log "$name"; agent_failed "$name"; }
   agent_log "$name"
   # claude -p can exit 0 with an error result (a usage limit among them): that agent failed too.
   if jq -e 'type == "object" and .is_error == true' "$LOG_DIR/$name.json" >/dev/null 2>&1; then agent_failed "$name"; fi
