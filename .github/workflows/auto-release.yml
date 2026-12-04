@@ -1,0 +1,67 @@
+# Automatic release: when a merge into main raises core/VERSION (every factory change does, see
+# .factory/local/prompts/implement.md), run every behavioural evaluation and, only if all pass, push the tag vX.Y.Z.
+# The tag starts release.yml, which runs the offline tests and publishes the release (docs/RELEASING.md).
+# The tag is pushed with FACTORY_TOKEN: a tag pushed with the workflow's GITHUB_TOKEN would not start release.yml.
+# A failed or skipped run releases nothing; run it again from the Actions tab (workflow_dispatch) on that commit.
+name: auto-release
+on:
+  push:
+    branches: [main]
+    paths: ['core/VERSION']
+  workflow_dispatch:
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: read
+    env:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.FACTORY_TOKEN }}
+      - uses: actions/setup-node@v7
+        with: {node-version: 22}
+      - name: Version
+        id: version
+        run: |
+          v=$(cat core/VERSION)
+          [[ $v =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::core/VERSION is '$v', not X.Y.Z"; exit 1; }
+          if git rev-parse -q --verify "refs/tags/v$v" >/dev/null; then
+            echo "::notice::v$v is already tagged: nothing to release"; echo "skip=1" >>"$GITHUB_OUTPUT"; exit 0
+          fi
+          grep -q "^## $v " CHANGELOG.md || { echo "::error::CHANGELOG.md has no entry for $v"; exit 1; }
+          echo "version=$v" >>"$GITHUB_OUTPUT"
+      - name: Tools
+        if: steps.version.outputs.skip != '1'
+        run: |
+          [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] || { echo "::error::CLAUDE_CODE_OAUTH_TOKEN is not set: the evaluations cannot run"; exit 1; }
+          sudo apt-get update -q && sudo apt-get install -y -q jq shellcheck bubblewrap socat
+          npm install -g @anthropic-ai/claude-code
+      - name: Offline tests
+        if: steps.version.outputs.skip != '1'
+        run: tests/run.sh
+      - name: Evaluations (every scenario, 3 runs)
+        if: steps.version.outputs.skip != '1'
+        run: |
+          rc=0; evals/run.sh --runs 3 --jobs 6 || rc=$?
+          [ "$rc" -ne 2 ] || { echo "::error::an agent could not run (usage limit or CLI): nothing released; run this workflow again later"; exit 1; }
+          [ "$rc" -eq 0 ] || { echo "::error::a scenario is below its bar: v${{ steps.version.outputs.version }} is not released"; exit 1; }
+      - name: Tag
+        if: steps.version.outputs.skip != '1'
+        run: |
+          v=${{ steps.version.outputs.version }}
+          git config user.name "${FACTORY_GIT_NAME:-agent-factory}"
+          git config user.email "${FACTORY_GIT_EMAIL:-agent-factory@users.noreply.github.com}"
+          git tag -a "v$v" -m "v$v" "$GITHUB_SHA"
+          git push origin "v$v"
+      - name: Results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: eval-results
+          path: evals/results
+          include-hidden-files: true
+          if-no-files-found: ignore
