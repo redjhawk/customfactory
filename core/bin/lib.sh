@@ -262,6 +262,9 @@ changed_files() { # changed_paths that still exist
   local f; changed_paths "$@" | while IFS= read -r f; do [ -e "$f" ] && printf '%s\n' "$f"; done; return 0
 }
 
+# drop_placeholders: removes the sandbox placeholders an agent run left in the worktree (#64). Not implemented yet.
+drop_placeholders() { return 0; }
+
 # ---- GitHub ----
 
 # Every factory comment starts with this marker; the factory workflow ignores comments containing it, so the
