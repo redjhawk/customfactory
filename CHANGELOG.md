@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.8.0 — 2026-12-04
+
+### Upgrade notes
+
+- `factory-update` now checks for a new release every day instead of every Monday.
+- New repository variable `FACTORY_UPDATES=auto`: the update pull request is merged by itself once its checks pass, unless files are left to merge by hand or a version in between has upgrade notes. The default (`pr`) keeps the previous behaviour. Read the warning in `core/docs/UPDATING.md` before turning it on.
+
+### Changes
+
+- Automatic factory updates (`FACTORY_UPDATES=auto`), and a daily check for new releases.
+- Each new release found opens an issue "Agent factory vX.Y.Z is available" (label `factory-update`) that announces the update and asks for your decision when one is needed; the update's pull request closes it. The supervisor never launches `factory-update` issues.
+
 ## 0.7.0 — 2026-12-02
 
 ### Changes

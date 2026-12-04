@@ -162,6 +162,11 @@ check "the manifest remembers where updates come from" grep -qx "# repo file://$
 check "the upgrade notes are shown" grep -q 'Set FACTORY_NEW_THING' "$WORK/last.log"
 check "the summary for the pull request has the versions and the notes" bash -c "grep -q 'to \*\*v9.9.9\*\*' '$WORK/summary.md' && grep -q 'FACTORY_NEW_THING' '$WORK/summary.md'"
 check "the update workflow is installed with the others" test -f "$R5/.github/workflows/factory-update.yml"
+# FACTORY_UPDATES=auto holds an update for a human on the summary's markers: keep them and the workflow in step.
+check "a release's own upgrade notes are marked for the automatic update to hold" grep -q '^#### Upgrade notes' "$WORK/summary.md"
+check "the update workflow holds on upgrade notes and on files to merge by hand" bash -c "grep -qF \"grep -q '^#### Upgrade notes'\" '$R5/.github/workflows/factory-update.yml' && grep -qF \"grep -q '^## To merge by hand'\" '$R5/.github/workflows/factory-update.yml'"
+check "the update workflow opens a notice issue that its pull request closes" bash -c "grep -qF 'gh issue create --title \"\$title\" --label factory-update' '$R5/.github/workflows/factory-update.yml' && grep -qF 'Closes #' '$R5/.github/workflows/factory-update.yml'"
+check "the update workflow merges only with FACTORY_UPDATES=auto" grep -qF "if: vars.FACTORY_UPDATES == 'auto'" "$R5/.github/workflows/factory-update.yml"
 check "every pre-existing skill and file is still unchanged" untouched "$R5"
 commit_all "$R5" update
 out=$(cd "$R5" && .factory/core/bin/factory update --check --repo "file://$REL" --ref v9.9.9)

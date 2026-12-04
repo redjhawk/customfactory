@@ -36,7 +36,7 @@ The manual steps below still work for a release made by hand.
    ```
 5. **The `release` workflow** checks that the tag, `core/VERSION` and the changelog agree, runs the offline tests, and publishes the GitHub release with `agent-factory-v0.3.0.tar.gz` (a `git archive` of the tag), `SHA256SUMS`, and the changelog entry as notes. Check the release page once it is done.
 
-Projects see it on the next Monday through their `factory-update` workflow, or at once with `factory update --check`.
+Projects see it the next day through their `factory-update` workflow (merged by itself where `FACTORY_UPDATES=auto`), or at once with `factory update --check`.
 
 ## Compatibility rules
 
