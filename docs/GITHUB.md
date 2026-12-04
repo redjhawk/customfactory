@@ -50,6 +50,7 @@ All optional (Settings → Secrets and variables → Actions → Variables):
 | `FACTORY_MAX_BUDGET_USD` | none | the most one agent session may spend; a session that reaches it stops the run for you (`agent-limit`). See [COSTS.md](COSTS.md) |
 | `FACTORY_EFFORT` | `medium` | the reasoning effort of every agent: `low`, `medium`, `high`, `xhigh` or `max` |
 | `FACTORY_EFFORT_<AGENT>` | `FACTORY_EFFORT` | one agent's effort, overriding the global one: `SPEC`, `USECASES`, `TESTCASES`, `TECHSPEC`, `TESTS`, `IMPLEMENT`, `VERIFY`, `REVIEW_SPEC`, `REVIEW_STANDARDS`, `TRIAGE`, `MERGE`, `REPAIR`, `TICKETS` (see [CONFIGURATION.md](CONFIGURATION.md#reasoning-effort-factory_effort)) |
+| `FACTORY_UPDATES` | `pr` | the daily `factory-update` workflow: `pr` opens an update pull request for you, `auto` also merges it once its checks pass (not when something needs a human), `off` stops it ([UPDATING.md](../core/docs/UPDATING.md)) |
 | `FACTORY_TICKETS_LABEL` | `factory:tickets` | the label that starts factory-tickets.yml on a request |
 | `FACTORY_CLAUDE_VERSION` | `latest` | the Claude Code version the workflows install; pin it so a new release changes your agents only when you decide |
 | `FACTORY_GIT_NAME`, `FACTORY_GIT_EMAIL` | `agent-factory` | the author of the factory's commits |

@@ -75,7 +75,7 @@ The installer's guarantees, each covered by [tests/install.test.sh](tests/instal
 
 ## Update
 
-A project updates the factory through a pull request: the `factory-update` workflow checks the latest release every Monday and opens one, with the upgrade notes and anything left to merge by hand; or run `.factory/core/bin/factory update` yourself. Files you edited are merged (three-way, with the installed version as the base), your `config.sh` and `local/` are never touched, and changes in flight resume with the new version. The full guide is [core/docs/UPDATING.md](core/docs/UPDATING.md); releasing a version is [docs/RELEASING.md](docs/RELEASING.md).
+A project updates the factory through a pull request: the `factory-update` workflow checks the latest release every day and opens one (and merges it itself with `FACTORY_UPDATES=auto`), with the upgrade notes and anything left to merge by hand; or run `.factory/core/bin/factory update` yourself. Files you edited are merged (three-way, with the installed version as the base), your `config.sh` and `local/` are never touched, and changes in flight resume with the new version. The full guide is [core/docs/UPDATING.md](core/docs/UPDATING.md); releasing a version is [docs/RELEASING.md](docs/RELEASING.md).
 
 After an update, a version's one-off data migrations run with `.factory/core/bin/factory migrate` (0.4.0: `migrate titles`, which gives existing issues the titles that say where they come from); the upgrade notes say when there is one.
 
