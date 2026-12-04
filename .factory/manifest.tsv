@@ -1,5 +1,6 @@
 # agent factory manifest: the files and blocks the installer manages (kind, path, sha256 as installed)
 # version 0.7.0
+# repo https://github.com/redjhawk/customfactory
 # source /home/redjhawk/src/customfactory@v0.7.0
 file	.factory/core/bin/doctor.sh	307f325874fb566051fcb98a54a40ad16653f6f5b8197616f7dd625f9c22372f
 file	.factory/core/bin/factory	5a45699d81c9d527e103ff79bc08c855ff08f80f0c7f7d8103e4b8572bbb2453
