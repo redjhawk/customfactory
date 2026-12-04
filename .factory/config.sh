@@ -12,18 +12,22 @@ FACTORY_DOCS=docs                   # specifications/, use-cases/, changes/, adr
 # FACTORY_API_CONTRACT=API.md       # a canonical API contract file the spec stages keep current (optional)
 
 # ---- the project, as the agents see it ----
-FACTORY_STACK="describe the stack here, e.g. TypeScript + Node backend, React frontend, PostgreSQL"
-FACTORY_TEST_HINT="npm test, npm run build"   # the commands the agents run, in words
-FACTORY_REQUIRED_TOOLS=(node npm)  # checked before a run
+FACTORY_STACK="The agent factory itself: bash 4 scripts (core/bin, install.sh, tools), a Node 22 supervisor (core/bin/supervisor.mjs), Markdown stage prompts (core/prompts) and skills (skills/), offline tests in tests/ (bash + node --test), behavioural evals in evals/. Released as vX.Y.Z from core/VERSION and CHANGELOG.md."
+FACTORY_TEST_HINT="tests/run.sh (all offline tests); bash tests/<name>.test.sh for one file; node --test tests/*.test.mjs"
+FACTORY_REQUIRED_TOOLS=(bash git jq node sha256sum)  # checked before a run
+
+# This repository's skills/ folder is the factory's product source, not skills for its own agents: keep it out of
+# the skill folders, so agents can edit it and it is not listed in their prompts.
+FACTORY_SKILL_DIRS=".agents/skills .claude/skills"
 
 # Paths the test author and the developer may edit (Claude Code Edit globs). Sensitive paths are refused.
-FACTORY_CODE_PATHS=("src/**" "tests/**")
+FACTORY_CODE_PATHS=("core/**" "skills/**" "templates/**" "tools/**" "tests/**" "evals/**" "examples/**" "install.sh" "CHANGELOG.md" "README.md")
 # Commands they may run (Claude Code Bash rules). Nothing else runs.
-FACTORY_CODE_COMMANDS=("Bash(npm test:*)" "Bash(npm run build)" "Bash(npx vitest:*)")
+FACTORY_CODE_COMMANDS=("Bash(tests/run.sh)" "Bash(bash tests/:*)" "Bash(node --test:*)" "Bash(bash -n:*)" "Bash(shellcheck:*)" "Bash(evals/run.sh --setup-only:*)")
 # Test files (extended regex): locked after the TDD red gate.
-FACTORY_TEST_FILE_PATTERN='(\.(test|spec)\.[cm]?[jt]sx?)$'
+FACTORY_TEST_FILE_PATTERN='^tests/.*\.test\.(sh|mjs)$'
 # Files the gates execute that must not change after the red gate either (globs), e.g. the test runner config.
-FACTORY_LOCKED_EXTRA=("vitest.config.*" "playwright.config.*")
+FACTORY_LOCKED_EXTRA=("tests/run.sh")
 
 # ---- what the factory never merges on its own ----
 # Always protected: CI, the factory, agent instructions and skills, dependency manifests. Add your own (regex):
@@ -60,10 +64,10 @@ FACTORY_SENSITIVE_PATTERN='^(deploy/|infra/|Dockerfile$)'
 # ---- commands (bash functions) ----
 
 # Install dependencies (CI, and the base-branch check in a fresh worktree).
-project_setup() { npm ci; }
+project_setup() { :; }   # nothing to install: bash, jq and node come with the runner
 
 # The whole suite: it must fail at the TDD red gate and pass at the green gate. Runs without credentials.
-project_tests() { npm test && npm run build; }
+project_tests() { tests/run.sh; }
 
 # Extra checks on the new tests before they are locked (formatting, the runner lists them). $1: the test files.
 # project_red_checks() { :; }
