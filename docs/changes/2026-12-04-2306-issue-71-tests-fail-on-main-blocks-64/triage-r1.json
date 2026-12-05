@@ -1,0 +1,23 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": false,
+    "reason": "TC-014 asks for exactly this: 'a deliberately broken fixture assertion in a temporary copy of a test file' (testcases.md, technical.md:49), and the sed matches tests/gates.test.sh:89 today, so the test proves its case. If that line is reworded the sed becomes a no-op and TC-014 fails loudly (no FAIL line, rc 0); it cannot pass falsely. This is fragility, not a bug.",
+    "followup": "note",
+    "todo": "**Problem:** `tests/environment.test.sh:266` breaks a copy of `tests/gates.test.sh` with a `sed` tied to the exact text of its line 89 (`\"Bash(npm test:*) \"$`). If that line is reworded, the sed does nothing and TC-014 fails with a misleading message.\n\n**Suggested work:** after the sed, check that the copy really differs (`cmp -s`) and fail with a clear message if it does not. Or inject the failure through a stub test file in `$COPY/tests` that prints `  FAIL <name>` and exits 1. Keep TC-014's intent: a real failure is named and the exit status is non-zero."
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "True: eval_fixture (line 148), eval_repair (line 187) and the pipeline_home block (line 166) repeat the same subshell setup. It is a duplication in test code, with no effect on correctness.",
+    "followup": "note",
+    "todo": "**Problem:** `tests/environment.test.sh:148-200` repeats the eval subshell setup three times (mkdir, cd, FACTORY_HOME unset/export, EVAL_RUN_DIR, source `evals/lib.sh`).\n\n**Suggested work:** extract one helper `in_eval_dir <dir> <home> <action...>` and use it in `eval_fixture`, `eval_repair` and the `pipeline_home` block."
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "suite() and one() at tests/environment.test.sh:39-49 differ only in the command they run. It is a small style nit: the two helpers are short and clear.",
+    "followup": "note",
+    "todo": "**Problem:** `suite()` and `one()` in `tests/environment.test.sh:39-49` repeat the same env, redirect and rc lines.\n\n**Suggested work:** make `suite` call a shared `run_under <name> <cmd...>` helper, or make it a thin wrapper over `one`."
+  }
+]
