@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # factory tickets: splits a request into use cases published with the owner's token. Offline: stub gh and claude.
 set -euo pipefail
+# The tests build their own repositories: a FACTORY_HOME exported by a factory run (its own config.sh) must not leak into them.
+unset -v FACTORY_HOME
 
 ROOT=$(cd -- "$(dirname -- "$0")/.." && pwd)
 WORK=$(mktemp -d); [ -n "${KEEP:-}" ] || trap 'rm -rf "$WORK"' EXIT
