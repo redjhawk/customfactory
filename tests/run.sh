@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Every test of the agent factory. Offline: no GitHub, no Claude.
 set -uo pipefail
+# The tests build their own repositories: a FACTORY_HOME exported by a factory run (its own config.sh) must not leak into them.
+unset -v FACTORY_HOME
 cd "$(dirname -- "$0")/.." || exit 1
 rc=0
 for f in install.sh core/bin/*.sh core/bin/factory tests/*.sh evals/*.sh evals/scenarios/*/scenario.sh; do bash -n "$f" || { echo "syntax error: $f"; rc=1; }; done
