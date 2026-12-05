@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Monorepos: components declared in config.sh (FACTORY_COMPONENTS). Offline, with stub `gh` and `claude`, like e2e.
 set -euo pipefail
+unset -v FACTORY_HOME # the throw-away repository loads its own config, not the caller's factory (docs/adr/0005)
 
 ROOT=$(cd -- "$(dirname -- "$0")/.." && pwd)
 WORK=$(mktemp -d); [ -n "${KEEP:-}" ] || trap 'pkill -f "^sleep 6[0]$" 2>/dev/null || true; rm -rf "$WORK"' EXIT

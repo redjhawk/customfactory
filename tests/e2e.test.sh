@@ -2,6 +2,7 @@
 # End-to-end run of factory.sh, from an issue to the merge, with stub `gh` and `claude` commands.
 # Offline: a bare repository is the origin; the stub agent writes what each stage asks for.
 set -euo pipefail
+unset -v FACTORY_HOME # the throw-away repository loads its own config, not the caller's factory (docs/adr/0005)
 
 ROOT=$(cd -- "$(dirname -- "$0")/.." && pwd)
 WORK=${E2E_WORK:-$(mktemp -d)}; [ -n "${E2E_WORK:-}" ] || trap 'pkill -f "^sleep 6[0]$" 2>/dev/null || true; rm -rf "$WORK"' EXIT; mkdir -p "$WORK"

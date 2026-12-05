@@ -12,6 +12,7 @@ G() { git -c user.name=eval -c user.email=eval@example.com "$@"; }
 # main, and the work branch ai-dev/issue-1 checked out. Sets REPO, CHANGE_DIR and the factory variables.
 fixture_shop() {
   local here=$PWD
+  unset -v FACTORY_HOME # the fixture loads its own .factory/config.sh, not the caller's factory (docs/adr/0005)
   git init -q --bare "$here/origin.git"
   cp -r "$EVALS_DIR/fixture/shop" "$here/repo"
   cd "$here/repo"

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tests of lib.sh and gates.sh on a throw-away repository with an origin. Offline: no GitHub, no Claude.
 set -euo pipefail
+unset -v FACTORY_HOME # the throw-away repository loads its own config, not the caller's factory (docs/adr/0005)
 
 ROOT=$(cd -- "$(dirname -- "$0")/.." && pwd)
 WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT

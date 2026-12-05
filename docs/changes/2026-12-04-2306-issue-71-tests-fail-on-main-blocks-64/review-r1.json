@@ -1,0 +1,26 @@
+[
+  {
+    "file": "tests/environment.test.sh",
+    "line": 266,
+    "category": "test",
+    "body": "The TC-014 check mutates another test file with a `sed` regex tied to the exact source text of tests/gates.test.sh (`\"Bash(npm test:*) \"$`). Any rewording of that line silently makes the sed a no-op and the 'real failure still fails' check then fails for an unrelated reason (coupled to implementation of a sibling test). Suggested fix: inject the failure through something the test owns, e.g. a stub test file in $COPY/tests that prints a `  FAIL <name>` line and exits 1, and assert run.sh propagates it.",
+    "axis": "standards",
+    "id": "R1-01"
+  },
+  {
+    "file": "tests/environment.test.sh",
+    "line": 187,
+    "category": "simplify",
+    "body": "eval_fixture and eval_repair duplicate the same subshell scaffold (mkdir, cd, unset/export FACTORY_HOME, EVAL_RUN_DIR, source evals/lib.sh with shellcheck directive, setup with failure echo). Extract one helper taking the action to run; the same scaffold appears again in the pipeline_home block.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "tests/environment.test.sh",
+    "line": 39,
+    "category": "nit",
+    "body": "suite() and one() differ only in the command run; a single helper `run_under <name> <cmd...> -- VAR=value` would remove the duplicated env/redirect/rc lines.",
+    "axis": "standards",
+    "id": "R1-03"
+  }
+]

@@ -1,0 +1,9 @@
+[
+  {
+    "id": "R2-01",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Verified: bbed5c8 sent the PR back because both `test` jobs of ci.yml failed, and the only code change since (da811ee) is the date of the 0.8.1 CHANGELOG entry. No step of ci.yml (Tools, Shellcheck, tests/run.sh) and no test reads that date, so the CI failure is not addressed and FR-TESTSUITE-001 (same result in CI) is still unmet. The developer must find the failing step in the job log (Shellcheck on the new tests/environment.test.sh and evals/lib.sh, a timeout, or a test) and fix its cause. If the cause turns out to be in a locked test file, write it up as such.",
+    "followup": "none"
+  }
+]
