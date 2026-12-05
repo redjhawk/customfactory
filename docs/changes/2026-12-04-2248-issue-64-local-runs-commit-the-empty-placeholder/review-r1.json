@@ -1,0 +1,26 @@
+[
+  {
+    "file": "core/bin/lib.sh",
+    "line": 274,
+    "category": "bug",
+    "body": "Technical spec, 'Unremovable placeholders': 'Step 1 of the next call strips from that marker line to the end of the file, so the entries never outlive the stage that made them.' The exclude file (`.git/info/exclude`) belongs to the owner, and the issue's own workaround tells owners to add lines to it. The block has no end marker and the awk keeps only what comes before `# agent-factory placeholders`. So when an unremovable placeholder adds the block, and the owner then appends their own exclude lines (for example the workaround list from the issue), the next agent run silently deletes those lines. The factory should strip only its own entries, never the owner's data. Suggested fix: close the block with an end marker (for example `# end agent-factory placeholders`) and strip only from the start marker to the end marker. Then add a test case to placeholders.test.sh where a line appended after the block survives the next `drop_placeholders`.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "core/bin/lib.sh",
+    "line": 274,
+    "category": "readability",
+    "body": "The awk that strips the exclude block keeps only the lines before the mark and drops everything after it. This silently assumes the block is the last thing in .git/info/exclude. A line a user or another tool appends later is lost on the next call. Suggested fix: drop only the mark line and the `/path` lines that follow it, or state the 'block is always last' assumption in the function comment.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "core/bin/lib.sh",
+    "line": 277,
+    "category": "nit",
+    "body": "Each candidate from `git ls-files -z -o --exclude-standard` spawns a `find` just to test 'regular file, 0 bytes, not owner-writable'. This is cheap for a few files but needs an explanatory comment. A short `[ -f \"$p\" ] && [ ! -L \"$p\" ] && [ ! -s \"$p\" ] && [ ! -w \"$p\" ]` would be simpler, unless -w is deliberately avoided because it is always true for root. If so, say that in the comment.",
+    "axis": "standards",
+    "id": "R1-03"
+  }
+]

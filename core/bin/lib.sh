@@ -262,6 +262,48 @@ changed_files() { # changed_paths that still exist
   local f; changed_paths "$@" | while IFS= read -r f; do [ -e "$f" ] && printf '%s\n' "$f"; done; return 0
 }
 
+# drop_placeholders: removes the sandbox placeholders an agent run left in the worktree (#64). Claude Code's
+# sandbox creates an empty read-only file for each protected path that does not exist. A placeholder is an
+# untracked, not ignored, regular file of 0 bytes without owner write permission, whatever its name. One that
+# cannot be removed is kept out of git through a block of the clone's exclude file, between a start and an end
+# marker; the next call strips only that block, so the owner's own lines in the file are kept.
+PLACEHOLDER_MARK='# agent-factory placeholders'
+PLACEHOLDER_END='# end agent-factory placeholders'
+drop_placeholders() {
+  local exclude p
+  local -a kept=()
+  exclude=$(git rev-parse --git-path info/exclude)
+  strip_placeholder_block "$exclude"
+  while IFS= read -r -d '' p; do
+    [ -n "$(find -P "./$p" -maxdepth 0 -type f -size 0 ! -perm -u+w 2>/dev/null)" ] || continue
+    rm -f -- "$p" 2>/dev/null || true
+    if [ ! -e "$p" ] && [ ! -L "$p" ]; then
+      log "removed sandbox placeholder $p"
+    else
+      log "could not remove sandbox placeholder $p"
+      kept+=("$p")
+    fi
+  done < <(git ls-files -z -o --exclude-standard)
+  [ "${#kept[@]}" -eq 0 ] || exclude_placeholders "$exclude" "${kept[@]}"
+  return 0
+}
+
+strip_placeholder_block() { # strip_placeholder_block <exclude file>: drops the lines from start to end marker
+  [ -f "$1" ] && grep -qxF "$PLACEHOLDER_MARK" "$1" || return 0
+  awk -v s="$PLACEHOLDER_MARK" -v e="$PLACEHOLDER_END" \
+    '$0 == s { skip = 1; next } skip && $0 == e { skip = 0; next } !skip { print }' "$1" >"$1.tmp" &&
+    mv "$1.tmp" "$1"
+}
+
+exclude_placeholders() { # exclude_placeholders <exclude file> <path>...: one closed block, root-anchored, globs escaped
+  local f=$1 p; shift
+  mkdir -p "$(dirname -- "$f")"
+  if [ -s "$f" ] && [ -n "$(tail -c 1 -- "$f")" ]; then printf '\n' >>"$f"; fi # owner's last line unterminated
+  { printf '%s\n' "$PLACEHOLDER_MARK"
+    for p in "$@"; do printf '/%s\n' "$(sed 's/[][*?\\]/\\&/g; s/^[#!]/\\&/' <<<"$p")"; done
+    printf '%s\n' "$PLACEHOLDER_END"; } >>"$f"
+}
+
 # ---- GitHub ----
 
 # Every factory comment starts with this marker; the factory workflow ignores comments containing it, so the
@@ -530,7 +572,7 @@ PROMPT_CACHE_TTL=${FACTORY_PROMPT_CACHE_TTL:-5m}
 # run_agent <prompt name> <tool profile> [extra context]
 # Every stage is a fresh, independent Claude process: no shared context between roles.
 run_agent() {
-  local name=$1 profile=$2 extra=${3:-} tools denied prompt effort names model
+  local name=$1 profile=$2 extra=${3:-} tools denied prompt effort names model rc=0
   tools=$(tools_for "$profile")
   effort=$(effort_for "$name")
   model=$(model_for "$name")
@@ -551,8 +593,9 @@ $extra"
     --model "$model" --effort "$effort" --max-turns "$MAX_TURNS" \
     --tools "$names" --strict-mcp-config ${FACTORY_MAX_BUDGET_USD:+--max-budget-usd "$FACTORY_MAX_BUDGET_USD"} \
     --allowedTools "$tools" --disallowedTools "$denied" \
-    --output-format json >"$LOG_DIR/$name.json" 2>"$LOG_DIR/$name.err" \
-    || { agent_log "$name"; agent_failed "$name"; }
+    --output-format json >"$LOG_DIR/$name.json" 2>"$LOG_DIR/$name.err" || rc=$?
+  drop_placeholders # before anything checks or commits the agent's work, even a failed one's
+  [ "$rc" -eq 0 ] || { agent_log "$name"; agent_failed "$name"; }
   agent_log "$name"
   # claude -p can exit 0 with an error result (a usage limit among them): that agent failed too.
   if jq -e 'type == "object" and .is_error == true' "$LOG_DIR/$name.json" >/dev/null 2>&1; then agent_failed "$name"; fi
