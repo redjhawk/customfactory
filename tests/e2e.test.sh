@@ -2,6 +2,8 @@
 # End-to-end run of factory.sh, from an issue to the merge, with stub `gh` and `claude` commands.
 # Offline: a bare repository is the origin; the stub agent writes what each stage asks for.
 set -euo pipefail
+# The tests build their own repositories: a FACTORY_HOME exported by a factory run (its own config.sh) must not leak into them.
+unset -v FACTORY_HOME
 
 ROOT=$(cd -- "$(dirname -- "$0")/.." && pwd)
 WORK=${E2E_WORK:-$(mktemp -d)}; [ -n "${E2E_WORK:-}" ] || trap 'pkill -f "^sleep 6[0]$" 2>/dev/null || true; rm -rf "$WORK"' EXIT; mkdir -p "$WORK"
