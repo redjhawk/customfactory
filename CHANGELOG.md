@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.1 — 2026-12-04
+
+### Changes
+
+- The factory's own offline tests and evaluation fixtures no longer read the `FACTORY_HOME` of the caller: they pass inside a factory run too, where the workflow exports it. The factory itself still honours a set `FACTORY_HOME`.
+
 ## 0.8.0 — 2026-12-04
 
 ### Upgrade notes
