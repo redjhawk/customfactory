@@ -1,0 +1,9 @@
+[
+  {
+    "id": "R2-01",
+    "blocking": false,
+    "reason": "Confirmed at core/bin/lib.sh:294: if the end marker is missing, the awk skips to EOF. The factory always writes the start and end markers together in one redirected group (exclude_placeholders, lines 302-304), so the block is never left open by the factory. This can only happen if someone hand-edits the factory's own marked block. That is a hardening edge case, not a likely bug in this change.",
+    "followup": "note",
+    "todo": "core/bin/lib.sh:291-296: make `strip_placeholder_block` robust to a block without its end marker. Either strip only when both markers are present (`grep -qxF` for both), or buffer the skipped lines in awk and print them back at END when no end marker was seen. Add a case to tests/placeholders.test.sh where the end marker was deleted and the owner lines after the start marker survive."
+  }
+]
