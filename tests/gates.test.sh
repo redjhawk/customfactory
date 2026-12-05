@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Tests of lib.sh and gates.sh on a throw-away repository with an origin. Offline: no GitHub, no Claude.
 set -euo pipefail
+# The tests build their own repositories: a FACTORY_HOME exported by a factory run (its own config.sh) must not leak into them.
+unset -v FACTORY_HOME
 
 ROOT=$(cd -- "$(dirname -- "$0")/.." && pwd)
 WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT

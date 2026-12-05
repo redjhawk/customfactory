@@ -2,6 +2,8 @@
 # Static checks of the factory's text: skills, prompts and documentation agree with each other and with the code.
 # Offline and free; the behaviour of the text is measured by evals/ (real agents).
 set -uo pipefail
+# The tests build their own repositories: a FACTORY_HOME exported by a factory run (its own config.sh) must not leak into them.
+unset -v FACTORY_HOME
 
 ROOT=$(cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$ROOT" || exit 1

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Monorepos: components declared in config.sh (FACTORY_COMPONENTS). Offline, with stub `gh` and `claude`, like e2e.
 set -euo pipefail
+# The tests build their own repositories: a FACTORY_HOME exported by a factory run (its own config.sh) must not leak into them.
+unset -v FACTORY_HOME
 
 ROOT=$(cd -- "$(dirname -- "$0")/.." && pwd)
 WORK=$(mktemp -d); [ -n "${KEEP:-}" ] || trap 'pkill -f "^sleep 6[0]$" 2>/dev/null || true; rm -rf "$WORK"' EXIT
