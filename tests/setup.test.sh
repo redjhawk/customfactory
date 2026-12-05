@@ -180,10 +180,12 @@ t "TC-014 a failing middle component keeps the earlier ones and runs no later on
 config <<'EOF'
 FACTORY_COMPONENTS=("server=server/" "locator=apps/locator/")
 component_server() { project_tests() { :; }; project_setup() { echo server >>"$MARK"; }; }
-component_locator() { project_tests() { :; }; project_setup() { false; echo after-false >>"$MARK"; return 1; }; }
+component_locator() { project_tests() { :; }; project_setup() { false; echo after-false >>"$MARK"; }; }
 EOF
 setup_run
-t "TC-015 a failure in the last component is not swallowed" eval 'failed && error_names locator'
+# The failing command is followed by a success: it must stop the component (not masked by an errexit-free context).
+t "TC-015 a failure in the last component is not swallowed" \
+  eval 'failed && error_names locator && ! grep -qx after-false "$MARK" 2>/dev/null'
 
 config <<'EOF'
 FACTORY_COMPONENTS=("server=server/" "locator=apps/locator/")
