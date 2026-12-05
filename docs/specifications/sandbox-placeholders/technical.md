@@ -16,7 +16,7 @@ One new helper, `drop_placeholders`, in `core/bin/lib.sh`. It runs right after e
 
 ### Unremovable placeholders (FR-009, TC-013, TC-014)
 
-A file in a non-writable directory stays. To keep it out of `git add -A` and `git ls-files -o --exclude-standard` (the source of `changed_paths`), append to the exclude file the line `# agent-factory placeholders` followed by one root-anchored line `/<path>` per file, glob characters (`*?[]\`, leading `#` or `!`) escaped with `\`. Step 1 of the next call strips from that marker line to the end of the file, so the entries never outlive the stage that made them. The exclude file is local to the clone and never committed. The exclude file is shared by worktrees; parallel reviewers only add and strip the same block, so a race can lose an entry at worst, and the stage that wrote it is then in the same state as before this change.
+A file in a non-writable directory stays. To keep it out of `git add -A` and `git ls-files -o --exclude-standard` (the source of `changed_paths`), append to the exclude file one block: the line `# agent-factory placeholders`, one root-anchored line `/<path>` per file, glob characters (`*?[]\`, leading `#` or `!`) escaped with `\`, and the end line `# end agent-factory placeholders`. Step 1 of the next call strips only the lines from the start marker to the end marker, both included, so the entries never outlive the stage that made them and the owner's own lines, before or after the block, are kept. The exclude file is local to the clone and never committed. The exclude file is shared by worktrees; parallel reviewers only add and strip the same block, so a race can lose an entry at worst, and the stage that wrote it is then in the same state as before this change.
 
 ### Call sites
 

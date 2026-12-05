@@ -265,14 +265,15 @@ changed_files() { # changed_paths that still exist
 # drop_placeholders: removes the sandbox placeholders an agent run left in the worktree (#64). Claude Code's
 # sandbox creates an empty read-only file for each protected path that does not exist. A placeholder is an
 # untracked, not ignored, regular file of 0 bytes without owner write permission, whatever its name. One that
-# cannot be removed is kept out of git through a block of the clone's exclude file, which the next call strips.
+# cannot be removed is kept out of git through a block of the clone's exclude file, between a start and an end
+# marker; the next call strips only that block, so the owner's own lines in the file are kept.
 PLACEHOLDER_MARK='# agent-factory placeholders'
+PLACEHOLDER_END='# end agent-factory placeholders'
 drop_placeholders() {
   local exclude p
+  local -a kept=()
   exclude=$(git rev-parse --git-path info/exclude)
-  if [ -f "$exclude" ] && grep -qxF "$PLACEHOLDER_MARK" "$exclude"; then
-    awk -v m="$PLACEHOLDER_MARK" '$0 == m { exit } { print }' "$exclude" >"$exclude.tmp" && mv "$exclude.tmp" "$exclude"
-  fi
+  strip_placeholder_block "$exclude"
   while IFS= read -r -d '' p; do
     [ -n "$(find -P "./$p" -maxdepth 0 -type f -size 0 ! -perm -u+w 2>/dev/null)" ] || continue
     rm -f -- "$p" 2>/dev/null || true
@@ -280,16 +281,27 @@ drop_placeholders() {
       log "removed sandbox placeholder $p"
     else
       log "could not remove sandbox placeholder $p"
-      exclude_placeholder "$exclude" "$p"
+      kept+=("$p")
     fi
   done < <(git ls-files -z -o --exclude-standard)
+  [ "${#kept[@]}" -eq 0 ] || exclude_placeholders "$exclude" "${kept[@]}"
   return 0
 }
 
-exclude_placeholder() { # exclude_placeholder <exclude file> <path>: root-anchored, glob characters escaped
-  mkdir -p "$(dirname -- "$1")"
-  grep -qxF "$PLACEHOLDER_MARK" "$1" 2>/dev/null || printf '%s\n' "$PLACEHOLDER_MARK" >>"$1"
-  printf '/%s\n' "$(sed 's/[][*?\\]/\\&/g' <<<"$2")" >>"$1"
+strip_placeholder_block() { # strip_placeholder_block <exclude file>: drops the lines from start to end marker
+  [ -f "$1" ] && grep -qxF "$PLACEHOLDER_MARK" "$1" || return 0
+  awk -v s="$PLACEHOLDER_MARK" -v e="$PLACEHOLDER_END" \
+    '$0 == s { skip = 1; next } skip && $0 == e { skip = 0; next } !skip { print }' "$1" >"$1.tmp" &&
+    mv "$1.tmp" "$1"
+}
+
+exclude_placeholders() { # exclude_placeholders <exclude file> <path>...: one closed block, root-anchored, globs escaped
+  local f=$1 p; shift
+  mkdir -p "$(dirname -- "$f")"
+  if [ -s "$f" ] && [ -n "$(tail -c 1 -- "$f")" ]; then printf '\n' >>"$f"; fi # owner's last line unterminated
+  { printf '%s\n' "$PLACEHOLDER_MARK"
+    for p in "$@"; do printf '/%s\n' "$(sed 's/[][*?\\]/\\&/g; s/^[#!]/\\&/' <<<"$p")"; done
+    printf '%s\n' "$PLACEHOLDER_END"; } >>"$f"
 }
 
 # ---- GitHub ----
