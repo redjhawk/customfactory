@@ -1,0 +1,42 @@
+[
+  {
+    "file": "core/bin/lib.sh",
+    "line": 146,
+    "category": "bug",
+    "body": "FR-SETUP-007: \"When a component's project_setup fails (non-zero status), factory setup stops there ... and exits with a non-zero status.\" The subshell runs as the left side of `||` (`( activate_component \"$c\" && project_setup ) || rc=$?`). Bash ignores `set -e` for every command inside a `||` list, including inside the subshell, so a multi-command component setup such as `project_setup() { cargo fetch --locked ...; touch .ready; }` or `{ ./gradlew ... ; echo done; }` keeps going after the fetch fails and returns the status of its last command (0). The component is then reported as prepared and the Prepare step passes, which is the silent failure #67 is about. The flat path (`project_setup` called directly at line 142 under the entry point's `set -euo pipefail`) stops at the first failing command, so the two configurations behave differently. Suggested fix: run the subshell outside an `||`/`&&` context so errexit stays on inside it, for example `set +e; ( set -e; activate_component \"$c\"; project_setup ); rc=$?; set -e`, then test `rc`.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "tests/setup.test.sh",
+    "line": 183,
+    "category": "test",
+    "body": "TC-015: \"the failure is not masked by `set -e` contexts or a following success\". The locator setup here is `false; echo after-false >>\"$MARK\"; return 1`: it ends with an explicit `return 1`, so the test passes even though `false` did not stop the function (the marker gets `after-false` and nobody checks it). It would pass with the errexit-masking implementation described on lib.sh:146. Make the function end with a success after the failing command (`false; echo after-false >>\"$MARK\"`, with no `return 1`) and assert `failed && error_names locator` and that the marker does not contain `after-false`. Note: this file is locked after the tests stage, so this needs a tests round.",
+    "axis": "spec",
+    "id": "R1-02"
+  },
+  {
+    "file": "docs/specifications/setup/technical.md",
+    "line": 35,
+    "category": "spec",
+    "body": "The technical specification lists in Files to change: \"`docs/MONOREPOS.md`: state that `factory setup` runs every component's `project_setup` in declaration order\" (also in Tiers, line 11). The diff does not touch docs/MONOREPOS.md, so the monorepo guide still does not say when a component's project_setup runs on the runner (its step 6 tells owners to install missing toolchains in project_setup without saying that `factory setup` now runs it). docs/ is outside the code stages' editable paths, so either add the sentence in a stage that may edit docs, or remove the item from the technical specification.",
+    "axis": "spec",
+    "id": "R1-03"
+  },
+  {
+    "file": "tests/setup.test.sh",
+    "line": 213,
+    "category": "test",
+    "body": "TC-018 only asserts that the marker does not contain 'toplevel'. It passes the same way if setup ran nothing at all (for example a regression that makes it fail early). Add `marker_is \"$(printf 'server\\nlocator')\"` next to it so it checks the exclusion and not an absence.",
+    "axis": "standards",
+    "id": "R1-04"
+  },
+  {
+    "file": "tests/setup.test.sh",
+    "line": 231,
+    "category": "test",
+    "body": "TC-020 runs `bash -n` and shellcheck on files. This duplicates what tests/static.test.sh already enforces, and it checks no behaviour of setup. Drop it, or move the check into static.test.sh if that file does not already cover core/bin/factory.",
+    "axis": "standards",
+    "id": "R1-05"
+  }
+]

@@ -1,0 +1,39 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Confirmed at core/bin/lib.sh:146: the subshell is the left side of `||`, so bash turns off errexit inside it. A component `project_setup` such as `cargo fetch ...; touch .ready` returns 0 after the fetch fails, and setup reports success. That is the silent failure FR-SETUP-007 forbids. The flat path at line 142 runs under the entry point's `set -euo pipefail` and stops at the first failing command, so the two configurations behave differently.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-02",
+    "blocking": true,
+    "fix": "tests",
+    "reason": "tests/setup.test.sh:183 ends locator's project_setup with an explicit `return 1`, so TC-015 passes even with the errexit masking of R1-01. It does not prove what testcases.md says TC-015 covers: a failure not masked by `set -e` contexts or a following success. The function should end with a success after `false`, and the test should assert failure, the error naming locator, and no `after-false` in the marker.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "Confirmed: docs/specifications/setup/technical.md:35 lists docs/MONOREPOS.md, and the diff does not touch it. docs/ is outside the code stages' paths, and the behaviour is correct without it, so this is a documentation gap and not a defect in the code.",
+    "followup": "issue",
+    "consequence": "Owners of monorepos are never told that `factory setup` (the workflow's Prepare step) now runs every component's project_setup. They keep the `.factory/local/gates.sh` workaround from #67 and run each setup twice, or they leave dependency fetching out of project_setup.",
+    "title": "Document in MONOREPOS.md that factory setup runs every component's project_setup",
+    "todo": "**Problem:** docs/MONOREPOS.md (step 6 at line 41, and the per-component list at line 36) does not say when a component's `project_setup` runs on the runner. The technical specification of #67 (docs/specifications/setup/technical.md:11 and :35) planned this sentence, but the change did not add it.\n\n**Work:** add to docs/MONOREPOS.md that `factory setup` (the workflow's Prepare step) runs every component's `project_setup` in declaration order, each bound to its component, and stops at the first failure. Also mention that the top-level `project_setup` stays ignored, and that the gates.sh workaround is no longer needed."
+  },
+  {
+    "id": "R1-04",
+    "blocking": false,
+    "reason": "TC-018 at tests/setup.test.sh:213 checks only that the marker does not contain `toplevel`. Its test case in testcases.md asks for exactly that, and TC-004 already proves that the components' setups run with the same config shape. A setup that ran nothing would therefore be caught elsewhere.",
+    "followup": "note",
+    "todo": "tests/setup.test.sh:213 (TC-018): add `status_is 0 && marker_is \"$(printf 'server\\nlocator')\"` next to the `toplevel` absence check. The test then proves the exclusion directly, and does not rely only on the absence of a line."
+  },
+  {
+    "id": "R1-05",
+    "blocking": false,
+    "reason": "tests/run.sh:10-16 already runs shellcheck (and CI runs it too), so the lint in TC-020 (tests/setup.test.sh:227-231) is redundant. It is harmless and checks no setup behaviour, and testcases.md's TC-020 is a regression guard.",
+    "followup": "note",
+    "todo": "tests/setup.test.sh:225-231 (TC-020): the `bash -n` and shellcheck check duplicates the lint in tests/run.sh. Consider dropping it, or turning TC-020 into a pointer to tests/components.test.sh and tests/static.test.sh, as technical.md:57 maps it."
+  }
+]
