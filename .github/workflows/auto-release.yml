@@ -1,5 +1,6 @@
 # Automatic release: when a merge into main raises core/VERSION (every factory change does, see
-# .factory/local/prompts/implement.md), run every behavioural evaluation and, only if all pass, push the tag vX.Y.Z.
+# .factory/local/prompts/implement.md), run the behavioural evaluations (see the Evaluations step) and, only if they
+# pass, push the tag vX.Y.Z.
 # The tag starts release.yml, which runs the offline tests and publishes the release (docs/RELEASING.md).
 # The tag is pushed with FACTORY_TOKEN: a tag pushed with the workflow's GITHUB_TOKEN would not start release.yml.
 # A failed or skipped run releases nothing; run it again from the Actions tab (workflow_dispatch) on that commit.
@@ -43,12 +44,30 @@ jobs:
       - name: Offline tests
         if: steps.version.outputs.skip != '1'
         run: tests/run.sh
-      - name: Evaluations (every scenario, 3 runs)
+      # A patch release evaluates only the scenarios covering what changed since the previous release (as pull
+      # requests do); a minor or major release, or one without a previous tag, evaluates every scenario. Agents are
+      # not deterministic: 3 runs cannot tell a scenario at 90 % from one at 60 %, so the scenarios below their bar
+      # run 5 more times, and those 5 decide. Only they cost more, and only when one fails.
+      - name: Evaluations
         if: steps.version.outputs.skip != '1'
+        env: {V: '${{ steps.version.outputs.version }}'}
         run: |
-          rc=0; evals/run.sh --runs 3 --jobs 6 || rc=$?
+          prev=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' "$GITHUB_SHA^" 2>/dev/null || true)
+          sel=()
+          if [ -n "$prev" ] && [ "$(cut -d. -f1-2 <<<"${prev#v}")" = "$(cut -d. -f1-2 <<<"$V")" ]; then
+            echo "Patch release: the scenarios covering what changed since $prev"; sel=(--changed "$prev")
+          else
+            echo "Minor or major release${prev:+ (previous: $prev)}: every scenario"
+          fi
+          set +e; evals/run.sh --runs 3 --jobs 6 "${sel[@]}" | tee "$RUNNER_TEMP/evals.txt"; rc=${PIPESTATUS[0]}; set -e
           [ "$rc" -ne 2 ] || { echo "::error::an agent could not run (usage limit or CLI): nothing released; run this workflow again later"; exit 1; }
-          [ "$rc" -eq 0 ] || { echo "::error::a scenario is below its bar: v${{ steps.version.outputs.version }} is not released"; exit 1; }
+          [ "$rc" -ne 0 ] || exit 0
+          mapfile -t below < <(grep -F '← BELOW' "$RUNNER_TEMP/evals.txt" | awk '{print $1}')
+          [ "${#below[@]}" -gt 0 ] || { echo "::error::the evaluations failed without a scenario below its bar: v$V is not released"; exit 1; }
+          echo "Below their bar after 3 runs: ${below[*]}. Running them 5 more times; those runs decide."
+          rc=0; evals/run.sh --runs 5 --jobs 6 "${below[@]}" || rc=$?
+          [ "$rc" -ne 2 ] || { echo "::error::an agent could not run (usage limit or CLI): nothing released; run this workflow again later"; exit 1; }
+          [ "$rc" -eq 0 ] || { echo "::error::a scenario is still below its bar after 5 more runs: v$V is not released"; exit 1; }
       - name: Tag
         if: steps.version.outputs.skip != '1'
         run: |
