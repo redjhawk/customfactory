@@ -39,7 +39,6 @@ EOF
 # factory_env: load the installed factory the way factory.sh does, with the variables a stage needs.
 factory_env() {
   FACTORY_BIN=$REPO/.factory/core/bin
-  export FACTORY_HOME=$REPO/.factory # the fixture's factory, never one a surrounding factory run exported
   # shellcheck source=../core/bin/lib.sh
   source "$FACTORY_BIN/lib.sh"
   load_config
