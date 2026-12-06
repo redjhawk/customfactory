@@ -51,3 +51,7 @@ Option 1 or 2, plus a test that runs a stage with such placeholders present and 
 
 ## Comments by trusted authors
 
+### redjhawk at 2026-12-06T11:33:03Z
+
+No dependency is missing. The evals check of #74 did not fail: it was cancelled, both by newer pushes and by a manual stop of every run. I re-ran it and it passes (run 47494613477), and both ci checks pass too. Continue with the same tests.
+
