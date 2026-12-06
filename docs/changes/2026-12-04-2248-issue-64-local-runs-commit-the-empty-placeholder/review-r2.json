@@ -1,0 +1,10 @@
+[
+  {
+    "file": "core/bin/lib.sh",
+    "line": 294,
+    "category": "nit",
+    "body": "strip_placeholder_block skips from the start marker to the end marker; if the end marker is missing (owner deleted or edited it), skip stays 1 to EOF and every later owner line is dropped, the same loss R1-01 fixed. Cheap fix: buffer the block lines and print them back at END when no end marker was seen, or only strip when both markers exist.",
+    "axis": "standards",
+    "id": "R2-01"
+  }
+]

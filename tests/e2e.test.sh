@@ -55,6 +55,10 @@ prompt=$2
 change=$(sed -n 's/^- Change folder: \([^ ]*\).*/\1/p' <<<"$prompt" | head -1)
 out=$(sed -n 's/^- Write your \(findings\|decisions\|report\|summary\) to \(.*\)$/\2/p' <<<"$prompt" | head -1)
 mode=$(cat "$GHLOG.mode" 2>/dev/null)
+# mode placeholders: as Claude Code's sandbox does, every agent leaves empty read-only files in the worktree.
+if [ "$mode" = placeholders ]; then
+  for p in package.json .env sub/.bashrc; do mkdir -p "$(dirname "$p")"; [ -e "$p" ] || { : >"$p" && chmod 444 "$p"; } 2>/dev/null; done
+fi
 case "$prompt" in
   *"## Functional specifier"*)
     [ "$mode" != notrunnable ] || printf '%s\n' "$prompt" >"$GHLOG.spec"
@@ -193,6 +197,19 @@ check "the reviewer that wrote nothing runs a second time" grep -q 'review-stand
 check "told that the previous attempt left nothing" grep -q 'the previous attempt left no JSON array' "$GHLOG.reviewer"
 check "and the change is merged" grep -q '^gh pr merge 12' "$GHLOG"
 rm -f "$GHLOG.nowrite" "$GHLOG.reviewer"
+
+echo "sandbox placeholders left by every agent"
+echo placeholders >"$GHLOG.mode"; : >"$GHLOG"
+if FACTORY_LOG_DIR=$WORK/logs30 FACTORY_SECURITY=0 .factory/core/bin/factory run 30 >"$WORK/run30.log" 2>&1; then ok "TC-016 the run ends without error"
+else ko "TC-016 the run ends without error"; tail -30 "$WORK/run30.log"; fi
+rm -f "$GHLOG.mode"
+leaked=$(for c in $(git log --all --grep='Refs: #30' --format=%H); do git ls-tree -r --name-only "$c" | grep -xE 'package\.json|\.env|sub/\.bashrc' || true; done | sort -u)
+check "TC-016 no commit of any stage holds a placeholder" test -z "$leaked"
+check "TC-016 every stage committed" bash -c "for s in 'docs(spec)' 'docs(use-cases)' 'docs(test-cases)' 'docs(tech)' 'test: failing tests' 'feat: implement' 'review round 1' 'triage round 1'; do git log --all --grep='Refs: #30' --format=%s | grep -qF \"\$s\" || exit 1; done"
+check "TC-016 no sensitive-file or dependency stop" nope grep -q '"reason":"sensitive"' "$GHLOG"
+check "TC-016 and the change is merged" grep -q '^gh pr merge 12' "$GHLOG"
+check "TC-016 the log names each removed placeholder" bash -c "for p in 'package\.json' '\.env' 'sub/\.bashrc'; do grep -qE \"placeholder.* \$p\$\" '$WORK/run30.log' || exit 1; done"
+git reset -q --hard; git clean -fdq
 
 echo "verify on the running system, and a one-way door"
 G switch -q main

@@ -1,0 +1,23 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Confirmed at core/bin/lib.sh:274: the awk keeps only the lines before '# agent-factory placeholders' and has no end marker. Any line the owner adds to .git/info/exclude after the block (the issue's own workaround tells owners to edit this file) is deleted without notice on the next drop_placeholders call. That is data loss in a file the owner controls. The code matches the technical spec's wording, but the spec's design destroys owner data, so it still blocks.",
+    "followup": "none",
+    "todo": "Close the block with an end marker (for example `# end agent-factory placeholders`). Make `drop_placeholders` strip only from the start marker to the end marker, and have `exclude_placeholder` add new entries inside the block. Update the technical spec's 'Unremovable placeholders' paragraph to match. A test where an owner line appended after the block survives the next `drop_placeholders` belongs in tests/placeholders.test.sh (next to TC-013/TC-014)."
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "Same defect as R1-01 (core/bin/lib.sh:274, everything after the mark is dropped), so the R1-01 fix covers it.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "Behaviour is correct. `find ! -perm -u+w` checks the mode bits, while `[ -w ]` is always true for root (the tests run as root in CI), so the find is the right choice. Only a comment explaining that is missing.",
+    "followup": "note",
+    "todo": "core/bin/lib.sh:277: add a short comment saying the placeholder test uses `find -perm` rather than `[ -w ]` because `-w` is always true for root, and that `-P` with `-type f` excludes symlinks."
+  }
+]
