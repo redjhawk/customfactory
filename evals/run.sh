@@ -10,6 +10,8 @@
 # change to the engine, the harness or the fixture. --setup-only builds every scenario's fixture and runs no agent
 # (free; the offline test suite uses it).
 set -uo pipefail
+# The scenarios build their own repositories: a FACTORY_HOME exported by a factory run (its own config.sh) must not leak into them.
+unset -v FACTORY_HOME
 
 EVALS_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 ROOT=$(cd -- "$EVALS_DIR/.." && pwd)
