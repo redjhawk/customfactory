@@ -55,3 +55,7 @@ Option 1 or 2, plus a test that runs a stage with such placeholders present and 
 
 No dependency is missing. The evals check of #74 did not fail: it was cancelled, both by newer pushes and by a manual stop of every run. I re-ran it and it passes (run 47494613477), and both ci checks pass too. Continue with the same tests.
 
+### redjhawk at 2026-12-06T15:11:57Z
+
+No dependency is missing. The evals failures of #74 were not caused by this change: the first run hit the Claude 5-hour usage limit (exit code 2, every agent INFRA), and the second had one known flaky scenario (skill-writing-for-agents-rewrites). The evals were re-run and pass now (run 47645584120), with both ci checks. Continue with the same tests. The misclassification is tracked in #79.
+
