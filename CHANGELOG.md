@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.2 — 2026-12-06
+
+### Changes
+
+- Local runs no longer commit the empty, read-only placeholder files that Claude Code's sandbox leaves in the worktree (`package.json`, lockfiles, `.env*`, `.npmrc`, shell profiles, ...). After each agent, and after the repair agent, the factory removes every untracked, not ignored, 0-byte file without owner write permission, whatever its name, and logs one line per file. These files no longer reach the pull request or stop a merge as a dependency change. A placeholder that cannot be removed is kept out of git through a marked block in the clone's `.git/info/exclude`, which the next agent run removes; the owner's own lines in that file are left alone. Empty writable files, non-empty files and tracked files are committed as before. Placeholders that earlier runs already committed must be removed by hand.
+
 ## 0.8.1 — 2026-12-06
 
 ### Upgrade notes
@@ -7,8 +13,6 @@
 - With `FACTORY_COMPONENTS`, a `project_setup` defined in `.factory/local/gates.sh` to prepare every component by hand is no longer needed: `factory setup` now does it. You may remove it.
 
 ### Changes
-
-- Local runs no longer commit the empty, read-only placeholder files that Claude Code's sandbox leaves in the worktree (`package.json`, lockfiles, `.env*`, `.npmrc`, shell profiles, ...). After each agent, and after the repair agent, the factory removes every untracked, not ignored, 0-byte file without owner write permission, whatever its name, and logs one line per file. These files no longer reach the pull request or stop a merge as a dependency change. A placeholder that cannot be removed is kept out of git through a marked block in the clone's `.git/info/exclude`, which the next agent run removes; the owner's own lines in that file are left alone. Empty writable files, non-empty files and tracked files are committed as before. Placeholders that earlier runs already committed must be removed by hand.
 
 - `factory setup` (the workflow's *Prepare* step) runs every component's `project_setup` in declaration order when `FACTORY_COMPONENTS` is declared, each with its own settings, after a line `==> setup: <name>`. It ran none before, so a component whose suite runs offline had no dependencies on the runner. A failing command in a component's setup stops it, and setup stops with an error naming that component. Flat projects are unchanged.
 
