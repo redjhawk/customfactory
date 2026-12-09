@@ -1,0 +1,16 @@
+[
+  {
+    "id": "R2-01",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Confirmed: checks_gate passes all records to rerun_checks on the post-limit relaunch (core/bin/factory.sh:1172), and line 1080 now stops on any record without `/runs/<id>`, including failed ones. The reviewer's wording is off in one way: a failed check with no job link is classified `unreadable`, not `real` (core/bin/lib.sh:363-368), so it would not have gone to implementation. The regression is still real. One external failed check, if it comes first, stops the relaunch before the usage-limited runs are re-run, after checks_rerun has already been reset to 0. That breaks FR-CHECKS-006 (re-run every failed and cancelled check, then decide). The stop also gives the wrong reason instead of the FR-CHECKS-009 unreadable stop. The fix: stop for a missing run id only on cancelled records, and skip failed records without a run id as before.",
+    "followup": "none"
+  },
+  {
+    "id": "R2-02",
+    "blocking": false,
+    "reason": "Style only: the closing sentence is repeated in two stop_for_user messages of rerun_checks (core/bin/factory.sh:1081, 1088). Behaviour is correct.",
+    "followup": "note",
+    "todo": "**Problem:** rerun_checks repeats 'Re-run it (or fix the cause), then answer here; the next run reads the checks again.' in two stop messages (core/bin/factory.sh:1080-1088).\n\n**Suggested work:** hold the sentence in a local variable, or build one message with the reason as a variable."
+  }
+]

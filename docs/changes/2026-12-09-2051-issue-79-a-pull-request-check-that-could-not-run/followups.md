@@ -25,3 +25,9 @@ Non-blocking review findings. Issues were opened only for those with a named con
 **Problem:** check_record leaves `$LOG_DIR/checks/<job>.log.raw` next to each cleaned log (core/bin/factory.sh:1041).
 
 **Suggested work:** pipe `gh api` straight into the cleanup and keep its status with PIPESTATUS, or remove the raw file after the cleanup.
+
+## R2-02 Problem:** rerun_checks repeats 'Re-run it (or fix the cause), then answer here; the next
+
+**Problem:** rerun_checks repeats 'Re-run it (or fix the cause), then answer here; the next run reads the checks again.' in two stop messages (core/bin/factory.sh:1080-1088).
+
+**Suggested work:** hold the sentence in a local variable, or build one message with the reason as a variable.
