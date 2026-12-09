@@ -124,15 +124,16 @@ stage_is() { [ "$(state "$1" | jq -r .stage)" = "$2" ]; }
 returns_are() { [ "$(state "$1" | jq -r '.checks_returns // 0')" = "$2" ]; }
 blocking() { git show "ai-dev/issue-$1:$(cdir "$1")/blocking.md"; }
 no_blocking() { ! git cat-file -e "ai-dev/issue-$1:$(cdir "$1")/blocking.md" 2>/dev/null; }
-blocking_has() { blocking "$1" | grep -qF -- "$2"; }
-back_to_impl() { git log "ai-dev/issue-$1" --format=%s | grep -qF 'the checks of #12 fail, back to implementation'; }
+# Pipes read the whole input (no grep -q): under pipefail an early exit would fail the writer with SIGPIPE.
+blocking_has() { blocking "$1" | grep -F -- "$2" >/dev/null; }
+back_to_impl() { git log "ai-dev/issue-$1" --format=%s | grep -F 'the checks of #12 fail, back to implementation' >/dev/null; }
 back_to_impl_count() { git log "ai-dev/issue-$1" --format=%s | grep -cF 'the checks of #12 fail, back to implementation' || true; }
 labelled() { grep -qE "^gh issue edit $1 .*--add-label factory:$2( |$)" "$GHLOG"; }
 stop_reason() { grep -qF "\"reason\":\"$1\"" "$GHLOG"; }
 stop_count() { grep -c '<!-- factory-stop ' "$GHLOG" || true; }
 # The stop comment of the run: from its marker to the next gh call.
 stop_comment() { awk '/^gh /{p=0} /<!-- factory-stop /{p=1} p' "$GHLOG"; }
-says() { stop_comment | grep -qiF -- "$1"; }
+says() { stop_comment | grep -iF -- "$1" >/dev/null; }
 reruns() { grep -cE '^gh run rerun ' "$GHLOG" || true; }
 rerun_of() { grep -qE "^gh run rerun $1( |$)" "$GHLOG"; }
 merged() { grep -q '^gh pr merge 12' "$GHLOG"; }

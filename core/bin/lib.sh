@@ -349,36 +349,9 @@ limit_resets_at() {
   date -u -d "@$when" +%Y-%m-%dT%H:%M:%SZ
 }
 
-# classify_check <bucket> <log file|-> <fetch status>: the kind of a pull request check. `cancelled` (bucket cancel),
-# `passed` (any bucket but fail and cancel), and for a failed check: `usage-limited` when its log matches an account
-# limit (even next to a test failure), `unreadable` when it has no log, its fetch failed or it holds only blank lines,
-# `real` otherwise.
-classify_check() {
-  local bucket=$1 file=$2 fetched=$3 pattern
-  case $bucket in
-    cancel) echo cancelled; return 0 ;;
-    fail) ;;
-    *) echo passed; return 0 ;;
-  esac
-  if [ "$file" != - ] && [ "$fetched" = 0 ] && [ -f "$file" ]; then
-    pattern=$(limit_pattern)
-    if [ -n "$pattern" ] && grep -qiE "$pattern" "$file"; then echo usage-limited; return 0; fi
-    if grep -q '[^[:space:]]' "$file"; then echo real; return 0; fi
-  fi
-  echo unreadable
-}
-
-# check_resets_at <log file>...: the reset time of the first usage-limit message that states one, or nothing.
-check_resets_at() {
-  local file line when
-  for file in "$@"; do
-    [ -f "$file" ] || continue
-    while IFS= read -r line; do
-      when=$(limit_resets_at "$line")
-      [ -z "$when" ] || { echo "$when"; return 0; }
-    done < <(grep -iE "$(limit_pattern)" "$file" || true)
-  done
-}
+# classify_check <bucket> <log file|-> <fetch status>: the kind of a pull request check (passed, cancelled,
+# usage-limited, unreadable, real). Not implemented yet (#79).
+classify_check() { :; }
 
 set_stage_label() { # mirrors the stage on the issue, for humans; failures never stop the factory
   local label="factory:$1" old
