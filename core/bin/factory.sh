@@ -196,6 +196,7 @@ stop_for_user() {
     base-bug|waiting-issue) next="The supervisor resumes it when that issue is closed." ;;
     blocked-env|merge-failed) next="The supervisor retries it; you can also answer in a comment." ;;
     dependency) next="Answer in a comment once the dependency is on the base branch." ;;
+    usage-limit) next="The supervisor relaunches it after the reset; it resumes at this stage." ;;
     *) next="Answer in a comment to resume it." ;;
   esac
   printf '%s\n\n_Agent factory, stage `%s`. %s_\n' "$3" "$(state_get stage)" "$next" | issue_comment "$(stop_marker "$2" "${4:-}")"
@@ -335,7 +336,7 @@ stage_split() {
       failed=$(pr_checks "$pr") || rc=$?
       [ "$rc" = 0 ] || stop_for_user needs-input checks "The checks of the specification and contract PR #$pr fail or never finish:
 
-$failed
+$(format_checks "$failed")
 Fix them on the branch \`$BRANCH\` and answer here."
     fi
     out=$(gh pr merge "$pr" --squash --match-head-commit "$(git rev-parse HEAD)" 2>&1) ||
@@ -1004,27 +1005,26 @@ Part of #$ISSUE. From review finding $id on #$pr (\`$file\`)." 2>&1); then
   done
 }
 
-# pr_checks <pr>: wait for the pull request's checks on its head commit and print the failed ones (name, link,
-# end of the log), one block each. Exit status 0 when every check passed or none exists, 1 when one failed,
+# pr_checks <pr>: wait for the pull request's checks on its head commit and print the unsuccessful ones (failed or
+# cancelled; skipped after a cancellation counts as cancelled), one record each: kind<TAB>name<TAB>log file<TAB>link.
+# The kind comes from classify_check; the log file holds the job's log (timestamps and group lines stripped), or is
+# `-` when none was fetched. Exit status 0 when every check passed or none exists, 1 when one is unsuccessful,
 # 2 when they are still running after FACTORY_CHECKS_TIMEOUT minutes. Checks that do not appear within
 # FACTORY_CHECKS_GRACE seconds (no CI on pull requests) count as none.
 pr_checks() {
-  local pr=$1 started out job
+  local pr=$1 started out
   started=$(date +%s)
   while :; do
-    out=$(gh pr checks "$pr" --json name,bucket,link 2>/dev/null) || out='[]'
+    out=$(gh pr checks "$pr" --json name,bucket,state,link 2>/dev/null) || out='[]'
     jq -e 'type == "array"' <<<"$out" >/dev/null 2>&1 || out='[]'
     if jq -e 'length == 0' <<<"$out" >/dev/null; then
       [ $(( $(date +%s) - started )) -lt "${FACTORY_CHECKS_GRACE:-60}" ] || return 0
     elif ! jq -e 'any(.[]; .bucket == "pending")' <<<"$out" >/dev/null; then
-      jq -e 'any(.[]; .bucket == "fail" or .bucket == "cancel")' <<<"$out" >/dev/null || return 0
-      jq -r '.[] | select(.bucket == "fail" or .bucket == "cancel") | "\(.name)\t\(.link // "")"' <<<"$out" |
-        while IFS=$'\t' read -r name link; do
-          printf '### %s\n\n%s\n\n' "$name" "$link"
-          job=$(grep -oE '/job/[0-9]+' <<<"$link" | grep -oE '[0-9]+' || true)
-          [ -z "$job" ] || { printf '```\n'; gh api "repos/$REPO/actions/jobs/$job/logs" 2>/dev/null |
-            sed -E 's/^[0-9T:.-]+Z //' | gate_log | grep -vE '^##\[(group|endgroup)\]' | tail -40; printf '```\n\n'; }
-        done
+      out=$(jq -c 'map(if .bucket == "skipping" and .state == "CANCELLED" then .bucket = "cancel" else . end)
+        | map(select(.bucket == "fail" or .bucket == "cancel"))' <<<"$out")
+      jq -e 'length > 0' <<<"$out" >/dev/null || return 0
+      jq -r '.[] | [.bucket, .name, (.link // "")] | @tsv' <<<"$out" |
+        while IFS=$'\t' read -r bucket name link; do check_record "$bucket" "$name" "$link"; done
       return 1
     fi
     [ $(( $(date +%s) - started )) -lt $(( ${FACTORY_CHECKS_TIMEOUT:-30} * 60 )) ] || return 2
@@ -1032,17 +1032,116 @@ pr_checks() {
   done
 }
 
-# checks_gate <pr>: the project's own CI on the pull request. A failed check goes back to implementation with its
-# log (FACTORY_MAX_CHECKS times; returns 1, and the run goes on from implement), then the run stops for the owner;
-# checks that never finish stop it too.
-checks_gate() {
-  local pr=$1 rc=0 failed returns
-  [ "${FACTORY_CHECKS:-1}" = 1 ] || return 0
-  failed=$(pr_checks "$pr") || rc=$?
-  [ "$rc" != 0 ] || return 0
-  if [ "$rc" = 2 ]; then
-    stop_for_user needs-input checks "The checks of PR #$pr were still running after ${FACTORY_CHECKS_TIMEOUT:-30} minutes. Answer in a comment once they finish; the next run checks them again."
+# check_record <bucket> <name> <link>: fetches the log of a failed check's job and prints the check's record.
+check_record() {
+  local bucket=$1 name=$2 link=$3 job file=- fetched=0
+  job=$(grep -oE '/job/[0-9]+' <<<"$link" | grep -oE '[0-9]+' || true)
+  if [ "$bucket" = fail ] && [ -n "$job" ]; then
+    mkdir -p "$LOG_DIR/checks"; file="$LOG_DIR/checks/$job.log"
+    if gh api "repos/$REPO/actions/jobs/$job/logs" >"$file.raw" 2>/dev/null; then
+      sed -E 's/^[0-9T:.-]+Z //' "$file.raw" | gate_log | { grep -vE '^##\[(group|endgroup)\]' || true; } >"$file"
+    else
+      fetched=1
+    fi
   fi
+  printf '%s\t%s\t%s\t%s\n' "$(classify_check "$bucket" "$file" "$fetched")" "$name" "$file" "$link"
+}
+
+# check_records <records> <kind>: the records of one kind.
+check_records() { awk -F'\t' -v k="$2" '$1 == k' <<<"$1"; }
+
+# format_checks <records>: name, link and end of the log of each check, one block each.
+format_checks() {
+  local kind name file link
+  while IFS=$'\t' read -r kind name file link; do
+    [ -n "$kind" ] || continue
+    printf '### %s\n\n%s\n\n' "$name" "$link"
+    [ "$file" = - ] || [ ! -f "$file" ] || { printf '```\n'; tail -40 "$file"; printf '```\n\n'; }
+  done <<<"$1"
+}
+
+# list_checks <records>: one line per check, its name and its link.
+list_checks() {
+  local kind name file link
+  while IFS=$'\t' read -r kind name file link; do
+    [ -n "$kind" ] || continue
+    printf -- '- `%s`: %s\n' "$name" "${link:-it has no link}"
+  done <<<"$1"
+}
+
+# rerun_checks <pr> <records>: re-runs the failed and cancelled jobs of each workflow run of these checks, once per
+# run. A refused re-run stops the run for the owner.
+rerun_checks() {
+  local pr=$1 kind name file link run out
+  local -A done_runs=()
+  while IFS=$'\t' read -r kind name file link; do
+    run=$(grep -oE '/runs/[0-9]+' <<<"$link" | grep -oE '[0-9]+' || true)
+    [ -n "$run" ] && [ -z "${done_runs[$run]:-}" ] || continue
+    done_runs[$run]=1
+    out=$(gh run rerun "$run" --failed 2>&1) || stop_for_user needs-input checks "The factory could not re-run the check \`$name\` of PR #$pr ($link):
+\`\`\`
+$out
+\`\`\`
+Re-run it (or fix the cause), then answer here; the next run reads the checks again."
+    log "re-ran the failed and cancelled checks of run $run"
+  done <<<"$2"
+  sleep "${FACTORY_CHECKS_POLL:-30}" # GitHub shows the new attempt as pending after a moment
+}
+
+# code_head: the last commit that changes something outside the change folder. The factory's own commits (state,
+# stops) do not change it, so consecutive runs on the same code see the same head.
+code_head() { git log -1 --format=%H -- . ":(exclude)$CHANGE_DIR"; }
+
+# checks_limit_stop <pr> <records>: stops the run until the usage limit resets, the checks to re-run then. After
+# three consecutive stops on the same code, stops for the owner instead.
+checks_limit_stop() {
+  local pr=$1 limited head stops=0 resets extra logs
+  limited=$(check_records "$2" usage-limited)
+  mapfile -t logs < <(cut -f3 <<<"$limited")
+  head=$(code_head)
+  [ "$(state_get checks_limit_head)" != "$head" ] || stops=$(state_get checks_limit_stops)
+  if [ "${stops:-0}" -ge 3 ]; then
+    state_set checks_limit_stops 0
+    stop_for_user needs-input checks "The checks of PR #$pr stopped on the account's usage limit ${stops} times in a row on the same commit:
+
+$(list_checks "$limited")
+
+Look at their logs: if they are failures of the change, say so; otherwise answer once the limit allows them to run. The next run reads the checks again."
+  fi
+  state_set checks_limit_head "$head"
+  state_set checks_limit_stops $(( ${stops:-0} + 1 ))
+  state_set checks_rerun 1
+  resets=$(check_resets_at "${logs[@]}")
+  extra=$(jq -cn --arg r "$resets" 'if $r == "" then {} else {resets_at: $r} end')
+  stop_for_user waiting-limit usage-limit "The checks of PR #$pr stopped on the account's usage limit, not on a failure of the change:
+
+$(list_checks "$limited")
+
+${resets:+The limit resets at $resets. }After the reset the run resumes at the merge stage and re-runs the failed and cancelled checks." "$extra"
+}
+
+# checks_unreadable_stop <pr> <records>: failed checks whose log the factory cannot read; only the owner can tell.
+checks_unreadable_stop() {
+  local pr=$1 kind name file link lines="" runlink
+  while IFS=$'\t' read -r kind name file link; do
+    [ "$kind" = unreadable ] || continue
+    if [ -n "$link" ]; then lines+="- \`$name\`: its log could not be read. Check: $link"$'\n'
+    else lines+="- \`$name\`: its log could not be read, and it has no link."$'\n'; fi
+  done <<<"$2"
+  runlink=$(run_link)
+  stop_for_user needs-input checks "The checks of PR #$pr failed, but the factory could not read their logs, so it cannot tell whether the change is at fault:
+
+$lines${runlink:+
+Factory $runlink
+}
+Look at these checks (re-run or fix them), then answer here; the next run reads the checks again."
+}
+
+# checks_real_failure <pr> <records>: back to implementation with the real failures as blocking findings
+# (FACTORY_MAX_CHECKS times), then the run stops for the owner.
+checks_real_failure() {
+  local pr=$1 failed returns
+  failed=$(format_checks "$(check_records "$2" real)")
   printf '# Failed checks of PR #%s\n\nThe project'"'"'s own CI fails on this change. Fix the cause in the code (or in the change folder, for a file the factory wrote):\n\n%s\n' "$pr" "$failed" |
     sed 's/[[:space:]]*$//' >"$CHANGE_DIR/blocking.md"
   returns=$(state_get checks_returns)
@@ -1055,8 +1154,43 @@ Answer with how to proceed; the next run returns to implementation with these ch
   fi
   state_set checks_returns $(( ${returns:-0} + 1 ))
   goto_stage implement "chore(factory): the checks of #$pr fail, back to implementation"
-  return 1
 }
+
+# checks_gate <pr>: the project's own CI on the pull request. A real failure goes back to implementation with its
+# log (returns 1, and the run goes on from implement). Checks stopped by the usage limit stop the run until the reset;
+# failed checks whose log cannot be read stop it for the owner; cancelled checks are re-run once. Checks that never
+# finish stop the run too. A run relaunched after a usage limit re-runs the failed and cancelled checks first.
+checks_gate() {
+  local pr=$1 rc records reran=0
+  [ "${FACTORY_CHECKS:-1}" = 1 ] || return 0
+  if [ "$(state_get checks_rerun)" = 1 ]; then
+    state_set checks_rerun 0
+    rc=0; records=$(pr_checks "$pr") || rc=$?
+    if [ "$rc" = 1 ]; then rerun_checks "$pr" "$records"; reran=1; fi
+  fi
+  while :; do
+    rc=0; records=$(pr_checks "$pr") || rc=$?
+    if [ "$rc" = 2 ]; then
+      stop_for_user needs-input checks "The checks of PR #$pr were still running after ${FACTORY_CHECKS_TIMEOUT:-30} minutes. Answer in a comment once they finish; the next run checks them again."
+    fi
+    if [ "$rc" = 0 ]; then clear_limit_stops; return 0; fi
+    if [ -n "$(check_records "$records" real)" ]; then clear_limit_stops; checks_real_failure "$pr" "$records"; return 1; fi
+    [ -z "$(check_records "$records" usage-limited)" ] || checks_limit_stop "$pr" "$records"
+    clear_limit_stops
+    [ -z "$(check_records "$records" unreadable)" ] || checks_unreadable_stop "$pr" "$records"
+    if [ "$reran" = 1 ]; then
+      stop_for_user needs-input checks "The checks of PR #$pr were cancelled again after the factory re-ran them:
+
+$(list_checks "$(check_records "$records" cancelled)")
+
+Re-run them (or find what cancels them), then answer here; the next run reads the checks again."
+    fi
+    rerun_checks "$pr" "$(check_records "$records" cancelled)"
+    reran=1
+  done
+}
+
+clear_limit_stops() { [ -z "$(state_get checks_limit_stops)" ] || state_set checks_limit_stops 0; }
 
 stage_merge() {
   local pr sensitive oneway
