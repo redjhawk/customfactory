@@ -1070,13 +1070,16 @@ list_checks() {
 }
 
 # rerun_checks <pr> <records>: re-runs the failed and cancelled jobs of each workflow run of these checks, once per
-# run. A check without a workflow run, or a refused re-run, stops the run for the owner.
+# run. A cancelled check without a workflow run, or a refused re-run, stops the run for the owner; a failed check
+# without one is skipped.
 rerun_checks() {
   local pr=$1 kind name file link run out
   local -A done_runs=()
   while IFS=$'\t' read -r kind name file link; do
     [ -n "$kind" ] || continue
     run=$(grep -oE '/runs/[0-9]+' <<<"$link" | grep -oE '[0-9]+' || true)
+    # A failed check without a workflow run (an external status) is left to the next read of the checks.
+    [ -n "$run" ] || [ "$kind" = cancelled ] || continue
     [ -n "$run" ] || stop_for_user needs-input checks "The factory could not re-run the check \`$name\` of PR #$pr (${link:-it has no link}): no workflow run to re-run.
 Re-run it (or fix the cause), then answer here; the next run reads the checks again."
     [ -z "${done_runs[$run]:-}" ] || continue
