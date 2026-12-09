@@ -349,6 +349,10 @@ limit_resets_at() {
   date -u -d "@$when" +%Y-%m-%dT%H:%M:%SZ
 }
 
+# classify_check <bucket> <log file|-> <fetch status>: the kind of a pull request check (passed, cancelled,
+# usage-limited, unreadable, real). Not implemented yet (#79).
+classify_check() { :; }
+
 set_stage_label() { # mirrors the stage on the issue, for humans; failures never stop the factory
   local label="factory:$1" old
   gh label create "$label" --color BFD4F2 --force >/dev/null 2>&1 || true

@@ -36,14 +36,19 @@ case "$1 $2" in
   "issue comment") cat >>"$GHLOG" ;;
   "pr list") ;;
   "pr create") echo "https://github.com/owner/repo/pull/12" ;;
-  "pr view") echo OPEN ;;
+  "pr view") if [[ " $* " == *headRefOid* ]]; then git rev-parse HEAD; else echo OPEN; fi ;;
   "pr checks")
+    # folder $GHLOG.sc: checks.json is served until a check is re-run, after.json once one is
+    if [ -d "$GHLOG.sc" ]; then
+      if [ -e "$GHLOG.sc/rerun" ] && [ -e "$GHLOG.sc/after.json" ]; then cat "$GHLOG.sc/after.json"; else cat "$GHLOG.sc/checks.json"; fi
     # mode checks: the first call reports a failed lint job, the next ones pass
-    if [ "$(cat "$GHLOG.mode" 2>/dev/null)" = checks ] && [ ! -e "$GHLOG.checked" ]; then
+    elif [ "$(cat "$GHLOG.mode" 2>/dev/null)" = checks ] && [ ! -e "$GHLOG.checked" ]; then
       touch "$GHLOG.checked"
       echo '[{"name":"lint","bucket":"fail","link":"https://github.com/owner/repo/actions/runs/5/job/77"},{"name":"tests","bucket":"pass","link":""}]'
     else echo '[{"name":"lint","bucket":"pass","link":""}]'; fi ;;
   "api repos/owner/repo/actions/jobs/77/logs") printf '2026-11-28T10:00:00.0000000Z ##[group]Run lint\n2026-11-28T10:00:01.0000000Z src/cart.txt:1: trailing whitespace\n' ;;
+  "api repos/owner/repo/actions/jobs/"*) job=${2#repos/owner/repo/actions/jobs/}; cat "$GHLOG.sc/log.${job%%/*}" 2>/dev/null || true ;;
+  "run rerun") [ ! -d "$GHLOG.sc" ] || touch "$GHLOG.sc/rerun" ;;
   "pr merge"|"pr comment"|"api repos/owner/repo/pulls/12/reviews"|"label create"|"issue edit") cat >/dev/null 2>&1 || true ;;
 esac
 exit 0
@@ -154,12 +159,55 @@ echo checks >"$GHLOG.mode"; : >"$GHLOG"; rm -f "$GHLOG.checked"
 if FACTORY_LOG_DIR=$WORK/logs10 FACTORY_SECURITY=0 .factory/core/bin/factory run 10 >"$WORK/run10.log" 2>&1; then ok "the run ends without error"
 else ko "the run ends without error"; tail -30 "$WORK/run10.log"; fi
 rm -f "$GHLOG.mode" "$GHLOG.checked"
-check "a failed check sends the change back to implementation" grep -q 'the checks of #12 fail, back to implementation' <(git log --all --format=%s)
-check "with the check's log as the blocking finding" bash -c "git log --all -p --format= -- 'docs/changes/*issue-10-*/blocking.md' | grep -q 'trailing whitespace'"
-check "and the change is merged once the checks pass" grep -q '^gh pr merge 12' "$GHLOG"
+check "TC-031 a failed check sends the change back to implementation, once" test "$(git log --all --grep='Refs: #10$' --format=%s | grep -c 'the checks of #12 fail, back to implementation')" = 1
+check "TC-031 with the check's log as the blocking finding" bash -c "git log --all -p --format= -- 'docs/changes/*issue-10-*/blocking.md' | grep -q 'trailing whitespace'"
+check "TC-031 and the change is merged once the checks pass" grep -q '^gh pr merge 12' "$GHLOG"
+last10=$(git log --all --format=%H -1 --grep='#12 merged' --grep='Refs: #10$' --all-match)
+check "TC-031 the failed-checks return counter is 1" bash -c "git show '$last10:$(git ls-tree -r --name-only "$last10" -- docs/changes | grep 'issue-10-.*/state.json')' | jq -e '.checks_returns == 1'"
 # Every commit of every run, not only the branch heads: a run's branch is gone once it is merged.
 trailing=$(for c in $(git log --all --format=%H -- docs/changes); do git grep -nE '[[:space:]]$' "$c" -- docs/changes || true; done)
 check "no file the factory writes ends a line with whitespace (a project's lint would fail)" test -z "$trailing"
+
+# state_of <issue>: the run state on the change's branch in the origin
+state_of() { G fetch -q origin; git show "origin/ai-dev/issue-$1:$(git ls-tree -r --name-only "origin/ai-dev/issue-$1" -- docs/changes | grep "issue-$1-.*/state.json")"; }
+LIMIT_CHECKS='[{"name":"ci","bucket":"fail","state":"FAILURE","link":"https://github.com/owner/repo/actions/runs/60/job/601"},{"name":"lint","bucket":"cancel","state":"CANCELLED","link":"https://github.com/owner/repo/actions/runs/61/job/611"},{"name":"docs","bucket":"pass","state":"SUCCESS","link":"https://github.com/owner/repo/actions/runs/62/job/621"}]'
+PASSING_CHECKS='[{"name":"ci","bucket":"pass","state":"SUCCESS","link":"https://github.com/owner/repo/actions/runs/60/job/602"},{"name":"lint","bucket":"pass","state":"SUCCESS","link":"https://github.com/owner/repo/actions/runs/61/job/612"},{"name":"docs","bucket":"pass","state":"SUCCESS","link":"https://github.com/owner/repo/actions/runs/62/job/621"}]'
+
+echo "a check stopped by the usage limit, relaunched after the reset"
+rm -rf "$GHLOG.sc"; mkdir -p "$GHLOG.sc"; : >"$GHLOG"
+printf "Run evals\nYou've hit your 5-hour limit · resets 4:40pm (UTC)\nexit 2\n" >"$GHLOG.sc/log.601"
+echo "$LIMIT_CHECKS" >"$GHLOG.sc/checks.json"; echo "$PASSING_CHECKS" >"$GHLOG.sc/after.json"
+if FACTORY_LOG_DIR=$WORK/logs60 FACTORY_SECURITY=0 .factory/core/bin/factory run 60 >"$WORK/run60.log" 2>&1; then ok "TC-012 the run stops without error"
+else ko "TC-012 the run stops without error"; tail -30 "$WORK/run60.log"; fi
+check "TC-012 it stops at the merge stage as a usage limit" grep -q '"reason":"usage-limit","stage":"merge"' "$GHLOG"
+check "TC-013 labelled factory:waiting-limit" grep -qE '^gh issue edit 60 .*--add-label factory:waiting-limit' "$GHLOG"
+check "TC-013 the run state stays merge, not implement" test "$(state_of 60 | jq -r .stage)" = merge
+check "TC-012 nothing went back to implementation" bash -c "! git log --all --grep='Refs: #60$' --format=%s | grep -q 'back to implementation'"
+# The supervisor's relaunch after the reset runs the same command; the issue still carries the waiting-limit label.
+echo factory:waiting-limit >"$GHLOG.labels"; : >"$GHLOG"; rm -f "$GHLOG.sc/rerun"
+if FACTORY_LOG_DIR=$WORK/logs60b FACTORY_SECURITY=0 .factory/core/bin/factory run 60 >"$WORK/run60b.log" 2>&1; then ok "TC-012 the relaunched run ends without error"
+else ko "TC-012 the relaunched run ends without error"; tail -30 "$WORK/run60b.log"; fi
+rm -f "$GHLOG.labels"
+check "TC-013 the waiting-limit label is removed" grep -qE '^gh issue edit 60 .*--remove-label factory:waiting-limit' "$GHLOG"
+check "TC-012 it resumes at the merge stage: no agent runs again" nope grep -qE 'agent [a-z-]+ \(' "$WORK/run60b.log"
+check "TC-012 the failed check is re-run" grep -qE '^gh run rerun 60( |$)' "$GHLOG"
+check "TC-012 the cancelled check is re-run" grep -qE '^gh run rerun 61( |$)' "$GHLOG"
+check "TC-012 the passed check is not" nope grep -qE '^gh run rerun 62( |$)' "$GHLOG"
+check "TC-012 and with both passing the change is merged" grep -q '^gh pr merge 12' "$GHLOG"
+
+echo "a failed check whose log cannot be read, then the owner's answer"
+rm -rf "$GHLOG.sc"; mkdir -p "$GHLOG.sc"; : >"$GHLOG"
+: >"$GHLOG.sc/log.631"
+echo '[{"name":"e2e","bucket":"fail","state":"FAILURE","link":"https://github.com/owner/repo/actions/runs/63/job/631"}]' >"$GHLOG.sc/checks.json"
+if FACTORY_LOG_DIR=$WORK/logs61 FACTORY_SECURITY=0 .factory/core/bin/factory run 61 >"$WORK/run61.log" 2>&1; then ok "TC-024 the run stops without error"
+else ko "TC-024 the run stops without error"; tail -30 "$WORK/run61.log"; fi
+check "TC-024 it stops for the owner at the merge stage" grep -q '"reason":"checks","stage":"merge"' "$GHLOG"
+echo '[{"name":"e2e","bucket":"pass","state":"SUCCESS","link":"https://github.com/owner/repo/actions/runs/63/job/632"}]' >"$GHLOG.sc/checks.json"; : >"$GHLOG"
+if FACTORY_LOG_DIR=$WORK/logs61b FACTORY_SECURITY=0 .factory/core/bin/factory run 61 >"$WORK/run61b.log" 2>&1; then ok "TC-024 the run started by the answer ends without error"
+else ko "TC-024 the run started by the answer ends without error"; tail -30 "$WORK/run61b.log"; fi
+check "TC-024 it reads the checks again" grep -q '^gh pr checks' "$GHLOG"
+check "TC-024 and with the check passing the change is merged" grep -q '^gh pr merge 12' "$GHLOG"
+rm -rf "$GHLOG.sc"
 
 echo "a blocking finding about the tests"
 echo testfix >"$GHLOG.mode"; : >"$GHLOG"; rm -f "$GHLOG.testfix" "$GHLOG.dev" "$GHLOG.reviewer"
