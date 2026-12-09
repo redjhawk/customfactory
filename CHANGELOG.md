@@ -9,7 +9,7 @@
 ### Changes
 
 - The merge stage sends a pull request check back to implementation only when the check really failed, with its log. Checks that could not run are handled apart:
-  - a cancelled check is re-run once and waited for; cancelled again, the run asks the owner with the checks' links;
+  - a cancelled check is re-run once and waited for; cancelled again, the run asks the owner with the checks' links. A check the factory cannot re-run (no workflow run behind it, or GitHub refuses) stops the run for the owner with its link and the reason;
   - a failed check whose log shows the account's usage limit (the factory's patterns and `FACTORY_LIMIT_PATTERN`) stops the run as `factory:waiting-limit`, with the reset time when the log states one; the supervisor relaunches it after the reset at the merge stage, where it re-runs the failed and cancelled checks. After three such stops in a row on the same code, the run asks the owner instead;
   - a failed check whose log cannot be read (no job link, fetch failure, empty log) stops the run for the owner, with the check's link and the factory's run link, instead of sending an empty log to the developer.
   None of these counts as a return to implementation (`FACTORY_MAX_CHECKS`).
