@@ -1,0 +1,8 @@
+# Blocking review findings (round 1)
+
+## R1-01 [spec] `core/bin/factory.sh:1079`
+
+FR-CHECKS-013: "When the factory cannot start the re-run of a check, the run stops with `factory:needs-input` naming the check, its link and the reason". FR-CHECKS-003 only applies to "a cancelled check that the factory re-ran". Problem: `rerun_checks` uses `continue` without saying anything when a check's link has no `/runs/<id>`, for example an external commit status or a cancelled check with an empty link. Nothing is re-run, but `rerun_checks` still sleeps and `checks_gate` sets `reran=1`. The next `pr_checks` returns the same cancelled check, so the run stops with "The checks of PR #N were cancelled again after the factory re-ran them". That statement is false, and the comment gives no reason why the check could not be re-run. The relaunch after a usage limit skips such checks the same way, without saying so. Evidence: `[ -n "$run" ] && [ -z "${done_runs[$run]:-}" ] || continue` treats a missing run id like an already re-run one. Fix: tell the two cases apart. A missing run id should stop with `stop_for_user needs-input checks` naming the check, its link (or that it has none) and the reason "no workflow run to re-run". Only a run id already handled should be skipped. Add a test case for a cancelled check with no link.
+
+Triage: Confirmed at core/bin/factory.sh:1078-1079: a cancelled check whose link has no `/runs/<id>` (third-party check run, empty link) is skipped silently, yet checks_gate sets reran=1 and the next pass stops with "cancelled again after the factory re-ran them", which is false and gives no reason. FR-CHECKS-013 requires a stop naming the check, its link and the reason the re-run could not start.
+
