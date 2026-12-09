@@ -1,0 +1,23 @@
+# Issue #79 A pull request check that could not run sends the change back to implementation and stops it as a dependency
+
+## What happens
+
+On #64 (PR #74) the factory returned the change to `implement` three times for a failing `evals` check that was never a failure of the change, and then stopped it as `factory:needs-human` with reason `dependency`:
+
+1. The check was **cancelled** (a newer push, or the owner cancelling runs). The factory counted it as failed.
+2. The check ended with **exit code 2** of `evals/run.sh`: every agent hit the Claude 5-hour usage limit (`INFRA: … stopped by the Claude usage limit`). By the harness's contract that is not a failure of the text, but the factory counted it as one.
+3. The log the factory copied into `blocking.md` was **empty** both times, so the developer had nothing to act on and reported a `dependency` (a download) instead.
+
+## Expected
+
+- A cancelled check is not a failure: wait for or re-run it.
+- A check that fails because of the account's usage limit stops the run as `waiting-limit` (as stages already do) and re-runs the check after the reset, instead of returning the change to implementation.
+- When the failing check's log cannot be read, the stop says so (and links the run) instead of sending an empty log to the developer.
+
+## Acceptance criteria
+
+- A cancelled check, a usage-limit failure and an unreadable log never return the change to `implement`.
+- A real failure of the change still returns it to `implement`, with the log.
+
+## Comments by trusted authors
+
