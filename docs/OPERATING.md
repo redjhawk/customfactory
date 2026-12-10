@@ -16,6 +16,7 @@ Day-to-day use once the factory runs on GitHub ([GITHUB.md](GITHUB.md)). The ref
 ## Following a change
 
 - The issue's `factory:<stage>` label says where it is. Each stage commits to the branch `ai-dev/issue-<n>`; the change folder `docs/changes/<date>-issue-<n>-<slug>/` holds its state, the test cases, the reviews and triages, the follow-ups.
+- **Reading a run's log**: in the run's `Factory` step, each stage attempt is a collapsible group named `<stage> · attempt <a> · round <r>` (`implement · attempt 2 · round 1`), in the order they ran; the one in progress grows live. A retried stage has one group per attempt, and a failed gate is the last line of its group. Lines between stages (a skipped stage, why the run stopped) stay outside the groups. Round `N` is the work up to the `N`-th review and its triage. A local run prints `=== <group name> ===` before each stage attempt.
 - The pull request carries the evidence (gates passed, the feature path's report) and the merge danger: whether it is a one-way door, and the areas it touches.
 - Non-blocking review findings become a note in the change's `followups.md`, or a `type:technical` sub-issue of the issue in development when the triage named the consequence of leaving them.
 
