@@ -16,6 +16,16 @@ Specification: `docs/specifications/run-log-groups/functional.md`
 - [UC-LOGGROUP-003](run-log-groups/UC-LOGGROUP-003-lines-between-stages-and-why-a-run-stopped.md): see what was printed between stages and why a run stopped (FR-LOGGROUP-009 to 011)
 - [UC-LOGGROUP-004](run-log-groups/UC-LOGGROUP-004-local-run-stage-headers.md): read stage headers in a local run (FR-LOGGROUP-012)
 
+## Progress comment
+
+Specification: `docs/specifications/progress-comment/functional.md`
+
+- [UC-PROGRESS-001](progress-comment/UC-PROGRESS-001-follow-a-change-from-its-issue.md): follow a change from its issue (FR-PROGRESS-001 to 007, 012, 018)
+- [UC-PROGRESS-002](progress-comment/UC-PROGRESS-002-find-why-a-run-stopped.md): find why a run stopped from the issue (FR-PROGRESS-008 to 011)
+- [UC-PROGRESS-003](progress-comment/UC-PROGRESS-003-relaunched-run-keeps-the-comment-and-links.md): a relaunched run edits the same comment and keeps earlier links (FR-PROGRESS-002, 013)
+- [UC-PROGRESS-004](progress-comment/UC-PROGRESS-004-change-goes-back-to-an-earlier-stage.md): the change goes back to an earlier stage (FR-PROGRESS-014)
+- [UC-PROGRESS-005](progress-comment/UC-PROGRESS-005-local-run-and-comment-update-failure.md): local runs and a comment that cannot be updated (FR-PROGRESS-015 to 017)
+
 ## Setup
 
 - [UC-SETUP-001](setup/UC-SETUP-001-prepare-runner-flat-configuration.md): prepare the runner for a flat configuration (FR-SETUP-001)
