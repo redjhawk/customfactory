@@ -1,0 +1,18 @@
+[
+  {
+    "file": "core/bin/doctor.sh",
+    "line": 22,
+    "category": "simplify",
+    "body": "Duplicated code (judgement call): the folder-rule pattern `Bash(<prefix>/:*)` is defined twice, as `^Bash\\(([^()]+/):\\*\\)$` here and as `Bash\\(([^()]+/):\\*\\)` in install.sh `fix_folder_rules`. If the matching rule ever changes (for example to allow parentheses or other forms), both must change together (shotgun surgery). The two live in separately shipped scripts, so only worth acting on if there is already a shared helper; otherwise leave a comment in each pointing at the other.",
+    "axis": "standards",
+    "id": "R1-01"
+  },
+  {
+    "file": "tests/install.test.sh",
+    "line": 190,
+    "category": "readability",
+    "body": "The new R6 block is inserted between the R5 `up-to-date` check and the `echo tampered >>...` / `sed ... R5` lines that belong to the R5 scenario. It splits the R5 flow and reads as if the tamper step acts on R6. Move the R6 block after the R5 checksum check, or before the R5 scenario.",
+    "axis": "standards",
+    "id": "R1-02"
+  }
+]
