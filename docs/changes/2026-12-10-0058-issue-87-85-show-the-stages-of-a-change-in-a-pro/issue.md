@@ -50,3 +50,7 @@ Today the issue shows only the `factory:<stage>` label, plus a comment when the 
 
 ## Comments by trusted authors
 
+### redjhawk at 2026-12-10T23:24:11Z
+
+I wrote the `docs/OPERATING.md` part of FR-PROGRESS-019 on `ai-dev/issue-87` (two bullets under "Following a change": the progress comment, and finding a failure from it), since the code stages cannot write `docs/`. Both TC-032 checks pass. Resume at `implement`; the rest of FR-PROGRESS-019 (`core/docs/WORKFLOW.md`, `CHANGELOG.md`) is within the code paths.
+
