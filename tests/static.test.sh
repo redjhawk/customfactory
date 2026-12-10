@@ -135,6 +135,39 @@ while IFS=$'\t' read -r provider _; do
 done < <(grep -v '^#' core/limits.tsv)
 expect "WORKFLOW.md lists every provider of limits.tsv" "$p"
 
+# Folder command rules (#103): Bash(<prefix>/:*) matches no command under the folder; Bash(<prefix>/*) does.
+p=""
+for f in docs/MONOREPOS.md examples/monorepo/config.sh; do
+  grep -qF 'Bash(bash tools/tests/*)' "$f" || p+="$f does not show Bash(bash tools/tests/*)"$'\n'
+  ! grep -qF 'Bash(bash tools/tests/:*)' "$f" || p+="$f shows the folder command rule Bash(bash tools/tests/:*)"$'\n'
+done
+expect "TC-022 the monorepo guide and example grant a folder of scripts with the working form" "$p"
+
+# Only the texts that explain the problem, the code that fixes or reports it, its tests and the specifications
+# may show a folder command rule; the project's own installation (.factory/, .agents/, .claude/) is not the factory's.
+p=$(git ls-files --cached --others --exclude-standard |
+  grep -E '\.md$|^(examples|templates|core|skills)/' |
+  grep -vE '^(docs/CONFIGURATION\.md|core/docs/UPDATING\.md|install\.sh|core/bin/doctor\.sh|CHANGELOG\.md|docs/GLOSSARY\.md|docs/FUNCTIONAL_SPECIFICATIONS\.md)$' |
+  grep -vE '^(tests|docs/specifications|docs/use-cases|docs/changes|docs/adr|\.factory|\.agents|\.claude|evals/results)/' |
+  while IFS= read -r f; do [ -f "$f" ] && grep -nE 'Bash\([^()]*/:\*\)' "$f" | sed "s|^|$f:|"; done)
+expect "TC-023 no documentation, example or template shows a folder command rule except to explain it" "$p"
+
+p=""
+grep -qF 'Bash(<prefix>/*)' docs/CONFIGURATION.md || p+="docs/CONFIGURATION.md does not show Bash(<prefix>/*)"$'\n'
+grep -F 'Bash(<prefix>/:*)' docs/CONFIGURATION.md | grep -qiE 'match(es)? (nothing|no command)' ||
+  p+="docs/CONFIGURATION.md does not say that Bash(<prefix>/:*) matches nothing under the folder"$'\n'
+expect "TC-024 CONFIGURATION.md says how to grant a folder of scripts and why /:* does not work" "$p"
+
+p=""
+grep -i 'folder command rule' core/docs/UPDATING.md | grep -i 'rewrit' | grep -qi 'notice' ||
+  p+="core/docs/UPDATING.md does not say that an update rewrites folder command rules and lists them in its notice"$'\n'
+p+=$(grep -E '^\|.*\.factory/config\.sh' core/docs/UPDATING.md | grep -i 'never touched' | grep -vi 'folder command rule' |
+  sed 's/^/core\/docs\/UPDATING.md says config.sh is never touched, without the exception: /')
+expect "TC-025 UPDATING.md says an update rewrites folder command rules" "$p"
+
+p=$(awk '/^## / {n++} n == 1' CHANGELOG.md | grep -qi 'folder command rule' || echo "the topmost section of CHANGELOG.md has no entry on folder command rules")
+expect "TC-026 CHANGELOG.md has an entry for folder command rules" "$p"
+
 echo "evaluation fixtures (no agent)"
 out=$(evals/run.sh --setup-only 2>&1); rc=$?
 expect "every scenario's fixture builds" "$( [ $rc = 0 ] || grep -E '^  (fail|infra)' <<<"$out")"
