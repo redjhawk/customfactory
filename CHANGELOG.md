@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0 — 2026-12-10
+
+### Changes
+
+- A factory run's log is grouped by stage: in GitHub Actions, the `Factory` step shows one collapsible group per stage attempt, named `<stage> · attempt <a> · round <r>` (`implement · attempt 2 · round 1`), in the order they ran, the current one growing live. A group holds the stage's preparation, hooks, agent output and gate; a failed gate is the last line of its group, and a retried stage has one group per attempt. The start of the run, skipped stages and the line saying why the run stopped stay outside the groups. A local run prints the same names as `=== … ===` header lines. No line the factory printed before is removed.
+
 ## 0.8.2 — 2026-12-06
 
 ### Changes

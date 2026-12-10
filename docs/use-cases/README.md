@@ -7,6 +7,15 @@ Specification: `docs/specifications/sandbox-placeholders/functional.md`
 - [UC-PLACEHOLDER-001](sandbox-placeholders/UC-PLACEHOLDER-001-stage-ends-with-sandbox-placeholders.md): stage ends with sandbox placeholders in the worktree (FR-PLACEHOLDER-001 to 004, 008 to 010)
 - [UC-PLACEHOLDER-002](sandbox-placeholders/UC-PLACEHOLDER-002-real-files-that-look-like-placeholders.md): real files the agent leaves are committed as before (FR-PLACEHOLDER-005 to 007)
 
+## Run log groups
+
+Specification: `docs/specifications/run-log-groups/functional.md`
+
+- [UC-LOGGROUP-001](run-log-groups/UC-LOGGROUP-001-read-one-stage-in-actions-log.md): read one stage of a run in the Actions log (FR-LOGGROUP-001 to 003, 007, 011)
+- [UC-LOGGROUP-002](run-log-groups/UC-LOGGROUP-002-retried-stage-and-later-rounds.md): find a retried stage or a later round (FR-LOGGROUP-004 to 006, 008)
+- [UC-LOGGROUP-003](run-log-groups/UC-LOGGROUP-003-lines-between-stages-and-why-a-run-stopped.md): see what was printed between stages and why a run stopped (FR-LOGGROUP-009 to 011)
+- [UC-LOGGROUP-004](run-log-groups/UC-LOGGROUP-004-local-run-stage-headers.md): read stage headers in a local run (FR-LOGGROUP-012)
+
 ## Setup
 
 - [UC-SETUP-001](setup/UC-SETUP-001-prepare-runner-flat-configuration.md): prepare the runner for a flat configuration (FR-SETUP-001)
