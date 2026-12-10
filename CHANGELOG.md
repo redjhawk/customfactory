@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.0 — 2026-12-10
+
+### Changes
+
+- `factory update` fixes folder command rules in `.factory/config.sh`: a Claude Code rule `Bash(<prefix>/:*)`, such as `Bash(bash tests/:*)`, matches no command under the folder, so agents were refused `bash tests/install.test.sh`. The update rewrites each one into the working form `Bash(<prefix>/*)` (in every command list, a component's included), leaves every other byte of the file as it was, and lists each rewrite as `Bash(bash tests/:*) → Bash(bash tests/*)` in its output and the update pull request's description; `--dry-run` lists them without writing. It happens on the update that installs this version. A config without such rules is left alone and nothing is said about it.
+- `factory doctor` warns about each folder command rule left in `FACTORY_CODE_COMMANDS` or `FACTORY_VERIFY_COMMANDS` (top level or a component's), naming the setting, the component and the rule to write instead. The warning does not change its exit status.
+- The monorepo guide and example show `Bash(bash tools/tests/*)`; `docs/CONFIGURATION.md` says how to grant a folder of scripts.
+
 ## 0.9.0 — 2026-12-10
 
 ### Changes
