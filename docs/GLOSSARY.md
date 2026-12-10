@@ -1,5 +1,6 @@
 # Glossary
 
+- **Progress comment**: the one comment the factory keeps, and edits, on an issue to list the stages of its change with their states and links to their stage groups; distinct from the stop comment. Avoid: status comment, tracking comment, progress report.
 - **Round**: one implement → review → triage cycle of a change, counted from 1; round `N` is the work up to and including the `N`-th review and its triage. Avoid: iteration, cycle, pass.
 - **Sandbox placeholder**: an untracked, not ignored, 0-byte regular file without owner write permission that the stage agents' sandbox leaves in the worktree for a protected path; never committed. Avoid: stub file, dummy file, sandbox artefact.
 - **Stage group**: the part of a run's log that holds one attempt of one stage, named `<stage> · attempt <a> · round <r>`; a collapsible group in GitHub Actions, a `=== … ===` header line locally. Avoid: log section, fold, block.
