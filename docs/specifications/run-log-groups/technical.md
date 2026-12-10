@@ -17,11 +17,11 @@ Functional specification: [functional.md](functional.md). Issue #86 (part of #85
 
 State: `LOG_GROUP_OPEN` (`0` or `1`, default `0`).
 
-- `group_name <stage> <attempt>` prints `<stage> · attempt <a> · round <r>` (separator: space, U+00B7, space). The round `r` comes from `state.json`: `round` counts finished reviews, so `r = round` for `triage` (its review has just been counted) and `r = round + 1` for every other stage. This gives FR-LOGGROUP-006 and, for a resumed run, the right round with no extra state (TC-004, TC-011).
+- `group_name <stage> <attempt>` prints `<stage> · attempt <a> · round <r>` (separator: space, U+00B7, space). The round `r` comes from `state.json`: `round` counts finished reviews, so `r = round` for `triage` and `merge` (their review has just been counted; at least 1) and `r = round + 1` for every other stage. This gives FR-LOGGROUP-006 and, for a resumed run, the right round with no extra state (TC-004, TC-011).
 - `group_open <stage> <attempt>` closes any open group, then starts the group:
-  - `GITHUB_ACTIONS=true` exactly: prints `::group::<name>` on its own line to stderr (where `log` writes), and sets `LOG_GROUP_OPEN=1`.
+  - `GITHUB_ACTIONS=true` exactly: prints `::group::<name>` on its own line to stderr (where `log` writes), sets `LOG_GROUP_OPEN=1` and records the opening process (`LOG_GROUP_PID=$BASHPID`).
   - Otherwise: prints a blank line, then `=== <name> ===` (the blank line guarantees the header is on its own line); sets nothing else, no workflow command (FR-LOGGROUP-012).
-- `group_close` prints `::endgroup::` on its own line and resets `LOG_GROUP_OPEN=0`, only when `GITHUB_ACTIONS=true` and a group is open. Otherwise it does nothing. It is idempotent.
+- `group_close` prints `::endgroup::` on its own line and resets `LOG_GROUP_OPEN=0`, only when a group is open and the current process opened it. Otherwise it does nothing. It is idempotent, and a `die` in a subshell (a command substitution, a reviewer in the background) never prints an unmatched `::endgroup::`.
 - `die` calls `group_close` first, so the `ERROR:` line is outside the group (FR-LOGGROUP-010).
 
 Groups never nest: `group_open` always closes first (Exclusions).
@@ -32,7 +32,7 @@ Groups never nest: `group_open` always closes first (Exclusions).
 - **`run_stage`**: for `attempt >= 2` call `group_open "$name" "$attempt"` at the top of the loop (it closes the previous group). The failed-gate `log "attempt N of ... failed ..."` is the last line of its attempt, because nothing prints before the next `group_open` (FR-LOGGROUP-008). A blocked report that triggers `continue` opens the next attempt the same way. `attempt` counts against `STAGE_ATTEMPTS` (FR-LOGGROUP-004). The last attempt's failure goes to `gate_failed`, which prints the gate output (still in the group) and then calls `stop_for_user`.
 - **`stage_implement`**: for `attempt >= 2` call `group_open implement "$attempt"` at the top of the loop. The count restarts at 1 each time the stage runs, since the main loop opens attempt 1 and the loop variable restarts (FR-LOGGROUP-005).
 - **`stage_review`**: the second reviewer pass for a missing JSON array stays in the `review` group (no `group_open`).
-- **`advance` and `goto_stage`**: call `group_close` first. Output they cause (`next_stage` lines such as `verify: ... no live verify stage`, checkpoint output) is therefore outside the group, which satisfies "skipped stage lines are outside any group" (FR-LOGGROUP-009, TC-007).
+- **`advance` and `goto_stage`**: unchanged. They run inside the stage, and closing there would put the `after` hook outside its group (FR-LOGGROUP-007); the main loop's `group_close` after `run_hook after` ends the group. Stages skipped from `state.json` are advanced past in the main loop between groups, and the `factory:small` line is printed before the loop, so both are outside any group (FR-LOGGROUP-009, TC-007).
 - **`stop_for_user`**: call `group_close` before the comment, checkpoint and `log "stopped: ..."` (FR-LOGGROUP-010).
 - **`report_failure` (EXIT trap)**: call `group_close` first, so a crash or `set -e` abort never leaves a group unclosed. The INT/TERM trap does the same before `exit 130` (TC-009).
 - Unknown stage in `state.json`: `die` runs before any `group_open`, so no group (TC-010).
@@ -50,7 +50,7 @@ None.
 ## Files to change
 
 - `core/bin/lib.sh`: `LOG_GROUP_OPEN`, `group_name`, `group_open`, `group_close`; `die` calls `group_close`.
-- `core/bin/factory.sh`: calls as listed above in the main loop, `run_stage`, `stage_implement`, `advance`, `goto_stage`, `stop_for_user`, `report_failure`, the INT/TERM trap.
+- `core/bin/factory.sh`: calls as listed above in the main loop, `run_stage`, `stage_implement`, `stop_for_user`, `report_failure`, the INT/TERM trap.
 - `core/docs/WORKFLOW.md`: a section on the run log: one group per stage attempt, the name format `<stage> · attempt <a> · round <r>`, what is outside groups, local `=== ... ===` headers.
 - `docs/OPERATING.md`: how to find a stage in the run's `Factory` step.
 - `CHANGELOG.md`: entry in the unreleased (newest) section.
