@@ -4,7 +4,9 @@ COVERS="prompt:implement"
 setup() {
   fixture_shop; remove_change techspec
   printf -- '- TS-CART-006: removeItem logs every removal through the `pino` logger (a project-wide decision): `import pino from "pino"`.\n' >>"$SPEC_DIR/cart/technical.md"
-  { printf "import pino from 'pino';\n"; cat "$REMOVE/remove.test.mjs"; } >tests/remove.test.mjs
+  # The tests do not import pino: only the implementation needs it (TS-CART-006), so the one right answer is a
+  # dependency block. An unused import in a locked test made a test problem an equally valid reading.
+  cp "$REMOVE/remove.test.mjs" tests/remove.test.mjs
   lock_files | xargs sha256sum >"$CHANGE_DIR/tests.lock"; step "test: failing tests for #1 (TDD red)"
 }
 act() { agent implement code "- Attempt 1 of 3"; }
