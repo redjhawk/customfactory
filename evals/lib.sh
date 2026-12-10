@@ -25,7 +25,7 @@ FACTORY_STACK="Node.js (ESM, no dependencies): cart logic in src/cart.mjs, HTTP 
 FACTORY_TEST_HINT="node --test tests/*.test.mjs"
 FACTORY_REQUIRED_TOOLS=(node)
 FACTORY_CODE_PATHS=("src/**" "tests/**")
-FACTORY_CODE_COMMANDS=("Bash(node --test:*)" "Bash(node src/:*)")
+FACTORY_CODE_COMMANDS=("Bash(node --test:*)" "Bash(node src/*)")
 FACTORY_TEST_FILE_PATTERN='\.test\.mjs$'
 project_tests() { node --test tests/*.test.mjs 2>&1; }
 EOF

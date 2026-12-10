@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.10.0 — 2026-12-10
+
+### Upgrade notes
+
+- This update may change `.factory/config.sh`: each folder command rule `Bash(<prefix>/:*)` becomes `Bash(<prefix>/*)`. Check the rewrites listed in the update pull request.
+
+### Changes
+
+- Folder command rules are fixed: a Claude Code rule `Bash(<prefix>/:*)`, such as `Bash(bash tests/:*)`, matches no command under the folder, so agents were refused the scripts it meant to grant. `factory update` now rewrites every such rule in `.factory/config.sh` into its working form `Bash(<prefix>/*)` (top-level settings, component functions, multi-line arrays and commented lines alike), keeps every other byte of the file, and lists each rewrite as `<before> → <after>` in its output and `--summary`; `--dry-run` lists them without writing, and a second update changes nothing. `factory doctor` warns about any folder command rule left in `FACTORY_CODE_COMMANDS` or `FACTORY_VERIFY_COMMANDS`, naming the setting, the component and the rule to write instead, without changing its exit status. The monorepo guide and example show the working form.
+
 ## 0.9.0 — 2026-12-10
 
 ### Changes
