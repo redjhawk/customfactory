@@ -60,7 +60,7 @@ Then:
 |---|---|---|
 | `.factory/core/` (scripts, prompts, docs, licenses) | the factory | replaced when you did not edit it; an edited file is kept and the new version written beside it as `*.factory-new` |
 | `.factory/config.example.sh` | the factory | same |
-| `.factory/config.sh`, `.factory/local/` | **you** | never touched after the first install, except that folder command rules in `config.sh` are rewritten into their working form ([UPDATING](core/docs/UPDATING.md)) |
+| `.factory/config.sh`, `.factory/local/` | **you** | never touched after the first install |
 | `.agents/skills/factory-*`, `.claude/skills/factory-*` | the factory | same as the core; your own skills in those folders are never touched |
 | `.github/workflows/factory*.yml` (with `--with-github`) | the factory | same as the core; a workflow you deleted stays deleted |
 | a marked block in `AGENTS.md`, `CLAUDE.md` (only when it does not import `AGENTS.md` already) and `.gitignore` | the factory | the block only; the rest of each file is yours and never changes |

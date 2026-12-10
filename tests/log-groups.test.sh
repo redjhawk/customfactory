@@ -368,9 +368,10 @@ for f in core/docs/WORKFLOW.md docs/OPERATING.md; do
   check "TC-012 $f gives the group name format" grep -qF '<stage> · attempt <a> · round <r>' "$f"
   check "TC-012 $f speaks of the log's groups" grep -qiE 'collapsible group|groups?' "$f"
 done
-awk '/^## / {n++} n == 1' CHANGELOG.md >"$WORK/changelog-top.md"
-check "TC-012 the changelog's newest section is a new one, not the 0.8.2 release" nope grep -q '^## 0\.8\.2 ' "$WORK/changelog-top.md"
-check "TC-012 the changelog's newest section mentions the stage groups of the log" grep -qiE 'group.*stage|stage.*group' "$WORK/changelog-top.md"
+# The log groups shipped in 0.9.0; later releases add their own sections above it.
+awk '/^## 0\.9\.0 /{on=1; next} /^## /{on=0} on' CHANGELOG.md >"$WORK/changelog-090.md"
+check "TC-012 the changelog has a 0.9.0 section" grep -q '^## 0\.9\.0 ' CHANGELOG.md
+check "TC-012 the changelog's 0.9.0 section mentions the stage groups of the log" grep -qiE 'group.*stage|stage.*group' "$WORK/changelog-090.md"
 
 printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
 [ "$FAILS" -eq 0 ]

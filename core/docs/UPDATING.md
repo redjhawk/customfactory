@@ -206,11 +206,8 @@ gh label create factory:small --color C2E0C6 --description "Agent factory: no us
 | a managed file you **deleted** | stays deleted |
 | a file the new version no longer ships | removed if you never edited it; kept (and now yours) if you did |
 | the marked blocks in `AGENTS.md`, `CLAUDE.md`, `.gitignore` | the block only; the rest of each file never changes. An edited block is kept and the new file proposed as `<file>.factory-new` |
-| `.factory/config.sh` | **never touched, except that folder command rules are rewritten** (below). New settings appear in `config.example.sh`, and `factory doctor` lists those your `config.sh` leaves at their default |
-| `.factory/local/` | **never touched** |
+| `.factory/config.sh`, `.factory/local/` | **never touched**: new settings appear in `config.example.sh`, and `factory doctor` lists those your `config.sh` leaves at their default |
 | your skills, rules, code and documentation | never touched |
-
-**Folder command rules.** A Claude Code rule `Bash(<prefix>/:*)`, such as `Bash(bash tests/:*)`, matches no command under the folder: agents are refused `bash tests/install.test.sh`. An update rewrites each folder command rule in `.factory/config.sh` into its working form `Bash(<prefix>/*)` (`Bash(bash tests/*)`), wherever it appears in the file, and lists each one in its notice (the printed output and the `--summary` pull request description) as `Bash(bash tests/:*) → Bash(bash tests/*)`. Nothing else in the file changes, a second update changes nothing, and `--dry-run` lists the rewrites without writing them. `factory doctor` warns about any folder command rule left in the effective settings.
 
 To resolve a `.factory-new`: open it beside the file, take what you want into the file (the conflict markers show both sides), delete the `.factory-new`, and commit. `factory doctor` lists those left. The installer refuses to run on a dirty working tree, so an unresolved `.factory-new` blocks the next update until you deal with it.
 

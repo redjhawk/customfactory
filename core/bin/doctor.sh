@@ -17,22 +17,6 @@ warn() { printf '  warn  %s\n' "$*"; warnings=$((warnings + 1)); }
 err()  { printf '  ERROR %s\n' "$*"; errors=$((errors + 1)); }
 section() { printf '\n%s\n' "$*"; }
 
-# folder_rules <setting> <rule>...: a "warn<TAB>message" line per folder command rule Bash(<prefix>/:*), which
-# matches no command under the folder.
-folder_rules() {
-  local setting=$1 rule re='^Bash\(([^()]+/):\*\)$'; shift
-  for rule in "$@"; do
-    if [[ $rule =~ $re ]]; then
-      printf 'warn\t%s: %s matches no command under the folder; write Bash(%s*)\n' "$setting" "$rule" "${BASH_REMATCH[1]}"
-    fi
-  done
-}
-# all_folder_rules: folder_rules for the command settings as this shell holds them.
-all_folder_rules() {
-  folder_rules FACTORY_CODE_COMMANDS ${FACTORY_CODE_COMMANDS[@]+"${FACTORY_CODE_COMMANDS[@]}"}
-  folder_rules FACTORY_VERIFY_COMMANDS ${FACTORY_VERIFY_COMMANDS[@]+"${FACTORY_VERIFY_COMMANDS[@]}"}
-}
-
 section "Configuration"
 if ( load_config ) >/dev/null 2>&1; then
   load_config >/dev/null 2>&1
@@ -40,10 +24,6 @@ if ( load_config ) >/dev/null 2>&1; then
 else
   err "$(load_config 2>&1 | tail -1)"; printf '\n%s error(s)\n' "$errors"; exit 1
 fi
-# The top-level command settings as config.sh sets them: load_config unsets them when components are declared.
-while IFS=$'\t' read -r _ msg; do warn "$msg"; done < <(
-  # shellcheck source=/dev/null
-  ( source "$FACTORY_HOME/config.sh" >/dev/null 2>&1; all_folder_rules ) 2>/dev/null)
 if [ -f "$FACTORY_HOME/config.example.sh" ]; then
   missing=$(comm -23 <(grep -oE 'FACTORY_[A-Z_]+' "$FACTORY_HOME/config.example.sh" | sort -u) <(grep -oE 'FACTORY_[A-Z_]+' "$FACTORY_HOME/config.sh" | sort -u) | tr '\n' ' ')
   [ -z "${missing// }" ] || warn "settings documented in config.example.sh that config.sh leaves at their default: $missing"
@@ -62,7 +42,6 @@ if components_declared; then
       done
       for t in ${FACTORY_REQUIRED_TOOLS[@]+"${FACTORY_REQUIRED_TOOLS[@]}"}; do command -v "$t" >/dev/null || echo "err	$t not found"; done
       if declare -F project_start >/dev/null; then echo "ok	verify stage enabled"; else echo "ok	no project_start: no verify stage"; fi
-      all_folder_rules
     ) 2>/dev/null | while IFS=$'\t' read -r level msg; do printf '%s\t%s\n' "$level" "component $c: $msg"; done >"${TMPDIR:-/tmp}/doctor-components.$$"
     while IFS=$'\t' read -r level msg; do
       case $level in ok) ok "$msg" ;; warn) warn "$msg" ;; err) err "$msg" ;; esac
