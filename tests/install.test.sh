@@ -37,8 +37,13 @@ untouched() { # every file of the original repository is byte for byte the same,
   done < <(cd "$WORK/original" && git ls-files)
 }
 # source_copy <dir>: a copy of the factory's source, as a release ships it: no .git, no evaluation results (they
-# reach gigabytes, and /tmp is often a small tmpfs).
-source_copy() { mkdir -p "$1"; tar -C "$ROOT" --exclude=./.git --exclude=./evals/results -cf - . | tar -C "$1" -xf -; }
+# reach gigabytes, and /tmp is often a small tmpfs), no placeholder devices of a sandbox: the tracked and new files.
+source_copy() {
+  mkdir -p "$1"
+  git -C "$ROOT" ls-files -z --cached --others --exclude-standard |
+    while IFS= read -r -d '' f; do [ ! -f "$ROOT/$f" ] || printf '%s\0' "$f"; done |
+    tar -C "$ROOT" --null -T - -cf - | tar -C "$1" -xf -
+}
 starts_with_original() { head -c "$(wc -c <"$WORK/original/$2")" "$1/$2" | cmp -s - "$WORK/original/$2"; }
 
 echo "install"
@@ -173,6 +178,16 @@ check "every pre-existing skill and file is still unchanged" untouched "$R5"
 commit_all "$R5" update
 out=$(cd "$R5" && .factory/core/bin/factory update --check --repo "file://$REL" --ref v9.9.9)
 check "then it is up to date" grep -qx 'up-to-date v9.9.9' <<<"$out"
+
+echo "an update from a project whose updater predates the rewrite of folder command rules"
+R6=$WORK/repo6; rm -rf "$WORK/original"; git_repo "$R6"
+quiet "$ROOT/install.sh" --from "$ROOT" --target "$R6"
+cp "$ROOT/tests/fixtures/update-0.8.2.sh" "$R6/.factory/core/bin/update.sh" # the updater of 0.8.2, as installed then
+sed -i 's/^# version .*/# version 0.8.2/' "$R6/.factory/manifest.tsv"
+printf 'FACTORY_BASE_BRANCH=main\nFACTORY_CODE_COMMANDS=("Bash(bash tests/:*)")\nproject_tests() { :; }\n' >"$R6/.factory/config.sh"
+commit_all "$R6" "installed with 0.8.2"
+(cd "$R6" && quiet .factory/core/bin/factory update --repo "file://$REL" --ref v9.9.9) || true
+check "TC-012 one update run by the old updater rewrites the folder command rule" grep -qxF 'FACTORY_CODE_COMMANDS=("Bash(bash tests/*)")' "$R6/.factory/config.sh"
 echo tampered >>"$REL/releases/download/v9.9.9/agent-factory-v9.9.9.tar.gz"
 sed -i 's/^# version 9.9.9$/# version 0.1.0/' "$R5/.factory/manifest.tsv"; commit_all "$R5" "pretend old"
 check "a release whose checksum does not match is refused" bash -c "cd '$R5' && ! .factory/core/bin/factory update --repo 'file://$REL' --ref v9.9.9 >/dev/null 2>&1"

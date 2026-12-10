@@ -28,7 +28,7 @@ No label is needed on the issue. The factory finds the components from the techn
      FACTORY_TEST_HINT="shellcheck tools/*.sh, then bash tools/tests/run.sh"
      FACTORY_REQUIRED_TOOLS=(shellcheck)
      FACTORY_CODE_PATHS=("tools/*.sh" "tools/tests/**")            # default: "tools/**"
-     FACTORY_CODE_COMMANDS=("Bash(shellcheck:*)" "Bash(bash tools/tests/:*)")
+     FACTORY_CODE_COMMANDS=("Bash(shellcheck:*)" "Bash(bash tools/tests/*)")
      FACTORY_TEST_FILE_PATTERN='^tools/tests/.*\.test\.sh$'         # from the repository root
      project_tests() { shellcheck tools/*.sh && bash tools/tests/run.sh; }   # required
    }

@@ -13,7 +13,8 @@
 #   - It removes a file only when the file is in its manifest, the new version no longer ships it, and you never
 #     edited it. A managed file you deleted stays deleted.
 #   - It never runs `rm -r` in the repository, never replaces a folder with a link, never deletes outside its manifest.
-#   - The seeds (.factory/config.sh, .factory/local/) are created once and then belong to you: never touched again.
+#   - The seeds (.factory/config.sh, .factory/local/) are created once and then belong to you: never touched again,
+#     except that a command rule Bash(<prefix>/:*) in config.sh, which matches nothing, is rewritten Bash(<prefix>/*).
 #   - Non-interactive, offline with --from, idempotent. --dry-run prints the plan and writes nothing.
 set -euo pipefail
 
@@ -191,6 +192,24 @@ seed_file() {
   if [ -e "$2" ] || [ "$DRY" = 1 ]; then record seed "$2" ""; fi
 }
 
+# fix_folder_rules <config>: rewrites each Claude Code rule Bash(<prefix>/:*), which matches no command under the
+# folder, into its working form Bash(<prefix>/*). Every other byte and the file mode stay; each rewrite is noted.
+fix_folder_rules() {
+  local LC_ALL=C file=$1 content="" out="" rest found re='Bash\(([^()]+/):\*\)'
+  local -a fixed=()
+  IFS= read -r -d '' content <"$file" || true
+  rest=$content
+  while [[ $rest =~ $re ]]; do
+    found=${BASH_REMATCH[0]}
+    out+="${rest%%"$found"*}Bash(${BASH_REMATCH[1]}*)"
+    fixed+=("$found → Bash(${BASH_REMATCH[1]}*)")
+    rest=${rest#*"$found"}
+  done
+  [ "${#fixed[@]}" -gt 0 ] || return 0
+  [ "$DRY" = 1 ] || printf '%s' "$out$rest" >"$file"
+  for found in "${fixed[@]}"; do note rewritten "$found"; done
+}
+
 # ---- marked blocks ----
 
 markers() { case $1 in *.md) printf '%s\n%s\n' "$BEGIN_MD" "$END_MD" ;; *) printf '%s\n%s\n' "$BEGIN_SH" "$END_SH" ;; esac; }
@@ -271,6 +290,7 @@ while IFS= read -r f; do install_file "$FROM/core/$f" ".factory/core/$f"; done <
 for f in LICENSE THIRD_PARTY_NOTICES.md; do [ ! -f "$FROM/$f" ] || install_file "$FROM/$f" ".factory/core/$f"; done
 install_file "$FROM/templates/config.example.sh" .factory/config.example.sh
 seed_file "$FROM/templates/config.sh" .factory/config.sh
+[ ! -f .factory/config.sh ] || [ -L .factory/config.sh ] || fix_folder_rules .factory/config.sh
 seed_file "$FROM/templates/local/README.md" .factory/local/README.md
 for d in $SKILLS_DIRS; do
   while IFS= read -r f; do install_file "$FROM/skills/$f" "${d%/}/$f"; done < <(cd "$FROM/skills" && find . -type f | sed 's|^\./||' | sort)
@@ -312,7 +332,7 @@ for line in ${REPORT[@]+"${REPORT[@]}"}; do
   [ "${line%%$'\t'*}" = unchanged ] || printf '  %-13s %s\n' "${line%%$'\t'*}" "${line#*$'\t'}"
 done
 count() { local line n=0; for line in ${REPORT[@]+"${REPORT[@]}"}; do [ "${line%%$'\t'*}" != "$1" ] || n=$((n + 1)); done; echo $n; }
-summary=""; for k in added updated adopted seeded unchanged removed modified conflict kept kept-deleted; do
+summary=""; for k in added updated adopted seeded rewritten unchanged removed modified conflict kept kept-deleted; do
   n=$(count "$k"); [ "$n" = 0 ] || summary+="${summary:+, }$n $k"; done
 say "done: ${summary:-nothing to do}$([ "$DRY" = 1 ] && echo ' (dry run: nothing changed)')"
 if [ "$(count modified)$(count conflict)" != 00 ]; then
