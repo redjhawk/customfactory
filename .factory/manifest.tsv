@@ -1,20 +1,20 @@
 # agent factory manifest: the files and blocks the installer manages (kind, path, sha256 as installed)
-# version 0.8.2
-# source https://github.com/redjhawk/customfactory@v0.8.2
+# version 0.9.0
+# source https://github.com/redjhawk/customfactory@v0.9.0
 # repo https://github.com/redjhawk/customfactory
-file	.factory/core/VERSION	ceb9b2c03afb769df3b1e518520c4e1798e9a3313a1c5ffffcb054fef5d6d6fb
+file	.factory/core/VERSION	9d8c94f1ad3ea96b1e2ac4914fda4cb93c76b4a3e0d8cc6dd8976d6c0b227d15
 file	.factory/core/bin/doctor.sh	307f325874fb566051fcb98a54a40ad16653f6f5b8197616f7dd625f9c22372f
 file	.factory/core/bin/factory	729979300fa97afe37bbbdf39ae3f49079e7cf39097e6621e0d2759f560c7e58
-file	.factory/core/bin/factory.sh	972d0fb0fa5225ba25a1691d55ac4ccb3fcf626dceed387cff25afb5abff2342
+file	.factory/core/bin/factory.sh	3dfc905fd4c88a6604343050bd764109c6d19e2caceae0761a8096850d6eea3e
 file	.factory/core/bin/gates.sh	eaaa3c36d280f65a86a23636f2ee24541955238b7e5abe29a9ebe92ce638194d
-file	.factory/core/bin/lib.sh	526c87224b329e17f10be97012dd51fd34821909820b0676a5835b8dfc08744f
+file	.factory/core/bin/lib.sh	cd5623296ee51b33f0b13db8e8ef8509ba8bb0b98d2777e0f266aa897a584d12
 file	.factory/core/bin/migrate.sh	856bd91efbb2de141d4ddfa51b2ab103d30492c4a943d3a98a0af7ac1b328e69
 file	.factory/core/bin/repair.sh	3a9f0f2bc837c244c790110b35bd64ac1669072a1db92b0978f9250f4208e779
 file	.factory/core/bin/supervisor.mjs	bf95f7eeb666c8c323c225d0b7da2e875280b67da61a65dead4598b260f98406
 file	.factory/core/bin/tickets.sh	49483faa78183ebc3e2ea72c43b0a602df7fd215c45b660298aa5a7e68e4b26d
 file	.factory/core/bin/update.sh	342f39619e433071972fd7fd16b50b63370e6415f60d3ac00dcd9ec5d1038b97
 file	.factory/core/docs/UPDATING.md	704df8e39cee119b1a567365822a43d22b2875791a66e9aaf7ecf19ecf0311a8
-file	.factory/core/docs/WORKFLOW.md	7f20461d8bc3e50b8f988caca488cd16a6b01d19d04716b6f4dc4949307f8c6d
+file	.factory/core/docs/WORKFLOW.md	04e1c10bd67ecf142837179f5a157fa3682bb4534959bbbb0a8a96a55a66a08d
 file	.factory/core/limits.tsv	d7d97702d1d8e8411971d8fca84f55046b64bd1a173a9151c991d3babcaf741e
 file	.factory/core/prompts/common.md	6b1f0d99c4861d79382fd0e6975d46f21ab2a02dfeb248ad92274cc7a56fb637
 file	.factory/core/prompts/implement.md	0468eee41ac7124a687b0662ca47a36a55cf85896400f2f8f9c0963eb413d6a2
