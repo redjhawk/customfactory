@@ -230,6 +230,9 @@ stage_skipped() {
   [ "${SMALL_CHANGE:-0}" = 1 ] || return 1
   case $1 in usecases) return 0 ;; techspec) ! components_declared ;; *) return 1 ;; esac
 }
+# skip_reason <stage>: prints why the run skips the stage and returns 0; returns 1 when it does not, or when that is
+# not known yet. Not implemented yet (#87).
+skip_reason() { return 1; }
 
 # Files the factory never merges on its own. The core list protects the pipeline, the agents' instructions
 # (a prompt injection that persists) and CI; the project adds its own (FACTORY_SENSITIVE_PATTERN).
