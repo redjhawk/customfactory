@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.0 — 2026-12-10
+
+### Changes
+
+- Every issue in the factory now has a progress comment: one comment, posted when the first run starts and edited at every stage change (never a second one; the issue body is untouched), that lists the stages the change goes through with their state: ⬜ pending, 🔄 running with its attempt and round, ✅ passed, ❌ failed with a one-line reason (`gate failed`, `blocked`, `usage limit`, `error`), ⏸ waiting for the owner, or struck through when skipped, with the reason (small change, skipped by configuration, no split, no system to verify, no feature path, part of a split change). In GitHub Actions each stage that ran links to its run, whose `Factory` step holds the stage's log group, and keeps that link after a relaunch. A failed gate's last 30 lines are in a collapsed block under its stage; the stop comment is still posted. When the change goes back to an earlier stage, a new round section starts and the earlier one stays. Local runs keep the comment without links; `--no-push` runs post none. A failure to update the comment is logged on one line and never stops the run.
+
 ## 0.9.0 — 2026-12-10
 
 ### Changes
