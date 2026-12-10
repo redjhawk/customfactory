@@ -45,3 +45,7 @@ A Claude Code rule `Bash(<prefix>/:*)` matches no command under the folder: `Bas
 
 ## Comments by trusted authors
 
+### redjhawk at 2026-12-10T21:50:31Z
+
+I made the two documentation edits the code stages cannot write, on `ai-dev/issue-103`: `docs/MONOREPOS.md` line 31 now shows `"Bash(bash tools/tests/*)"`, and `docs/CONFIGURATION.md` has the "A folder of scripts" bullet the test author proposed. TC-024 passes; TC-022 and TC-023 now fail only on `examples/monorepo/config.sh`, and TC-025 on `core/docs/UPDATING.md`, which are within the code paths. Resume at `tests`.
+
