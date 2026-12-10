@@ -1,5 +1,14 @@
 # Use cases
 
+## Folder command rules
+
+Specification: `docs/specifications/folder-command-rules/functional.md`
+
+- [UC-FOLDERRULE-001](folder-command-rules/UC-FOLDERRULE-001-update-rewrites-folder-command-rules.md): `factory update` rewrites folder command rules and lists them (FR-FOLDERRULE-001 to 007)
+- [UC-FOLDERRULE-002](folder-command-rules/UC-FOLDERRULE-002-preview-rewrite-with-dry-run.md): preview the rewrite with `--dry-run` (FR-FOLDERRULE-008)
+- [UC-FOLDERRULE-003](folder-command-rules/UC-FOLDERRULE-003-doctor-warns-about-folder-command-rules.md): `factory doctor` warns about folder command rules (FR-FOLDERRULE-009 to 011)
+- [UC-FOLDERRULE-004](folder-command-rules/UC-FOLDERRULE-004-grant-a-folder-of-scripts-from-the-documentation.md): grant a folder of scripts by following the documentation (FR-FOLDERRULE-012 to 015)
+
 ## Sandbox placeholders
 
 Specification: `docs/specifications/sandbox-placeholders/functional.md`
