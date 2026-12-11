@@ -1,0 +1,106 @@
+[
+  {
+    "file": "core/bin/factory.sh",
+    "line": 813,
+    "category": "bug",
+    "body": "FR-PROGRESS-009: \"When a run stops at a stage, that stage's line becomes failed with the failure reason, or stopped waiting for the owner, as the stop table above says\"; the stop table lists \"verify again\" as stopped waiting for the owner (⏸). TC-011 expects `⏸ <stage>` for it. In the verify-again branch, `goto_stage implement ... verify` runs before `stop_for_user needs-input verify`. `goto_stage` now calls `progress_back`, whose jq `back` runs `settle(\"passed\")`, so the running `verify` line becomes `✅ verify` and a new `Round … · back to implement after verify` section starts. Then `progress_stop verify` finds no running stage and changes nothing. The owner sees a verify that failed as passed, and no ⏸ line at all. Suggested fix: settle the running stage as stopped before going back in this branch, e.g. call `progress_stop verify` before `goto_stage` (stop_for_user's own call then finds nothing running, and `back` leaves the ⏸ line as it is, because `settle` only touches running lines). Another option is to call `stop_for_user` without `goto_stage` and let the resume start the section.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "tests/progress-comment.test.sh",
+    "line": 700,
+    "category": "test",
+    "body": "TC-011: \"`⏸ <stage>` with nothing after the stage name for the others\" (verify again is one of them). The verify-again case only asserts that no 🔄 and no ❌ line remain and that a stop comment exists. It passes with the current implementation, which shows `✅ verify` and no ⏸ line (see the finding on factory.sh:813). Suggested fix: use `stop_case 127 verify '⏸ verify' verify`, or assert `line_is \"$B\" verify '⏸ verify' 1`, as the other stop rows do.",
+    "axis": "spec",
+    "id": "R1-02"
+  },
+  {
+    "file": "core/bin/progress.sh",
+    "line": 49,
+    "category": "spec",
+    "body": "Functional spec, Going back: \"a section after the first adds `· back to <stage>`, and the cause when the factory knows it: `after triage`, `after a test problem`, `after verify`, `after the pull request's checks`\". Three stops move the stage back with `state_set stage` and no `goto_stage`: max-rounds in triage (`state_set stage implement`), test-problem again (`state_set stage tests`) and checks again (`state_set stage implement`). When the owner answers and the run resumes, `reconcile` takes them for a manual move and starts `Round <r> · back to implement` (or `tests`) with no cause, although the factory knows it was triage, a test problem or the checks. Suggested fix: record the cause when the stop happens (for example, start the section in progress_stop for these stops, or call `progress_back` with the cause next to those `state_set stage` calls) so that the resumed run finds the section already started.",
+    "axis": "spec",
+    "id": "R1-03"
+  },
+  {
+    "file": "core/bin/lib.sh",
+    "line": 252,
+    "category": "bug",
+    "body": "Technical spec: next_stage and the main loop call `skip_reason` \"instead of repeating the rules ...; their behaviour and log lines stay as they are\". The old rule skipped `split` whenever `.components // [] | length` was ≤ 1, including when `components` was absent. `skip_reason split` now returns 1 (\"unknown\") when the project declares components and `state.json` has no `components`. With `run_skips`, the run then enters `stage_split`, which opens a split PR and iterates `.components[]` of null. This happens for a change that passed `techspec` before `FACTORY_COMPONENTS` was declared and sits at `split`. UPDATING.md discourages that setup, but the run's behaviour still changed. Suggested fix: keep \"pending while unknown\" only for the comment's display. For the run, treat an absent `components` as no split once the stage is past `techspec` (for example, in `run_skips`, or by checking `state_get stage` in `skip_reason` the way the `no feature path` rule checks `spec`).",
+    "axis": "spec",
+    "id": "R1-04"
+  },
+  {
+    "file": "CHANGELOG.md",
+    "line": 7,
+    "category": "refactor-pr",
+    "body": "Version step (docs/RELEASING.md): \"Leave out *Upgrade notes* when there is nothing to do\"; the issue asks for a `CHANGELOG.md` entry for this change. The 0.11.0 entry has an `### Upgrade notes` section about the 0.10.0 folder-rule rewrite. That note is unrelated to the progress comment, and this change needs no project action (same issue-comment permission, no new setting). `factory update` already shows every section between the installed and new versions, so the 0.10.0 text reaches projects updating from 0.9.x. Suggested fix: remove the Upgrade notes section from 0.11.0, and move it to the 0.10.0 entry in its own pull request if it is wanted. The minor step (0.10.0 → 0.11.0) itself is right: this is a new feature that needs no action.",
+    "axis": "spec",
+    "id": "R1-05"
+  },
+  {
+    "file": "core/bin/lib.sh",
+    "line": 239,
+    "category": "simplify",
+    "body": "Duplicated rules: skip_reason restates the small-change and FACTORY_SKIP_STAGES rules that stage_skipped (just above) and verify_enabled already hold, while its comment calls it 'the one source of the skip rules'. Two places now encode the same rule (shotgun surgery risk). Suggested fix: have skip_reason call stage_skipped for the small-change/config cases, or make stage_skipped a thin wrapper over skip_reason, so the rule lives once.",
+    "axis": "standards",
+    "id": "R1-06"
+  },
+  {
+    "file": "core/bin/lib.sh",
+    "line": 239,
+    "category": "nit",
+    "body": "Missing blank line between the end of stage_skipped and the comment block of skip_reason; the neighbouring functions are separated by a blank line.",
+    "axis": "standards",
+    "id": "R1-07"
+  },
+  {
+    "file": "core/bin/lib.sh",
+    "line": 243,
+    "category": "readability",
+    "body": "skip_reason is a long chain of stage-name conditionals (repeated switches on $1: usecases/techspec/verify/split/spec...). The 'comps' sentinel -1 for 'unknown' is a magic value. Suggested fix: name the sentinel in a comment or variable, and group the rules per stage in one case statement.",
+    "axis": "standards",
+    "id": "R1-08"
+  },
+  {
+    "file": "core/bin/progress.sh",
+    "line": 22,
+    "category": "readability",
+    "body": "PROGRESS_JQ is a ~90-line jq program held in a shell string, with dense one-line defs (done_before, reconcile, render). Hard to read and to test in isolation; consider moving it to a progress.jq file loaded with jq -L / -f, which would also remove the shellcheck SC2016 disable and the string-splicing of '$PROGRESS_JQ' with filters in progress_update.",
+    "axis": "standards",
+    "id": "R1-09"
+  },
+  {
+    "file": "core/bin/progress.sh",
+    "line": 134,
+    "category": "simplify",
+    "body": "progress_update does too much (read comments, find, build JSON, render, truncate, PATCH or POST, 404 handling) and begins with a bare `set +e` that silently changes error mode for the caller's shell when sourced (it is not restored). Suggested fix: split the fetch/build/write steps into small functions and run it in a subshell or restore the option.",
+    "axis": "standards",
+    "id": "R1-10"
+  },
+  {
+    "file": "core/bin/progress.sh",
+    "line": 123,
+    "category": "readability",
+    "body": "The 60000 and 10-line shortening limits and the 30-line / 300-char limits in last30 are magic numbers in different places (also 'tail -30' in factory.sh). Suggested fix: name them once (e.g. PROGRESS_DETAIL_LINES).",
+    "axis": "standards",
+    "id": "R1-11"
+  },
+  {
+    "file": "core/bin/factory.sh",
+    "line": 224,
+    "category": "readability",
+    "body": "PROGRESS_DETAIL is a hidden global set by callers (gate_failed, green gate, security scan) before stop_for_user and consumed in progress_stop: a side-channel parameter that is easy to forget for a new stop reason. Suggested fix: pass the detail as an argument to stop_for_user/progress_stop.",
+    "axis": "standards",
+    "id": "R1-12"
+  },
+  {
+    "file": "core/bin/factory.sh",
+    "line": 1160,
+    "category": "nit",
+    "body": "The skip handling in the main loop now picks the commit message through a nested inline case inside the if; split the 'no split' message out for clarity, or keep the earlier per-stage lines.",
+    "axis": "standards",
+    "id": "R1-13"
+  }
+]

@@ -1,0 +1,38 @@
+[
+  {
+    "id": "R2-01",
+    "blocking": false,
+    "reason": "The bullet is not stray content: tests/static.test.sh:168-169 (TC-026 of the 0.10.0 change) fails unless the topmost CHANGELOG.md section mentions folder command rules. Deleting it, as suggested, would break the offline suite, so the bullet is the minimal way to keep it green. The real problem is that test.",
+    "followup": "issue",
+    "consequence": "Every future release has to add a folder-command-rules line to its own CHANGELOG entry, or tests/static.test.sh fails on TC-026. So each changelog after 0.10.0 carries unrelated noise.",
+    "title": "TC-026 pins the folder-rules entry to the topmost CHANGELOG section",
+    "todo": "**Problem.** `tests/static.test.sh:168` checks the *topmost* `## ` section of `CHANGELOG.md` for 'folder command rule'. That holds only while 0.10.0 is the latest release. 0.11.0 had to add an unrelated bullet (`CHANGELOG.md:8`) to keep it green.\n\n**Suggested work.** Make TC-026 look in the `## 0.10.0` section (or anywhere in the file). Then remove the bullet 'Nothing changes for folder command rules…' from the 0.11.0 entry."
+  },
+  {
+    "id": "R2-02",
+    "blocking": false,
+    "reason": "True that the split rule appears in run_skips (factory.sh:165) and twice in skip_reason (lib.sh:251-253, 261-263). The run's special case is documented and keeps the run's old behaviour (the R1-04 fix), so this is maintainability, not a bug.",
+    "followup": "note",
+    "todo": "**Split rule in three places.** `run_skips` (`core/bin/factory.sh:165`) bypasses `skip_reason` for split, and `skip_reason` (`core/bin/lib.sh:251-253` and `261-263`) has two split blocks. Let `skip_reason` resolve the 'components unknown' case for the run too, or pass an explicit argument, so the rule lives once."
+  },
+  {
+    "id": "R2-03",
+    "blocking": false,
+    "reason": "Readability only. The second split block (lib.sh:261) must follow the parent rule (lib.sh:258), and that ordering constraint is only implicit. The behaviour is correct.",
+    "followup": "note",
+    "todo": "In `skip_reason` (`core/bin/lib.sh:251` and `261`), fold the two split blocks into one condition ('components ≤ 1, or unknown and past techspec', after the parent rule). Comment the `-1` sentinel (see also R1-08)."
+  },
+  {
+    "id": "R2-04",
+    "blocking": false,
+    "reason": "Duplicate of R2-01. Deleting the bullet would fail TC-026 (tests/static.test.sh:168), which requires a folder-rules entry in the topmost CHANGELOG section. The follow-up issue of R2-01 covers it.",
+    "followup": "none"
+  },
+  {
+    "id": "R2-05",
+    "blocking": false,
+    "reason": "True but cosmetic: the trailing comment at factory.sh:823 restates the stop_back docstring (factory.sh:203-204).",
+    "followup": "note",
+    "todo": "Drop the trailing comment on `stop_back implement verify` in `core/bin/factory.sh:823`; the `stop_back` docstring already says it."
+  }
+]

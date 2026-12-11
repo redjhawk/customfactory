@@ -1,0 +1,92 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Confirmed: in stage_verify (core/bin/factory.sh:813) goto_stage → progress_back runs back(), whose settle(\"passed\") turns the running verify line into ✅ and starts a new section; progress_stop verify in stop_for_user then finds nothing running. FR-PROGRESS-009 and TC-011 require ⏸ verify.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-02",
+    "blocking": true,
+    "fix": "tests",
+    "reason": "Confirmed: the verify-again case (tests/progress-comment.test.sh:698-701) checks only for no 🔄, no ❌ and a stop comment, so it passes while the line reads ✅ verify. TC-011 requires `⏸ verify`; the case does not prove it.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-03",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Confirmed: the max-rounds stop (factory.sh:968), the second test-problem stop (factory.sh:700) and the second checks stop (factory.sh:1065) move the stage with state_set, not goto_stage. On resume, reconcile treats this as a manual move and writes `Round <r> · back to <stage>` without a cause. The factory knows the cause, so the functional spec (Going back, FR-PROGRESS-014) is not met.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-04",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Confirmed: the old rule skipped split when `.components // [] | length` ≤ 1. skip_reason (lib.sh:251-253) now returns 1 when components are declared and state.json has no `components`, so run_skips lets the run into stage_split, which iterates `.components[]` of null. This happens when techspec is in FACTORY_SKIP_STAGES (stage_techspec then never writes components) or when components are declared after techspec. The technical spec says the run's behaviour stays as it was.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-05",
+    "blocking": true,
+    "fix": "code",
+    "reason": "The 0.11.0 `### Upgrade notes` (CHANGELOG.md:5-7) repeats the 0.10.0 folder-rule rewrite, which this change has nothing to do with. docs/RELEASING.md:30 says to leave the section out when there is nothing to do, and `factory update` already shows the 0.10.0 entry. This is unrelated content mixed into this pull request.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-06",
+    "blocking": false,
+    "reason": "True: skip_reason (lib.sh:246-249) restates the SMALL_CHANGE and FACTORY_SKIP_STAGES rules of stage_skipped (lib.sh:234-238). They agree today, so this is a maintainability issue, not a bug.",
+    "followup": "note",
+    "todo": "**Duplicated skip rules.** `skip_reason` in `core/bin/lib.sh:242` restates the small-change and `FACTORY_SKIP_STAGES` rules of `stage_skipped` (`lib.sh:234`). Have `skip_reason` call `stage_skipped` for those cases (and pick `small change` or `skipped by configuration` from which rule matched), so each rule lives in one place."
+  },
+  {
+    "id": "R1-07",
+    "blocking": false,
+    "reason": "True (lib.sh:238-239): there is no blank line between stage_skipped and the skip_reason comment. Cosmetic only.",
+    "followup": "note",
+    "todo": "Add a blank line between `stage_skipped` and the `skip_reason` comment in `core/bin/lib.sh:238`."
+  },
+  {
+    "id": "R1-08",
+    "blocking": false,
+    "reason": "Readability only: -1 stands for 'components unknown' and the checks are per-stage `if`s. The behaviour is correct apart from R1-04.",
+    "followup": "note",
+    "todo": "In `skip_reason` (`core/bin/lib.sh:242`), give the `-1` sentinel of `comps` a name or a comment, and group the per-stage rules into one `case` when the function is next touched."
+  },
+  {
+    "id": "R1-09",
+    "blocking": false,
+    "reason": "Style suggestion: the jq program in a shell string works and is tested through the integration tests. Moving it to a file is a refactor and not needed for this issue.",
+    "followup": "note",
+    "todo": "Consider moving `PROGRESS_JQ` (`core/bin/progress.sh:21-98`) to a `progress.jq` file loaded with `jq -L`/`include`. That drops the SC2016 disable and the filter string-splicing in `progress_update`."
+  },
+  {
+    "id": "R1-10",
+    "blocking": false,
+    "reason": "The claim that `set +e` leaks into the caller is wrong: progress_update's only caller is `err=$(progress_update ...)` in progress_apply (progress.sh:155), a subshell. Splitting the function is optional.",
+    "followup": "note",
+    "todo": "Optionally split `progress_update` (`core/bin/progress.sh:126`) into fetch, build and write helpers. Its `set +e` is safe today only because `progress_apply` calls it in a command substitution, so document that or scope it with a subshell body `( ... )`."
+  },
+  {
+    "id": "R1-11",
+    "blocking": false,
+    "reason": "Readability: the limits (60000 characters, 10 and 30 lines, 300 characters) are literals in progress.sh:60,140-141 and in the `tail -30` calls in factory.sh. They are correct as they are.",
+    "followup": "note",
+    "todo": "Name the progress comment limits once (e.g. `PROGRESS_DETAIL_LINES=30`, `PROGRESS_MAX_BODY=60000`) in `core/bin/progress.sh` and use them in `last30`, `progress_update` and the `PROGRESS_DETAIL=$(… | tail -30)` lines of `core/bin/factory.sh`."
+  },
+  {
+    "id": "R1-12",
+    "blocking": false,
+    "reason": "The technical spec (progress_stop) chose the PROGRESS_DETAIL global set before stop_for_user. It is cleared after each use and set on all three gate-failure paths, so it works today.",
+    "followup": "note",
+    "todo": "Consider passing the gate output as an argument (`stop_for_user … [detail]` → `progress_stop <reason> [detail]`) instead of the `PROGRESS_DETAIL` global (`core/bin/factory.sh:224,726,1083`, `core/bin/progress.sh:16,195`). A new stop path cannot then forget to set it."
+  },
+  {
+    "id": "R1-13",
+    "blocking": false,
+    "reason": "Nit: the nested case at factory.sh:1164-1167 is short and keeps the old commit messages. Nothing to fix.",
+    "followup": "none"
+  }
+]

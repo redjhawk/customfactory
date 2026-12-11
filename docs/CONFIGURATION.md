@@ -12,6 +12,7 @@ The one function the factory cannot do without. It is the **whole** suite: what 
 
 - **Paths** are Claude Code `Edit` globs. List what the developer and the test author must write: source, tests, migrations if the factory may write them, the README if it documents behaviour. Not CI, dependency manifests or infrastructure: those are sensitive, the factory would never merge them, and `factory doctor` reports an error when a code path is sensitive.
 - **Commands** are Claude Code `Bash` rules, and nothing else runs. Grant the exact commands of the suite (`Bash(cargo test:*)`, `Bash(npm test:*)`), not a runner of arbitrary scripts: `Bash(npm run:*)` runs any script in `package.json`.
+- **A folder of scripts**: grant `Bash(<prefix>/*)`, for example `Bash(bash tests/*)` for `bash tests/install.test.sh`. A rule `Bash(<prefix>/:*)` matches no command under the folder: Claude Code refuses every script in it. `factory update` rewrites such folder command rules, and `factory doctor` warns about them.
 - **`FACTORY_TEST_FILE_PATTERN`** (an extended regex) says which files are tests: they lock after the tests stage, and a test outside the pattern is never locked or checked. Make it match where the project's tests really live; agents are told the pattern.
 - **`FACTORY_LOCKED_EXTRA`**: files the gates execute that must not change after the red gate either, such as the test runner's configuration.
 
