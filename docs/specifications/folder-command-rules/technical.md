@@ -88,6 +88,34 @@ Offline bash tests. Install tests build a local release as `tests/install.test.s
 | TC-020, TC-027 | `tests/folder-rules.test.sh` | sequence doctor, `update --dry-run`, `update --summary`, doctor, update |
 | TC-022 to TC-026 | `tests/static.test.sh` | `grep -F`/`grep -E` over the listed files; TC-023 whitelists `docs/CONFIGURATION.md`, `core/docs/UPDATING.md`, `install.sh`, `core/bin/doctor.sh`, `tests/`, `docs/specifications/`, `docs/use-cases/`, `docs/changes/`, `CHANGELOG.md` |
 
+## Follow-up: the changelog check names its section (#115)
+
+Functional requirements FR-FOLDERRULE-015 and FR-FOLDERRULE-016. Test cases: `docs/changes/2026-12-11-0410-issue-115-85-87-tc-026-pins-the-folder-rules-entr/testcases.md` (its TC-026 to TC-031 are numbered in that change's catalogue; its TC-027 is not the TC-027 of the table above).
+
+### Design
+
+`tests/static.test.sh` line 168 selects the topmost section (`n == 1`). Replace it with a check on the `## 0.10.0` section, in two small shell functions defined above it (no new file, no new dependency):
+
+- `changelog_section <file> <version>`: prints the lines of the section whose heading starts with `## <version>` followed by a space or the end of the line, up to the next `## ` heading, heading included. Implementation: `awk -v v="$2" '/^## / {on = (index($0, "## " v) == 1 && (length($0) == length("## " v) || substr($0, length("## " v) + 1, 1) == " "))} on' "$1"`. Plain string comparison, so the dots in `0.10.0` are not regex wildcards. `### 0.10.0` does not start with `## `+version, `## 0.10.1` fails the following-character test, and a bullet mentioning 0.10.0 is not a heading, so none of them opens the section.
+- `folder_rules_entry_problem <file>`: prints nothing when `changelog_section <file> 0.10.0 | grep -qi 'folder command rule'` succeeds, otherwise `the ## 0.10.0 section of <file> has no entry on folder command rules`. An absent section gives empty output, so grep fails and the problem is reported: no vacuous pass (TC-029). The message names `0.10.0` in every failing case (TC-028, TC-029).
+
+TC-026 calls it on `CHANGELOG.md` and keeps its name line (`TC-026 CHANGELOG.md has an entry for folder command rules`) so the `ok` line stays (TC-031). TC-027 to TC-029 build temporary changelogs with `mktemp -d` (removed afterwards) and call the same function: pass, fail naming 0.10.0 on a mention in another section, fail on a missing heading (with `### 0.10.0`, `## 0.10.1` and a bullet mentioning 0.10.0 as decoys). TC-030 reads `changelog_section CHANGELOG.md 0.11.0` and asserts no `folder command rule` (case-insensitive) line, and that the section is still non-empty.
+
+### Files to change
+
+- `tests/static.test.sh`: the two functions, TC-026 rewritten, TC-027 to TC-030 added. TC-031 is the run of this file itself (and of `tests/run.sh`); no extra file.
+- `CHANGELOG.md`: delete line 8 (the "Nothing changes for folder command rules…" bullet) from the 0.11.0 section. Nothing else changes: no version bump and no new entry, since the change affects only a test and a changelog line.
+- Not affected: scripts, supervisor, prompts, skills, templates, API contract, persistence. No manual follow-up.
+
+### Technical requirements
+
+- **TS-FOLDERRULE-006** (FR-FOLDERRULE-015): the offline check for the folder command rules entry reads only the `## 0.10.0` section of `CHANGELOG.md`, by exact heading match, and fails with a message naming that section when it is missing or lacks the entry.
+- **TS-FOLDERRULE-007** (FR-FOLDERRULE-016): the 0.11.0 bullet is removed; TC-030 pins that the section holds no folder command rules line.
+
+### Risks
+
+Low. The only hazard is the section extraction matching the wrong heading; the fixtures TC-028 and TC-029 cover the decoys. Rollback: revert the commit.
+
 ## Risks
 
 Low. The rewrite is limited to one exact text pattern in one file the owner reviews in the update pull request. Main risk: a byte-level change beyond the rule; the loop and the `cmp` test (TC-006) guard it. Rollback: revert the commit; rewritten rules in projects are reverted by reverting their update pull request.
