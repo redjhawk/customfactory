@@ -1,11 +1,16 @@
 # Changelog
 
+## 0.11.1 — 2026-12-11
+
+### Changes
+
+- The factory's own offline tests look for the folder command rules entry in the 0.10.0 section of the changelog, so later entries, such as 0.11.0's on the progress comment, no longer carry an unrelated line about it. Nothing changes for installed projects.
+
 ## 0.11.0 — 2026-12-11
 
 ### Changes
 
 - Every issue in the factory now has a progress comment: one comment, posted when the first run starts and edited at every stage change (never a second one; the issue body is untouched), that lists the stages the change goes through with their state: ⬜ pending, 🔄 running with its attempt and round, ✅ passed, ❌ failed with a one-line reason (`gate failed`, `blocked`, `usage limit`, `error`), ⏸ waiting for the owner, or struck through when skipped, with the reason (small change, skipped by configuration, no split, no system to verify, no feature path, part of a split change). In GitHub Actions each stage that ran links to its run, whose `Factory` step holds the stage's log group, and keeps that link after a relaunch. A failed gate's last 30 lines are in a collapsed block under its stage; the stop comment is still posted. When the change goes back to an earlier stage, a new round section starts, named with its cause, and the earlier one stays. Local runs keep the comment without links; `--no-push` runs post none. A failure to update the comment is logged on one line and never stops the run. `docs/OPERATING.md` says how to follow a change and find a failure from it.
-- Nothing changes for folder command rules: an update from 0.9.x or earlier still rewrites them as 0.10.0 describes.
 
 ## 0.10.0 — 2026-12-10
 

@@ -165,12 +165,111 @@ p+=$(grep -E '^\|.*\.factory/config\.sh' core/docs/UPDATING.md | grep -i 'never 
   sed 's/^/core\/docs\/UPDATING.md says config.sh is never touched, without the exception: /')
 expect "TC-025 UPDATING.md says an update rewrites folder command rules" "$p"
 
-p=$(awk '/^## / {n++} n == 1' CHANGELOG.md | grep -qi 'folder command rule' || echo "the topmost section of CHANGELOG.md has no entry on folder command rules")
+# The folder command rules entry belongs to the release that brought it (0.10.0), not to whichever section is on top (#115).
+changelog_section() { # changelog_section <file> <version>: the "## <version>" section, heading to the next "## " heading
+  awk -v v="$2" '/^## / {on = (index($0, "## " v) == 1 && (length($0) == length("## " v) || substr($0, length("## " v) + 1, 1) == " "))} on' "$1"
+}
+folder_rules_entry_problem() { # folder_rules_entry_problem <file>: empty when its 0.10.0 section mentions folder command rules
+  changelog_section "$1" 0.10.0 | grep -qi 'folder command rule' || echo "the ## 0.10.0 section of $1 has no entry on folder command rules"
+}
+
+p=$(folder_rules_entry_problem CHANGELOG.md)
+tc026=$p
 expect "TC-026 CHANGELOG.md has an entry for folder command rules" "$p"
+
+tmp=$(mktemp -d)
+cat >"$tmp/newer.md" <<'EOF'
+# Changelog
+
+## 0.12.0 — 2027-01-02
+
+### Changes
+
+- A change about progress comments.
+
+## 0.11.0 — 2026-12-11
+
+### Changes
+
+- Every issue now has a progress comment.
+
+## 0.10.0 — 2026-12-10
+
+### Changes
+
+- `factory update` fixes folder command rules in `.factory/config.sh`.
+
+## 0.9.0 — 2026-12-10
+
+- Log groups.
+EOF
+p=$(folder_rules_entry_problem "$tmp/newer.md")
+expect "TC-027 the folder rules check passes when newer sections above 0.10.0 do not mention folder command rules" "$p"
+
+cat >"$tmp/elsewhere.md" <<'EOF'
+# Changelog
+
+## Unreleased
+
+- Folder command rules are mentioned here.
+
+## 0.11.0 — 2026-12-11
+
+- Nothing changes for folder command rules.
+
+## 0.10.0 — 2026-12-10
+
+### Changes
+
+- `factory doctor` warns about stale settings.
+
+## 0.9.0 — 2026-12-10
+
+- Folder command rules mentioned in an older section too.
+EOF
+p=$(folder_rules_entry_problem "$tmp/elsewhere.md")
+[ -n "$p" ] && grep -qF '0.10.0' <<<"$p" && p="" || p="a mention outside ## 0.10.0 satisfied the check, or its message does not name 0.10.0: '$p'"
+expect "TC-028 the folder rules check fails, naming 0.10.0, when only another section mentions folder command rules" "$p"
+
+cat >"$tmp/missing.md" <<'EOF'
+# Changelog
+
+## 0.11.0 — 2026-12-11
+
+- Something about 0.10.0 folder command rules in a bullet.
+
+### 0.10.0
+
+- Folder command rules under a third-level heading.
+
+## 0.10.1 — 2026-12-10
+
+- Folder command rules in a patch release.
+
+## 0.9.0 — 2026-12-10
+
+- Log groups.
+EOF
+p=$(folder_rules_entry_problem "$tmp/missing.md")
+[ -n "$p" ] && grep -qF '0.10.0' <<<"$p" && p="" || p="a changelog without a ## 0.10.0 heading passed, or the message does not name 0.10.0: '$p'"
+expect "TC-029 the folder rules check fails, naming 0.10.0, when the changelog has no ## 0.10.0 section" "$p"
+rm -rf "$tmp"
+
+p=""
+section=$(changelog_section CHANGELOG.md 0.11.0)
+[ -n "$section" ] || p+="CHANGELOG.md has no ## 0.11.0 section"$'\n'
+p+=$(grep -i 'folder command rule' <<<"$section" | sed 's/^/the 0.11.0 section still mentions folder command rules: /')
+expect "TC-030 the 0.11.0 section of CHANGELOG.md carries no folder command rules line" "$p"
 
 echo "evaluation fixtures (no agent)"
 out=$(evals/run.sh --setup-only 2>&1); rc=$?
 expect "every scenario's fixture builds" "$( [ $rc = 0 ] || grep -E '^  (fail|infra)' <<<"$out")"
+
+# The run of this file as a whole (#115): TC-026 reported ok and nothing failed, so the file exits 0.
+p=""
+[ -z "$tc026" ] || p+="TC-026 did not pass"$'\n'
+[ "$FAILS" -eq 0 ] || p+="$FAILS check(s) of tests/static.test.sh failed"$'\n'
+expect "TC-031 tests/static.test.sh passes as a whole, TC-026 included" "$p"
 
 printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
 [ "$FAILS" -eq 0 ]
