@@ -1,0 +1,42 @@
+[
+  {
+    "file": "tests/static.test.sh",
+    "line": 232,
+    "category": "readability",
+    "body": "`[ -n \"$p\" ] && grep -qF ... && p=\"\" || p=\"...\"` is an A && B && C || D chain, repeated at TC-029 (line 255). It works only because `p=\"\"` cannot fail, and it reads as a bug. Use an explicit `if [ -z \"$p\" ] || ! grep -qF 0.10.0 <<<\"$p\"; then p=\"...\"; else p=\"\"; fi`, or a small helper `expect_problem_naming` used by both cases.",
+    "axis": "standards",
+    "id": "R1-01"
+  },
+  {
+    "file": "tests/static.test.sh",
+    "line": 178,
+    "category": "test",
+    "body": "`tc026=$p` is stored only so TC-031 can read it later, and TC-031 (line 271) re-asserts what the TC-026 `expect` already reported, plus `$FAILS` counted before its own check runs. It is a tautology: if TC-026 failed, a FAIL line is already printed and the file already exits non-zero (factory-testing-rules: a test must be able to fail for a reason its own assertion owns). Drop TC-031 and the `tc026` variable, since the exit status of the file is the check; or run `bash tests/static.test.sh` as a child process if the integration case is wanted.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "tests/static.test.sh",
+    "line": 170,
+    "category": "simplify",
+    "body": "The awk in `changelog_section` is a one-liner with a nested heading-match condition (index, length, substr) that is hard to read. A simpler equivalent is `awk -v h=\"## $2\" '/^## / {on = ($0 == h || index($0, h \" \") == 1)} on'`. Consider it, or add a short comment that explains the three conditions.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "tests/static.test.sh",
+    "line": 181,
+    "category": "nit",
+    "body": "`mktemp -d` is cleaned by `rm -rf \"$tmp\"` at line 257 only on the normal path. Check how the other tests in this repo clean temporary directories (a `trap ... EXIT` is the usual convention) and follow it, so an aborted run leaves nothing behind.",
+    "axis": "standards",
+    "id": "R1-04"
+  },
+  {
+    "file": "tests/static.test.sh",
+    "line": 182,
+    "category": "readability",
+    "body": "Three long inline fixture changelogs (about 70 lines) sit in the middle of the static check file, each with overlapping decoys. Consider a shared helper that writes a changelog from a few lines, or move the fixtures to the end of the file, so the static checks stay easy to scan.",
+    "axis": "standards",
+    "id": "R1-05"
+  }
+]
