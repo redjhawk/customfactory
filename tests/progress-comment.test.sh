@@ -6,7 +6,7 @@ set -euo pipefail
 # The tests build their own repositories: a FACTORY_HOME exported by a factory run (its own config.sh) must not leak into them.
 unset -v FACTORY_HOME
 # These tests choose GitHub Actions or not per run; the runner of the tests may be GitHub Actions itself.
-unset -v GITHUB_ACTIONS GITHUB_RUN_ID GITHUB_SERVER_URL GITHUB_REPOSITORY
+unset -v GITHUB_ACTIONS GITHUB_RUN_ID GITHUB_SERVER_URL GITHUB_REPOSITORY GITHUB_STEP_SUMMARY
 
 ROOT=$(cd -- "$(dirname -- "$0")/.." && pwd)
 WORK=${PC_WORK:-$(mktemp -d)}; mkdir -p "$WORK"
@@ -292,10 +292,12 @@ G add -A; G commit -q -m factory; G push -q origin main
 # ---- helpers: runs ----
 # run_factory <issue> <true|-> [factory arguments]: true runs as GitHub Actions run $RUN_ID of acme/app, - locally.
 # MODE goes to the stub agent, EXTRA_ENV to the run. The log is in LOG, the exit status in RC.
+# The clock (FACTORY_CLOCK, #88) never moves here: every finished stage line reads a duration of (0s).
 MODE="" EXTRA_ENV=() RC=0 LOG="" RUN_ID=1001
+echo 1800000000 >"$WORK/clock"
 run_factory() {
   local n=$1 gha=$2; shift 2
-  local -a env=(PC_MODE="$MODE" FACTORY_LOG_DIR="$WORK/logs/$n" FACTORY_SECURITY=0)
+  local -a env=(PC_MODE="$MODE" FACTORY_LOG_DIR="$WORK/logs/$n" FACTORY_SECURITY=0 FACTORY_CLOCK="$WORK/clock")
   [ "$gha" = - ] || env+=(GITHUB_ACTIONS="$gha" GITHUB_RUN_ID="$RUN_ID" GITHUB_SERVER_URL=https://github.com GITHUB_REPOSITORY=acme/app)
   env+=(${EXTRA_ENV[@]+"${EXTRA_ENV[@]}"})
   LOG=$WORK/run-$n.log; [ ! -e "$LOG" ] || LOG=$WORK/run-$n-$RANDOM.log
@@ -436,7 +438,9 @@ same_lines_in_stop() { grep -qx 'GATE-LINE-11' <<<"$1" && grep -qx 'GATE-LINE-40
 # edits_only <issue> <comment id> [after seq]: every edit of the issue (after that write) is of that comment
 edits_only() { [ -n "$2" ] && ! events "$1" edit | awk -v id="$2" -v s="${3:-0}" '$1 > s && $4 != id' | grep -q .; }
 each_own_comment() { [ "$(progress_count "$1")" = 1 ] && [ "$(progress_count "$2")" = 1 ]; }
-up_to_date() { line_is "$1" spec '✅ spec' && line_is "$1" usecases '✅ usecases'; }
+# up_to_date <body>: spec and usecases read passed (spec ran while the comment could not be written: its duration, if
+# any, is not this case's subject)
+up_to_date() { line_matches "$1" spec '^✅ spec( \([^)]*\))?$' && line_is "$1" usecases '✅ usecases (0s)'; }
 
 # ---- unit: the renderer and the skip rules ----
 UNIT=$WORK/unit; mkdir -p "$UNIT"
@@ -496,6 +500,26 @@ check "TC-012 closed (no open attribute)" nope grep -qE '<details[^>]*open' <<<"
 check "TC-012 holding the output's lines" same "$(details "$B" | grep '^GATE-LINE-' | tr '\n' ' ')" 'GATE-LINE-01 GATE-LINE-02 GATE-LINE-03 '
 B=$(one implement failed 1 1 'usage limit' | render)
 check "TC-012 a failed stage without output has no <details> block" nope has_details "$B"
+
+echo "the renderer: stage durations (#88)"
+# timed <name> <state> <secs|null> [reason]: a stage of a progress JSON whose finished attempts took <secs> in all
+timed() {
+  jq -cn --arg n "$1" --arg s "$2" --argjson t "$3" --arg why "${4:-}" \
+    '{name: $n, state: $s, attempt: 1, round: 1, run: "", url: "", reason: $why, detail: "", secs: $t}'
+}
+B=$(jq -cn --argjson a "$(timed tests passed 240)" --argjson b "$(timed implement failed 720 'gate failed')" \
+  --argjson c "$(timed spec passed 480)" --argjson d "$(timed pr passed 45)" --argjson e "$(timed merge stopped 3900)" \
+  '{v: 1, sections: [{heading: "Round 1", from: "spec", stages: [$c, $a, $b, $d, $e]}]}' | render)
+check "TC-021 240 s: ✅ tests (4m)" line_is "$B" tests '✅ tests (4m)'
+check "TC-021 720 s, failed: ❌ implement (12m) gate failed" line_is "$B" implement '❌ implement (12m) gate failed'
+check "TC-021 180 s + 300 s: ✅ spec (8m)" line_is "$B" spec '✅ spec (8m)'
+check "TC-021 45 s: ✅ pr (45s)" line_is "$B" pr '✅ pr (45s)'
+check "TC-021 3900 s, stopped: ⏸ merge (1h 05m)" line_is "$B" merge '⏸ merge (1h 05m)'
+B=$(jq -cn --argjson a "$(timed spec passed 240)" --argjson b "$(timed usecases passed null)" --argjson c "$(timed testcases failed 60 'gate failed')" \
+  '{v: 1, sections: [{heading: "Round 1", from: "spec", stages: [$a, $b, $c]}]}' | render)
+check "TC-022 a stage with an attempt of unknown duration shows none: ✅ usecases" line_is "$B" usecases '✅ usecases'
+check "TC-022 the other stages keep theirs: ✅ spec (4m)" line_is "$B" spec '✅ spec (4m)'
+check "TC-022 the other stages keep theirs: ❌ testcases (1m) gate failed" line_is "$B" testcases '❌ testcases (1m) gate failed'
 
 echo "the renderer: sections"
 B=$(jq -cn --arg u "$URL" '
@@ -559,7 +583,7 @@ check "TC-001 no gh issue edit --body" nope grep -qE '^gh issue edit 101 .*--bod
 check "TC-009 no recorded body of the comment has more than one 🔄 line" progress_bodies_at_most_one_running 101
 check "TC-009 the last recorded body has none" last_body_settled 101
 check "TC-015 while usecases runs, spec links to run 1001" linked_to "$U" spec 1001
-check "TC-015 spec reads ✅ [spec](…/runs/1001…)" line_matches "$U" spec '^✅ \[spec\]\(https://github\.com/acme/app/actions/runs/1001[^)]*\)$'
+check "TC-015 spec reads ✅ [spec](…/runs/1001…) (0s)" line_matches "$U" spec '^✅ \[spec\]\(https://github\.com/acme/app/actions/runs/1001[^)]*\) \(0s\)$'
 check "TC-015 the running line is linked the same way" \
   line_matches "$U" usecases '^🔄 \*\*\[usecases\]\(https://github\.com/acme/app/actions/runs/1001[^)]*\)\*\* attempt 1 · round 1$'
 check "TC-015 pending and skipped lines have no link" no_link_on_pending "$U"
@@ -635,7 +659,7 @@ MODE=""; EXTRA_ENV=()
 run_factory 107 - --until usecases
 echo factory:small >"$PCDIR/labels-107"
 run_factory 107 - --until testcases; S=$(snap 107 testcases 1)
-check "TC-007 usecases, passed in the first run, stays ✅" line_is "$S" usecases '✅ usecases'
+check "TC-007 usecases, passed in the first run, stays ✅" line_is "$S" usecases '✅ usecases (0s)'
 check "TC-007 techspec reads ~~techspec~~ small change" line_is "$S" techspec '~~techspec~~ small change'
 
 echo "implement fails its first attempt (GitHub Actions)"
@@ -651,7 +675,7 @@ check "TC-016 the link of its latest attempt's run" linked_to "$B" implement 100
 echo "spec asks questions (local)"
 MODE=questions; EXTRA_ENV=()
 run_factory 109 -; B=$(progress 109)
-check "TC-010 the comment shows ⏸ spec, with no failure reason" line_is "$B" spec '⏸ spec'
+check "TC-010 the comment shows ⏸ spec, with no failure reason" line_is "$B" spec '⏸ spec (0s)'
 check "TC-010 no 🔄 line" same "$(running_count "$B")" 0
 check "TC-010 the stop comment is posted" grep -q '"reason":"questions"' <<<"$(stop_body 109)"
 
@@ -664,49 +688,49 @@ stop_case() {
   check "TC-011 $why: the stop comment is posted" grep -qF "\"reason\":\"$why\"" <<<"$(stop_body "$n")"
 }
 EXTRA_ENV=()
-MODE=specfail; run_factory 110 -; stop_case 110 spec '❌ spec gate failed' gate
-MODE=blocked-env; run_factory 111 -; stop_case 111 spec '❌ spec blocked' blocked-env
-MODE=blocked-dependency; run_factory 112 -; stop_case 112 spec '❌ spec blocked' dependency
-MODE=blocked-issue; run_factory 113 -; stop_case 113 spec '❌ spec blocked' waiting-issue
-MODE=blocked-base; EXTRA_ENV=(PC_BASEFAIL=1); run_factory 114 -; stop_case 114 spec '❌ spec blocked' base-bug; EXTRA_ENV=()
-MODE=blocked-contract; run_factory 115 -; stop_case 115 spec '❌ spec blocked' contract
-MODE=speclimit; run_factory 116 -; stop_case 116 spec '❌ spec usage limit' usage-limit
+MODE=specfail; run_factory 110 -; stop_case 110 spec '❌ spec (0s) gate failed' gate
+MODE=blocked-env; run_factory 111 -; stop_case 111 spec '❌ spec (0s) blocked' blocked-env
+MODE=blocked-dependency; run_factory 112 -; stop_case 112 spec '❌ spec (0s) blocked' dependency
+MODE=blocked-issue; run_factory 113 -; stop_case 113 spec '❌ spec (0s) blocked' waiting-issue
+MODE=blocked-base; EXTRA_ENV=(PC_BASEFAIL=1); run_factory 114 -; stop_case 114 spec '❌ spec (0s) blocked' base-bug; EXTRA_ENV=()
+MODE=blocked-contract; run_factory 115 -; stop_case 115 spec '❌ spec (0s) blocked' contract
+MODE=speclimit; run_factory 116 -; stop_case 116 spec '❌ spec (0s) usage limit' usage-limit
 check "TC-012 a failed stage that is not a gate failure (usage limit) has no <details>" nope has_details "$(progress 116)"
-MODE=crash; run_factory 117 -; stop_case 117 spec '❌ spec error' error
-MODE=maxturns; run_factory 118 -; stop_case 118 spec '❌ spec error' agent-limit
-MODE=declined; run_factory 119 -; stop_case 119 spec '⏸ spec' declined
+MODE=crash; run_factory 117 -; stop_case 117 spec '❌ spec (0s) error' error
+MODE=maxturns; run_factory 118 -; stop_case 118 spec '❌ spec (0s) error' agent-limit
+MODE=declined; run_factory 119 -; stop_case 119 spec '⏸ spec (0s)' declined
 MODE=""
 prepare 120 '{"issue": 120, "stage": "merge", "round": 1, "series_start": 0, "pr": "12"}'
-EXTRA_ENV=(FACTORY_SECURITY=1 PC_SCANFAIL=1); run_factory 120 -; stop_case 120 merge '❌ merge gate failed' security; EXTRA_ENV=()
+EXTRA_ENV=(FACTORY_SECURITY=1 PC_SCANFAIL=1); run_factory 120 -; stop_case 120 merge '❌ merge (0s) gate failed' security; EXTRA_ENV=()
 prepare 121 '{"issue": 121, "stage": "implement", "round": 0, "series_start": 0, "pr": "", "test_problem_returns": 1}'
-MODE=tpagain; run_factory 121 -; stop_case 121 implement '⏸ implement' test-problem
+MODE=tpagain; run_factory 121 -; stop_case 121 implement '⏸ implement (0s)' test-problem
 prepare 122 '{"issue": 122, "stage": "triage", "round": 1, "series_start": 0, "extra_series": 1, "pr": "12"}' \
   '@C/review-r1.json=[{"id":"R1-01","file":"src/cart.txt","line":1,"category":"bug","body":"wrong total","axis":"standards"}]'
-MODE=triageblock; EXTRA_ENV=(FACTORY_MAX_ROUNDS=1); run_factory 122 -; stop_case 122 triage '⏸ triage' max-rounds; EXTRA_ENV=()
+MODE=triageblock; EXTRA_ENV=(FACTORY_MAX_ROUNDS=1); run_factory 122 -; stop_case 122 triage '⏸ triage (0s)' max-rounds; EXTRA_ENV=()
 MODE=""
 prepare 123 '{"issue": 123, "stage": "merge", "round": 1, "series_start": 0, "pr": "12"}'
 touch "$PCDIR/checks-fail"; EXTRA_ENV=(FACTORY_MAX_CHECKS=0); run_factory 123 -; rm -f "$PCDIR/checks-fail"; EXTRA_ENV=()
-stop_case 123 merge '⏸ merge' checks
+stop_case 123 merge '⏸ merge (0s)' checks
 prepare 124 '{"issue": 124, "stage": "merge", "round": 1, "series_start": 0, "pr": "12"}' '.github/workflows/extra.yml=on: push'
-run_factory 124 -; stop_case 124 merge '⏸ merge' sensitive
+run_factory 124 -; stop_case 124 merge '⏸ merge (0s)' sensitive
 prepare 125 '{"issue": 125, "stage": "merge", "round": 1, "series_start": 0, "pr": "12"}' 'db/migrations/001.sql=ALTER TABLE cart ADD COLUMN qty int;'
-run_factory 125 -; stop_case 125 merge '⏸ merge' one-way
+run_factory 125 -; stop_case 125 merge '⏸ merge (0s)' one-way
 prepare 126 '{"issue": 126, "stage": "merge", "round": 1, "series_start": 0, "pr": "12"}'
-touch "$PCDIR/merge-fail"; run_factory 126 -; rm -f "$PCDIR/merge-fail"; stop_case 126 merge '⏸ merge' merge-failed
+touch "$PCDIR/merge-fail"; run_factory 126 -; rm -f "$PCDIR/merge-fail"; stop_case 126 merge '⏸ merge (0s)' merge-failed
 # verify fails again after its returns: the run stops for the owner, never as a failure.
 prepare 127 '{"issue": 127, "stage": "verify", "round": 0, "series_start": 0, "pr": "", "verify_returns": 2}' '@C/feature-path.md=1. Add an item → the cart shows it'
-MODE=verifyfail; EXTRA_ENV=(PC_START=1); run_factory 127 -; EXTRA_ENV=(); stop_case 127 verify '⏸ verify' verify
+MODE=verifyfail; EXTRA_ENV=(PC_START=1); run_factory 127 -; EXTRA_ENV=(); stop_case 127 verify '⏸ verify (0s)' verify
 check "TC-011 verify: stopped for the owner, no ❌ line" no_line_matches "$(progress 127)" '^❌'
 # A merge conflict the merge agent cannot resolve, when the tests stage merges the base branch.
 G switch -q main; echo base >src/conflict.txt; G add -A; G commit -q -m "conflict base"; G push -q origin main
 prepare 128 '{"issue": 128, "stage": "tests", "round": 0, "series_start": 0, "pr": ""}' 'src/conflict.txt=branch side'
 G switch -q main; echo "main side" >src/conflict.txt; G commit -q -am "main moves"; G push -q origin main
-MODE=""; run_factory 128 -; stop_case 128 tests '⏸ tests' merge-conflict
+MODE=""; run_factory 128 -; stop_case 128 tests '⏸ tests (0s)' merge-conflict
 
 echo "the tests gate fails on both attempts with 40 lines of output (local)"
 MODE=""; EXTRA_ENV=(PC_GATE_LINES=40)
 run_factory 131 -; B=$(progress 131)
-check "TC-012 tests reads ❌ tests gate failed" line_is "$B" tests '❌ tests gate failed'
+check "TC-012 tests reads ❌ tests (0s) gate failed" line_is "$B" tests '❌ tests (0s) gate failed'
 check "TC-012 a <details> block follows its line" details_follow "$B" tests
 check "TC-012 closed: no open attribute" nope grep -qE '<details[^>]*open' <<<"$B"
 check "TC-012 it holds exactly GATE-LINE-11 … GATE-LINE-40" same "$(details "$B" | grep '^GATE-LINE-')" "$(printf 'GATE-LINE-%02d\n' $(seq 11 40))"
@@ -735,7 +759,7 @@ check "TC-014 a gate failure's <details> disappears on resume" nope has_details 
 echo "a usage limit in implement, then a relaunch (local)"
 MODE=implimit; EXTRA_ENV=()
 run_factory 133 -; B=$(progress 133)
-check "TC-014 the first run stops with ❌ implement usage limit" line_is "$B" implement '❌ implement usage limit'
+check "TC-014 the first run stops with ❌ implement (0s) usage limit" line_is "$B" implement '❌ implement (0s) usage limit'
 run_factory 133 - --until implement; S=$(snap 133 implement 2)
 check "TC-014 the relaunch runs implement again: 🔄 **implement** attempt 1 · round 1" line_is "$S" implement '🔄 **implement** attempt 1 · round 1'
 check "TC-014 in the same section" same "$(heading_count "$S")" 1
@@ -795,13 +819,13 @@ run_factory 139 -; B=$(progress 139)
 check "TC-022 factory:small: the run ends without error" same "$RC" 0
 check "TC-022 factory:small: every line reads ✅ or is struck through with a reason" every_line_done "$B"
 check "TC-022 factory:small: no 🔄, ❌, ⏸ or ⬜ line remains" no_line_matches "$B" '^(🔄|❌|⏸|⬜)'
-check "TC-022 factory:small: the stages that ran are ✅" all_read "$B" '✅ %s' spec testcases tests implement pr review triage merge
+check "TC-022 factory:small: the stages that ran are ✅" all_read "$B" '✅ %s (0s)' spec testcases tests implement pr review triage merge
 
 echo "a split change and one of its sub-issues (local)"
 MODE="split"; EXTRA_ENV=(PC_COMPONENTS=1); : >"$PCDIR/created"
 run_factory 140 -; B=$(progress 140)
 check "TC-023 the parent run ends without error" same "$RC" 0
-check "TC-023 split is ✅" line_is "$B" split '✅ split'
+check "TC-023 split is ✅" line_is "$B" split '✅ split (0s)'
 check "TC-023 the stages after split read built in the sub-issues" all_read "$B" '~~%s~~ built in the sub-issues' tests implement verify pr review triage merge
 check "TC-023 no 🔄 line" same "$(running_count "$B")" 0
 SUBN=$(head -1 "$PCDIR/created")
@@ -819,8 +843,8 @@ echo "a local run that stops on questions"
 MODE=techq; EXTRA_ENV=()
 run_factory 141 -; B=$(progress 141)
 check "TC-024 the comment is posted" same "$(progress_count 141)" 1
-check "TC-024 and edited as in GitHub Actions: ✅ spec" line_is "$B" spec '✅ spec'
-check "TC-024 ⏸ on the stage that asks" line_is "$B" techspec '⏸ techspec'
+check "TC-024 and edited as in GitHub Actions: ✅ spec" line_is "$B" spec '✅ spec (0s)'
+check "TC-024 ⏸ on the stage that asks" line_is "$B" techspec '⏸ techspec (0s)'
 check "TC-024 no line contains http or actions/runs" nope grep -qE 'http|actions/runs' <<<"$B"
 
 echo "a GitHub Actions run, then a local one"
@@ -828,7 +852,7 @@ MODE=""; EXTRA_ENV=(); RUN_ID=1001
 run_factory 142 true --until spec
 run_factory 142 - --until usecases; B=$(progress 142)
 check "TC-025 spec still links to run 1001" linked_to "$B" spec 1001
-check "TC-025 usecases, run locally, has no link" line_is "$B" usecases '✅ usecases'
+check "TC-025 usecases, run locally, has no link" line_is "$B" usecases '✅ usecases (0s)'
 
 echo "a --no-push run"
 MODE=""; EXTRA_ENV=()
@@ -876,7 +900,7 @@ check "TC-028 a new progress comment is posted" same "$(event_count 147 create)"
 check "TC-028 the issue has one progress comment" same "$(progress_count 147)" 1
 check "TC-028 it is the new one" nonempty_same "$(progress_id 147)" "$second"
 check "TC-028 later updates edit the new one" edits_only 147 "$second" "$(events 147 create | awk 'NR == 2 {print $1}')"
-check "TC-028 and it is up to date" line_is "$B" testcases '✅ testcases'
+check "TC-028 and it is up to date" line_is "$B" testcases '✅ testcases (0s)'
 
 echo "an unknown stage in state.json"
 MODE=""; EXTRA_ENV=()
@@ -917,8 +941,9 @@ for w in pending running passed failed stopped skipped edited never; do
 done
 check "TC-032 docs/OPERATING.md tells how to follow a change from its issue" grep -qi 'progress comment' docs/OPERATING.md
 check "TC-032 docs/OPERATING.md tells how to find a failure there" grep -qiE 'progress comment.*(fail|❌)|(fail|❌).*progress comment' docs/OPERATING.md
-awk '/^## / {n++} n == 1' CHANGELOG.md >"$WORK/changelog-top.md"
-check "TC-032 the changelog's newest section mentions the progress comment" grep -qi 'progress comment' "$WORK/changelog-top.md"
+# The progress comment shipped in 0.11.0; later releases add their own sections above it.
+awk '/^## 0\.11\.0 /{on=1; next} /^## /{on=0} on' CHANGELOG.md >"$WORK/changelog-0110.md"
+check "TC-032 the changelog's 0.11.0 section mentions the progress comment" grep -qi 'progress comment' "$WORK/changelog-0110.md"
 
 printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
 [ "$FAILS" -eq 0 ]

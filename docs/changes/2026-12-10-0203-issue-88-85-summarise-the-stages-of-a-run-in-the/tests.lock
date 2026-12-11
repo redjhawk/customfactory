@@ -1,0 +1,5 @@
+40099dd6ddcd827eedad57d2459678a46f01e76097c1e51a527ee9fb8188a3bb  tests/e2e.test.sh
+479176547df6dcdaebc9aa07cbf881a33d7a6ca45a4aa587ac08efc48a7bcdb1  tests/log-groups.test.sh
+2377fa85a99b98305cd59722e84b0ce892cccf7c97692683e9cfa0490f4b8d5c  tests/progress-comment.test.sh
+791cbc8c5671a88d210ec109e7d85fae215d32fe628d3be1402673d16ea22778  tests/run-summary.test.sh
+3abf77d3f1241a67574c7939d24ed5395f9d63da535c27cac3a828792c523134  tests/run.sh

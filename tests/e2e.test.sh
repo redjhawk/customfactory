@@ -4,6 +4,8 @@
 set -euo pipefail
 # The tests build their own repositories: a FACTORY_HOME exported by a factory run (its own config.sh) must not leak into them.
 unset -v FACTORY_HOME
+# The runner of the tests may be GitHub Actions itself: its job summary is not this fixture's.
+unset -v GITHUB_STEP_SUMMARY
 
 ROOT=$(cd -- "$(dirname -- "$0")/.." && pwd)
 WORK=${E2E_WORK:-$(mktemp -d)}; [ -n "${E2E_WORK:-}" ] || trap 'pkill -f "^sleep 6[0]$" 2>/dev/null || true; rm -rf "$WORK"' EXIT; mkdir -p "$WORK"
@@ -272,7 +274,9 @@ pc_start_ok() {
 pc_linked() { pc_lines "$1" | grep -qE "^(✅|❌|🔄 \*\*) ?\[$2\]\(https://github\.com/acme/app/actions/runs/$3([^0-9)][^)]*)?\)"; }
 pc_all_linked() { local b=$1 run=$2 s; shift 2; for s in "$@"; do pc_linked "$b" "$s" "$run" || return 1; done; }
 pc_done() { local l; l=$(pc_lines "$1"); [ -n "$l" ] && ! grep -qvE '^(✅ |~~[a-z]+~~ .+)' <<<"$l"; }
-gha60=(env E2E_SNAP=1 GITHUB_ACTIONS=true GITHUB_SERVER_URL=https://github.com GITHUB_REPOSITORY=acme/app FACTORY_SECURITY=0)
+# The clock (FACTORY_CLOCK, #88) never moves here: every finished stage line reads a duration of (0s).
+echo 1800000000 >"$WORK/clock60"
+gha60=(env -u GITHUB_STEP_SUMMARY E2E_SNAP=1 GITHUB_ACTIONS=true GITHUB_SERVER_URL=https://github.com GITHUB_REPOSITORY=acme/app FACTORY_SECURITY=0 FACTORY_CLOCK="$WORK/clock60")
 echo testsfail >"$GHLOG.mode"; : >"$GHLOG"; rm -f "$GHLOG".snap-*
 if "${gha60[@]}" GITHUB_RUN_ID=2001 FACTORY_LOG_DIR="$WORK/logs60" .factory/core/bin/factory run 60 >"$WORK/run60.log" 2>&1; then ok "TC-034 the first run stops without error"
 else ko "TC-034 the first run stops without error"; tail -30 "$WORK/run60.log"; fi
@@ -281,7 +285,7 @@ first60=$(progress60)
 check "TC-034 at the start: spec 🔄, the rest ⬜ (verify struck through: no system to verify)" pc_start_ok "$(cat "$GHLOG.snap-spec-1" 2>/dev/null)"
 check "TC-034 later, the same comment shows the passed stages ✅, linked to the run" \
   pc_all_linked "$(cat "$GHLOG.snap-tests-1" 2>/dev/null)" 2001 spec usecases testcases techspec
-check "TC-034 the failed gate: ❌ tests gate failed" pc_has "$first60" '❌ tests gate failed'
+check "TC-034 the failed gate: ❌ tests (0s) gate failed" pc_has "$first60" '❌ tests (0s) gate failed'
 check "TC-034 with the gate's output in a closed block" bash -c 'grep -q "^<details>" <<<"$1" && ! grep -qE "<details[^>]*open" <<<"$1"' _ "$first60"
 check "TC-034 and the stop comment, as before" jq -e 'any(.[]; .issue == 60 and (.body | contains("<!-- factory-stop {\"reason\":\"gate\"")))' "$GHLOG.comments"
 if "${gha60[@]}" GITHUB_RUN_ID=2002 FACTORY_LOG_DIR="$WORK/logs60b" .factory/core/bin/factory run 60 >"$WORK/run60b.log" 2>&1; then ok "TC-034 the second run resumes and ends without error"
