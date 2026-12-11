@@ -1,10 +1,19 @@
 # Changelog
 
+## 0.11.0 — 2026-12-10
+
+### Upgrade notes
+
+- Updating from 0.9.x or earlier: the update also rewrites folder command rules in `.factory/config.sh` (`Bash(bash tests/:*)` → `Bash(bash tests/*)`, see 0.10.0). Check the rewrites listed in its output or the update pull request.
+
+### Changes
+
+- Every issue in the factory now has a progress comment: one comment, posted when the first run starts and edited at every stage change (never a second one; the issue body is untouched), that lists the stages the change goes through with their state: ⬜ pending, 🔄 running with its attempt and round, ✅ passed, ❌ failed with a one-line reason (`gate failed`, `blocked`, `usage limit`, `error`), ⏸ waiting for the owner, or struck through when skipped, with the reason (small change, skipped by configuration, no split, no system to verify, no feature path, part of a split change). In GitHub Actions each stage that ran links to its run, whose `Factory` step holds the stage's log group, and keeps that link after a relaunch. A failed gate's last 30 lines are in a collapsed block under its stage; the stop comment is still posted. When the change goes back to an earlier stage, a new round section starts and the earlier one stays. Local runs keep the comment without links; `--no-push` runs post none. A failure to update the comment is logged on one line and never stops the run. `docs/OPERATING.md` says how to follow a change and find a failure from it.
+
 ## 0.10.0 — 2026-12-10
 
 ### Changes
 
-- Every issue in the factory now has a progress comment: one comment, posted when the first run starts and edited at every stage change (never a second one; the issue body is untouched), that lists the stages the change goes through with their state: ⬜ pending, 🔄 running with its attempt and round, ✅ passed, ❌ failed with a one-line reason (`gate failed`, `blocked`, `usage limit`, `error`), ⏸ waiting for the owner, or struck through when skipped, with the reason (small change, skipped by configuration, no split, no system to verify, no feature path, part of a split change). In GitHub Actions each stage that ran links to its run, whose `Factory` step holds the stage's log group, and keeps that link after a relaunch. A failed gate's last 30 lines are in a collapsed block under its stage; the stop comment is still posted. When the change goes back to an earlier stage, a new round section starts and the earlier one stays. Local runs keep the comment without links; `--no-push` runs post none. A failure to update the comment is logged on one line and never stops the run.
 - `factory update` fixes folder command rules in `.factory/config.sh`: a Claude Code rule `Bash(<prefix>/:*)`, such as `Bash(bash tests/:*)`, matches no command under the folder, so agents were refused `bash tests/install.test.sh`. The update rewrites each one into the working form `Bash(<prefix>/*)` (in every command list, a component's included), leaves every other byte of the file as it was, and lists each rewrite as `Bash(bash tests/:*) → Bash(bash tests/*)` in its output and the update pull request's description; `--dry-run` lists them without writing. It happens on the update that installs this version. A config without such rules is left alone and nothing is said about it.
 - `factory doctor` warns about each folder command rule left in `FACTORY_CODE_COMMANDS` or `FACTORY_VERIFY_COMMANDS` (top level or a component's), naming the setting, the component and the rule to write instead. The warning does not change its exit status.
 - The monorepo guide and example show `Bash(bash tools/tests/*)`; `docs/CONFIGURATION.md` says how to grant a folder of scripts.
