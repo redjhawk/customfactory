@@ -24,6 +24,39 @@ for t in bwrap socat; do printf '#!/bin/sh\nexit 0\n' >"$BIN/$t"; chmod +x "$BIN
 cat >"$BIN/gh" <<'EOF'
 #!/usr/bin/env bash
 echo "gh $*" >>"$GHLOG"
+# Issue comments, the progress comment's API calls included: kept in $GHLOG.comments as [{id, issue, body}].
+comments=$GHLOG.comments; [ -s "$comments" ] || echo '[]' >"$comments"
+add_comment() { # add_comment <issue> <body>: prints the new comment as JSON
+  local id; id=$(( $(jq 'map(.id) | max // 100' "$comments") + 1 ))
+  jq --argjson id "$id" --argjson n "$1" --arg b "$2" '. + [{id: $id, issue: $n, body: $b}]' "$comments" >"$comments.tmp" && mv "$comments.tmp" "$comments"
+  jq -cn --argjson id "$id" --arg b "$2" '{id: $id, body: $b}'
+}
+comment_api='issues/([0-9]+/comments|comments/[0-9]+)( |$)'
+if [ "$1" = api ] && [[ "$*" =~ $comment_api ]]; then
+  method="" path="" body="" filter=""
+  shift
+  while [ $# -gt 0 ]; do
+    case $1 in
+      -X|--method) method=$2; shift ;;
+      -F|-f) [ "$2" != body=@- ] || { body=$(cat); method=${method:-POST}; }; shift ;;
+      -q|--jq) filter=$2; shift ;;
+      -*) ;;
+      *) path=$1 ;;
+    esac
+    shift
+  done
+  if [[ $path =~ issues/([0-9]+)/comments$ ]]; then
+    if [ "${method:-GET}" = GET ]; then out=$(jq -c --argjson n "${BASH_REMATCH[1]}" '[.[] | select(.issue == $n) | {id, body}]' "$comments")
+    else out=$(add_comment "${BASH_REMATCH[1]}" "$body"); fi
+  elif [[ $path =~ issues/comments/([0-9]+)$ ]]; then
+    id=${BASH_REMATCH[1]}
+    jq -e --argjson id "$id" 'any(.[]; .id == $id)' "$comments" >/dev/null || { echo "HTTP 404: Not Found" >&2; exit 1; }
+    jq --argjson id "$id" --arg b "$body" 'map(if .id == $id then .body = $b else . end)' "$comments" >"$comments.tmp" && mv "$comments.tmp" "$comments"
+    out=$(jq -cn --argjson id "$id" --arg b "$body" '{id: $id, body: $b}')
+  fi
+  if [ -n "$filter" ]; then jq -r "$filter" <<<"$out"; else printf '%s\n' "$out"; fi
+  exit 0
+fi
 case "$1 $2" in
   "repo view") if [[ " $* " == *visibility* ]]; then echo "owner/repo PUBLIC"; else echo owner/repo; fi ;;
   "secret list") printf 'FACTORY_TOKEN\nCLAUDE_CODE_OAUTH_TOKEN\n' ;;
@@ -33,7 +66,7 @@ case "$1 $2" in
     elif [[ " $* " == *" title "* ]]; then echo "Add items to the cart"
     elif [[ " $* " == *" state "* ]]; then cat "$GHLOG.state" 2>/dev/null || echo OPEN
     elif [[ " $* " == *" labels "* ]]; then cat "$GHLOG.labels" 2>/dev/null || true; fi ;;
-  "issue comment") cat >>"$GHLOG" ;;
+  "issue comment") body=$(cat); printf '%s\n' "$body" >>"$GHLOG"; add_comment "$3" "$body" >/dev/null ;;
   "pr list") ;;
   "pr create") echo "https://github.com/owner/repo/pull/12" ;;
   "pr view") echo OPEN ;;
@@ -55,6 +88,15 @@ prompt=$2
 change=$(sed -n 's/^- Change folder: \([^ ]*\).*/\1/p' <<<"$prompt" | head -1)
 out=$(sed -n 's/^- Write your \(findings\|decisions\|report\|summary\) to \(.*\)$/\2/p' <<<"$prompt" | head -1)
 mode=$(cat "$GHLOG.mode" 2>/dev/null)
+# E2E_SNAP: before it works, each agent keeps the progress comment as the owner sees it then ($GHLOG.snap-<stage>-<k>).
+if [ -n "${E2E_SNAP:-}" ]; then
+  for s in spec:'## Functional specifier' tests:'## Test author' implement:'## Developer'; do
+    [[ "$prompt" == *"${s#*:}"* ]] || continue
+    k=1; while [ -e "$GHLOG.snap-${s%%:*}-$k" ]; do k=$((k + 1)); done
+    jq -r '[.[] | select(.body | split("\n") | (.[0] == "<!-- agent-factory -->") and ((.[1] // "") | startswith("<!-- factory-progress ")))] | last | .body // ""' \
+      "$GHLOG.comments" >"$GHLOG.snap-${s%%:*}-$k" 2>/dev/null || true
+  done
+fi
 # mode placeholders: as Claude Code's sandbox does, every agent leaves empty read-only files in the worktree.
 if [ "$mode" = placeholders ]; then
   for p in package.json .env sub/.bashrc; do mkdir -p "$(dirname "$p")"; [ -e "$p" ] || { : >"$p" && chmod 444 "$p"; } 2>/dev/null; done
@@ -74,6 +116,7 @@ case "$prompt" in
   *"## Test designer"*) printf '| TC-001 | FR-CART-001 | unit | Given an empty cart, When add, Then 1 item |\n' >"$change/testcases.md" ;;
   *"## Technical specifier"*) echo "technical" >docs/specifications/cart/technical.md ;;
   *"## Test author"*)
+    if [ "$mode" = testsfail ]; then echo '{"result":"no tests"}'; exit 0; fi
     if [ "$mode" = tests-issue ] && [ ! -e "$GHLOG.state" ]; then printf 'Category: issue\nEvery test case enrols a device with code that only #12 builds.\n' >"$change/blocked.md"; echo '{"result":"blocked"}'; exit 0; fi
     printf '# TC-001 the cart shows the added item\ngrep -q implemented src/cart.txt\n' >src/cart.test.sh ;;
   *"## Developer"*)
@@ -210,6 +253,45 @@ check "TC-016 no sensitive-file or dependency stop" nope grep -q '"reason":"sens
 check "TC-016 and the change is merged" grep -q '^gh pr merge 12' "$GHLOG"
 check "TC-016 the log names each removed placeholder" bash -c "for p in 'package\.json' '\.env' 'sub/\.bashrc'; do grep -qE \"placeholder.* \$p\$\" '$WORK/run30.log' || exit 1; done"
 git reset -q --hard; git clean -fdq
+
+echo "the progress comment of an issue, from its label to the merge (#87)"
+# progress60: the progress comment of issue 60 now. pc_*: read a body as the owner does (stage lines, links removed).
+progress60() { jq -r '[.[] | select(.issue == 60) | select(.body | split("\n") | (.[0] == "<!-- agent-factory -->") and ((.[1] // "") | startswith("<!-- factory-progress ")))] | .[-1].body // ""' "$GHLOG.comments"; }
+progress60_count() { jq '[.[] | select(.issue == 60) | select(.body | split("\n") | (.[1] // "") | startswith("<!-- factory-progress "))] | length' "$GHLOG.comments"; }
+pc_lines() { printf '%s\n' "$1" | sed 's/[[:space:]]*$//' | grep -E '^(⬜|🔄|✅|❌|⏸|~~)' || true; }
+pc_unlinked() { pc_lines "$1" | sed -E 's/\[([a-z]+)\]\([^)]*\)/\1/g'; }
+pc_has() { pc_unlinked "$1" | grep -qxF -- "$2"; }
+# pc_start_ok <body>: spec running, every other stage pending, verify struck through (no project_start here)
+pc_start_ok() {
+  local l n=0; while IFS= read -r l; do
+    n=$((n + 1))
+    case $l in '🔄 **spec** attempt 1 · round 1'|'~~verify~~ no system to verify'|'⬜ '[a-z]*) ;; *) return 1 ;; esac
+  done < <(pc_unlinked "$1")
+  [ "$n" = 11 ] && pc_has "$1" '🔄 **spec** attempt 1 · round 1'
+}
+pc_linked() { pc_lines "$1" | grep -qE "^(✅|❌|🔄 \*\*) ?\[$2\]\(https://github\.com/acme/app/actions/runs/$3([^0-9)][^)]*)?\)"; }
+pc_all_linked() { local b=$1 run=$2 s; shift 2; for s in "$@"; do pc_linked "$b" "$s" "$run" || return 1; done; }
+pc_done() { local l; l=$(pc_lines "$1"); [ -n "$l" ] && ! grep -qvE '^(✅ |~~[a-z]+~~ .+)' <<<"$l"; }
+gha60=(env E2E_SNAP=1 GITHUB_ACTIONS=true GITHUB_SERVER_URL=https://github.com GITHUB_REPOSITORY=acme/app FACTORY_SECURITY=0)
+echo testsfail >"$GHLOG.mode"; : >"$GHLOG"; rm -f "$GHLOG".snap-*
+if "${gha60[@]}" GITHUB_RUN_ID=2001 FACTORY_LOG_DIR="$WORK/logs60" .factory/core/bin/factory run 60 >"$WORK/run60.log" 2>&1; then ok "TC-034 the first run stops without error"
+else ko "TC-034 the first run stops without error"; tail -30 "$WORK/run60.log"; fi
+git reset -q --hard; git clean -fdq; rm -f "$GHLOG.mode"
+first60=$(progress60)
+check "TC-034 at the start: spec 🔄, the rest ⬜ (verify struck through: no system to verify)" pc_start_ok "$(cat "$GHLOG.snap-spec-1" 2>/dev/null)"
+check "TC-034 later, the same comment shows the passed stages ✅, linked to the run" \
+  pc_all_linked "$(cat "$GHLOG.snap-tests-1" 2>/dev/null)" 2001 spec usecases testcases techspec
+check "TC-034 the failed gate: ❌ tests gate failed" pc_has "$first60" '❌ tests gate failed'
+check "TC-034 with the gate's output in a closed block" bash -c 'grep -q "^<details>" <<<"$1" && ! grep -qE "<details[^>]*open" <<<"$1"' _ "$first60"
+check "TC-034 and the stop comment, as before" jq -e 'any(.[]; .issue == 60 and (.body | contains("<!-- factory-stop {\"reason\":\"gate\"")))' "$GHLOG.comments"
+if "${gha60[@]}" GITHUB_RUN_ID=2002 FACTORY_LOG_DIR="$WORK/logs60b" .factory/core/bin/factory run 60 >"$WORK/run60b.log" 2>&1; then ok "TC-034 the second run resumes and ends without error"
+else ko "TC-034 the second run resumes and ends without error"; tail -30 "$WORK/run60b.log"; fi
+last60=$(progress60)
+check "TC-034 the change is merged" grep -q '^gh pr merge 12' "$GHLOG"
+check "TC-034 one progress comment throughout" test "$(progress60_count)" = 1
+check "TC-034 at the end, every stage that ran is ✅ (or struck through), none running" pc_done "$last60"
+check "TC-034 the stages of the first run link to it" pc_all_linked "$last60" 2001 spec usecases testcases techspec
+check "TC-034 the stages of the second run link to it" pc_all_linked "$last60" 2002 tests implement pr review triage merge
 
 echo "verify on the running system, and a one-way door"
 G switch -q main
