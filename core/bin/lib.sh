@@ -39,8 +39,8 @@ stage_round() {
 # group_name <stage> <attempt>: `<stage> · attempt <a> · round <r>`.
 group_name() { printf '%s · attempt %s · round %s' "$1" "$2" "$(stage_round "$1")"; }
 
-# group_open <stage> <attempt>: also marks the stage running in the progress comment (progress.sh, when sourced),
-# with the numbers of its group.
+# group_open <stage> <attempt>: also starts the attempt's row of the run summary (runsummary.sh) and marks the stage
+# running in the progress comment (progress.sh), when sourced, with the numbers of its group.
 group_open() {
   local name
   group_close
@@ -51,8 +51,13 @@ group_open() {
   else
     printf '\n=== %s ===\n' "$name" >&2
   fi
+  if declare -F runsum_begin >/dev/null; then runsum_begin "$1" "$2"; fi
   if declare -F progress_running >/dev/null; then progress_running "$1" "$2"; fi
 }
+
+# format_duration <seconds>: a stage's duration as the progress comment and the run summary show it (45s, 12m,
+# 1h 05m); the jq definition `dur` of progress.sh, so there is one implementation.
+format_duration() { jq -nr --argjson s "$1" "$PROGRESS_JQ"' $s | dur'; }
 
 group_close() {
   [ "$LOG_GROUP_OPEN" = 1 ] && [ "$LOG_GROUP_PID" = "$BASHPID" ] || return 0

@@ -19,6 +19,7 @@ set -euo pipefail
 FACTORY_BIN="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "$FACTORY_BIN/lib.sh"
 source "$FACTORY_BIN/progress.sh"
+source "$FACTORY_BIN/runsummary.sh"
 source "$FACTORY_BIN/gates.sh"
 
 usage() { sed -n '2,4p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
@@ -127,6 +128,9 @@ report_failure() {
   local code=$? detail
   set +e
   group_close # a crash or an abort never leaves the stage's group open
+  # The run summary, however the run ends (a stop by stop_for_user has closed its row already).
+  [ "$code" -eq 0 ] || runsum_stop_reason "$FAIL_REASON"
+  runsum_write
   [ -z "${SYSTEM_PID:-}" ] || stop_system # a run that dies during verify leaves no system behind
   [ "$code" -ne 0 ] && [ "${FACTORY_PUSH:-1}" = 1 ] || return 0
   progress_stop "$FAIL_REASON"
@@ -152,7 +156,7 @@ run_link() { [ -z "${GITHUB_RUN_ID:-}" ] || echo "Run: $GITHUB_SERVER_URL/$GITHU
 set -E # the ERR trap also runs in functions
 trap 'FAIL_COMMAND=$BASH_COMMAND' ERR
 trap report_failure EXIT
-trap 'trap - EXIT; group_close; progress_settle; [ -z "${SYSTEM_PID:-}" ] || stop_system; exit 130' INT TERM
+trap 'trap - EXIT; group_close; progress_settle; runsum_end "❌ error"; runsum_write; [ -z "${SYSTEM_PID:-}" ] || stop_system; exit 130' INT TERM
 
 # ---- stage transitions ----
 
@@ -1180,8 +1184,11 @@ while :; do
   group_open "$stage" 1 # its retries open their own groups (run_stage, stage_implement); each marks it running
   run_hook before "$stage"
   "stage_$stage"
+  RUNSUM_AT=$(runsum_now) # the end of the stage's gate: the hooks after it are not part of its duration
+  runsum_end ✅
   run_hook after "$stage"
   progress_stage_end "$stage"
+  RUNSUM_AT=""
   group_close
   [ "$stage" != "$UNTIL" ] || { progress_refresh; log "stopped after --until $UNTIL"; break; }
 done
