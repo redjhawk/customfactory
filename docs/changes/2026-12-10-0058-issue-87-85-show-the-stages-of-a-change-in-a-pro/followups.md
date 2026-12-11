@@ -29,3 +29,25 @@ Name the progress comment limits once (e.g. `PROGRESS_DETAIL_LINES=30`, `PROGRES
 ## R1-12 Consider passing the gate output as an argument (`stop_for_user … [detail]` → `progress_st
 
 Consider passing the gate output as an argument (`stop_for_user … [detail]` → `progress_stop <reason> [detail]`) instead of the `PROGRESS_DETAIL` global (`core/bin/factory.sh:224,726,1083`, `core/bin/progress.sh:16,195`). A new stop path cannot then forget to set it.
+
+## R2-01 TC-026 pins the folder-rules entry to the topmost CHANGELOG section
+
+Issue: https://github.com/redjhawk/customfactory/issues/115
+
+**Problem.** `tests/static.test.sh:168` checks the *topmost* `## ` section of `CHANGELOG.md` for 'folder command rule'. That holds only while 0.10.0 is the latest release. 0.11.0 had to add an unrelated bullet (`CHANGELOG.md:8`) to keep it green.
+
+**Suggested work.** Make TC-026 look in the `## 0.10.0` section (or anywhere in the file). Then remove the bullet 'Nothing changes for folder command rules…' from the 0.11.0 entry.
+
+**If left as is:** Every future release has to add a folder-command-rules line to its own CHANGELOG entry, or tests/static.test.sh fails on TC-026. So each changelog after 0.10.0 carries unrelated noise.
+
+## R2-02 Split rule in three places.** `run_skips` (`core/bin/factory.sh:165`) bypasses `skip_reaso
+
+**Split rule in three places.** `run_skips` (`core/bin/factory.sh:165`) bypasses `skip_reason` for split, and `skip_reason` (`core/bin/lib.sh:251-253` and `261-263`) has two split blocks. Let `skip_reason` resolve the 'components unknown' case for the run too, or pass an explicit argument, so the rule lives once.
+
+## R2-03 In `skip_reason` (`core/bin/lib.sh:251` and `261`), fold the two split blocks into one con
+
+In `skip_reason` (`core/bin/lib.sh:251` and `261`), fold the two split blocks into one condition ('components ≤ 1, or unknown and past techspec', after the parent rule). Comment the `-1` sentinel (see also R1-08).
+
+## R2-05 Drop the trailing comment on `stop_back implement verify` in `core/bin/factory.sh:823`; th
+
+Drop the trailing comment on `stop_back implement verify` in `core/bin/factory.sh:823`; the `stop_back` docstring already says it.
