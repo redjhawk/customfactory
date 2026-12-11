@@ -8,6 +8,7 @@ Specification: `docs/specifications/folder-command-rules/functional.md`
 - [UC-FOLDERRULE-002](folder-command-rules/UC-FOLDERRULE-002-preview-rewrite-with-dry-run.md): preview the rewrite with `--dry-run` (FR-FOLDERRULE-008)
 - [UC-FOLDERRULE-003](folder-command-rules/UC-FOLDERRULE-003-doctor-warns-about-folder-command-rules.md): `factory doctor` warns about folder command rules (FR-FOLDERRULE-009 to 011)
 - [UC-FOLDERRULE-004](folder-command-rules/UC-FOLDERRULE-004-grant-a-folder-of-scripts-from-the-documentation.md): grant a folder of scripts by following the documentation (FR-FOLDERRULE-012 to 015)
+- [UC-FOLDERRULE-005](folder-command-rules/UC-FOLDERRULE-005-release-without-repeating-the-folder-rules-entry.md): release a later version without repeating the folder command rules entry (FR-FOLDERRULE-015, 016)
 
 ## Sandbox placeholders
 
