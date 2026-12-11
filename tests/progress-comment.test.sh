@@ -695,10 +695,8 @@ prepare 126 '{"issue": 126, "stage": "merge", "round": 1, "series_start": 0, "pr
 touch "$PCDIR/merge-fail"; run_factory 126 -; rm -f "$PCDIR/merge-fail"; stop_case 126 merge '⏸ merge' merge-failed
 # verify fails again after its returns: the run stops for the owner, never as a failure.
 prepare 127 '{"issue": 127, "stage": "verify", "round": 0, "series_start": 0, "pr": "", "verify_returns": 2}' '@C/feature-path.md=1. Add an item → the cart shows it'
-MODE=verifyfail; EXTRA_ENV=(PC_START=1); run_factory 127 -; EXTRA_ENV=(); B=$(progress 127)
-check "TC-011 verify again: no 🔄 remains" same "$(running_count "$B")" 0
-check "TC-011 verify again: stopped for the owner, no ❌ line" no_line_matches "$B" '^❌'
-check "TC-011 verify again: the stop comment is posted" grep -qF '"reason":"verify"' <<<"$(stop_body 127)"
+MODE=verifyfail; EXTRA_ENV=(PC_START=1); run_factory 127 -; EXTRA_ENV=(); stop_case 127 verify '⏸ verify' verify
+check "TC-011 verify: stopped for the owner, no ❌ line" no_line_matches "$(progress 127)" '^❌'
 # A merge conflict the merge agent cannot resolve, when the tests stage merges the base branch.
 G switch -q main; echo base >src/conflict.txt; G add -A; G commit -q -m "conflict base"; G push -q origin main
 prepare 128 '{"issue": 128, "stage": "tests", "round": 0, "series_start": 0, "pr": ""}' 'src/conflict.txt=branch side'

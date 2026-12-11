@@ -18,7 +18,6 @@ set -euo pipefail
 
 FACTORY_BIN="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "$FACTORY_BIN/lib.sh"
-source "$FACTORY_BIN/progress.sh"
 source "$FACTORY_BIN/gates.sh"
 
 usage() { sed -n '2,4p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
@@ -129,7 +128,6 @@ report_failure() {
   group_close # a crash or an abort never leaves the stage's group open
   [ -z "${SYSTEM_PID:-}" ] || stop_system # a run that dies during verify leaves no system behind
   [ "$code" -ne 0 ] && [ "${FACTORY_PUSH:-1}" = 1 ] || return 0
-  progress_stop "$FAIL_REASON"
   detail=${FAIL_DETAIL:-"\`${FAIL_COMMAND:-?}\` failed with exit status $code"}
   if [ "$FAIL_REASON" = usage-limit ]; then
     printf '%s\n\n_Agent factory, stage `%s`. The supervisor relaunches it after the reset; it resumes at this stage._\n%s\n' \
@@ -152,28 +150,25 @@ run_link() { [ -z "${GITHUB_RUN_ID:-}" ] || echo "Run: $GITHUB_SERVER_URL/$GITHU
 set -E # the ERR trap also runs in functions
 trap 'FAIL_COMMAND=$BASH_COMMAND' ERR
 trap report_failure EXIT
-trap 'trap - EXIT; group_close; progress_settle; [ -z "${SYSTEM_PID:-}" ] || stop_system; exit 130' INT TERM
+trap 'trap - EXIT; group_close; [ -z "${SYSTEM_PID:-}" ] || stop_system; exit 130' INT TERM
 
 # ---- stage transitions ----
-
-# run_skips <stage>: the run moves past this stage without running it (skip_reason in lib.sh, the rules the progress
-# comment shows too). A missing feature path is the exception: stage_verify records it itself.
-run_skips() {
-  local reason
-  reason=$(skip_reason "$1") && [ "$reason" != "no feature path" ]
-}
 
 next_stage() { # next_stage <stage>: the following stage that is not skipped
   local found=0 s
   for s in "${STAGES[@]}"; do
     if [ $found = 1 ]; then
       case $s in
-        usecases|techspec|split|verify)
-          if run_skips "$s"; then
-            [ "$s" != verify ] || [ -z "$COMPONENT" ] || declare -F project_start >/dev/null || log "verify: component $COMPONENT has no project_start; no live verify stage"
-            continue
-          fi ;;
+        usecases|techspec) stage_skipped "$s" && continue ;;
+        verify) if ! verify_enabled; then
+                  [ -z "$COMPONENT" ] || declare -F project_start >/dev/null || log "verify: component $COMPONENT has no project_start; no live verify stage"
+                  continue
+                fi ;;
       esac
+      # A component's part of a split change has its technical specification already, and only a change that
+      # spans several components is split.
+      [ "$s" != techspec ] || [ -z "$(state_get split_parent)" ] || continue
+      [ "$s" != split ] || [ "$(jq '.components // [] | length' "$STATE")" -gt 1 ] || continue
       echo "$s"; return
     fi
     [ "$s" != "$1" ] || found=1
@@ -188,13 +183,10 @@ advance() { # advance <commit message>: move to the next stage
   set_stage_label "$next"
 }
 
-# goto_stage <stage> <commit message> [cause]: jump back (blocking findings, test problems); the cause (triage,
-# test-problem, verify, checks) names the new section of the progress comment.
-goto_stage() {
+goto_stage() { # goto_stage <stage> <commit message>: jump back (blocking findings, test problems)
   state_set stage "$1"
   checkpoint "$2"
   set_stage_label "$1"
-  progress_back "$1" "${3:-}"
 }
 
 # stop_for_user <label> <reason> <message for the issue> [extra JSON for the stop marker]
@@ -208,7 +200,6 @@ stop_for_user() {
     *) next="Answer in a comment to resume it." ;;
   esac
   group_close # the reason the run stops is outside the stage's group
-  progress_stop "$2" # before the stop comment, which the owner reads after it
   printf '%s\n\n_Agent factory, stage `%s`. %s_\n' "$3" "$(state_get stage)" "$next" | issue_comment "$(stop_marker "$2" "${4:-}")"
   checkpoint "chore(factory): stop at $(state_get stage) ($2)"
   set_stage_label "$1"
@@ -221,7 +212,6 @@ gate_log() { if [ -n "${FACTORY_LOG_NOISE:-}" ]; then grep -vE "$FACTORY_LOG_NOI
 
 gate_failed() { # gate_failed <gate function> <its output>; a gate prints its reason as its last line
   printf '%s\n' "$2" >&2
-  PROGRESS_DETAIL=$(gate_log <<<"$2" | tail -30)
   stop_for_user needs-input gate "The \`$1\` gate failed after the agent finished: **$(gate_log <<<"$2" | tail -1)**
 
 Last lines of its output:
@@ -694,7 +684,7 @@ Also fix the blocking findings in $CHANGE_DIR/blocking.md."
         state_set test_problem_returns $(( ${returns:-0} + 1 ))
         printf '%s\n\n%s\n\n_%s_\n' "The developer reports a problem in the locked tests:" "$(cat "$CHANGE_DIR/test-problem.md")" \
           "Agent factory: back to the \`tests\` stage without asking, once per issue. The test author checks the report against the specifications." | issue_comment
-        goto_stage tests "chore(factory): locked tests reported wrong, back to the tests stage" test-problem
+        goto_stage tests "chore(factory): locked tests reported wrong, back to the tests stage"
         return
       fi
       state_set stage tests
@@ -723,7 +713,6 @@ $refused
 "
     [ ! -s "$CHANGE_DIR/blocking.md" ] || feedback+="Also fix the blocking findings in $CHANGE_DIR/blocking.md."
   done
-  PROGRESS_DETAIL=$(tail -30 "$LOG_DIR/green-gate.txt")
   stop_for_user needs-input gate "The implementation did not pass the tests after $MAX_ATTEMPTS attempts. Last gate output:
 \`\`\`
 $(cat "$LOG_DIR/green-gate.txt")
@@ -810,7 +799,7 @@ Edit \`$CHANGE_DIR/feature-path.md\` on the branch \`$BRANCH\` so every step can
     ([.findings[] | select(.blocking) | "\n## Finding\n\n\(.body)\n"] | join(""))' "$CHANGE_DIR/verify.json" >"$CHANGE_DIR/blocking.md"
   returns=$(state_get verify_returns)
   if [ "${returns:-0}" -ge "$MAX_VERIFY" ]; then
-    goto_stage implement "chore(factory): verify failed again for #$ISSUE" verify
+    goto_stage implement "chore(factory): verify failed again for #$ISSUE"
     stop_for_user needs-input verify "The feature path still fails after $MAX_VERIFY returns to implementation:
 
 $(cat "$CHANGE_DIR/blocking.md")
@@ -818,7 +807,7 @@ $(cat "$CHANGE_DIR/blocking.md")
 Answer with how to proceed; the next run returns to implementation with these findings."
   fi
   state_set verify_returns $(( ${returns:-0} + 1 ))
-  goto_stage implement "chore(factory): feature path fails, back to implementation (#$ISSUE)" verify
+  goto_stage implement "chore(factory): feature path fails, back to implementation (#$ISSUE)"
 }
 
 stage_pr() {
@@ -976,9 +965,9 @@ Answer with how to resolve them; the next run returns to implementation with $MA
       printf '%s\n' "After $series review rounds, PR #$pr still has blocking findings. _Agent factory: $MAX_ROUNDS more rounds start without asking, once per issue._" | issue_comment
     fi
     if [ -s "$CHANGE_DIR/test-findings.md" ]; then
-      goto_stage tests "chore(factory): blocking findings about the tests return to the tests stage (round $round)" triage
+      goto_stage tests "chore(factory): blocking findings about the tests return to the tests stage (round $round)"
     else
-      goto_stage implement "chore(factory): blocking findings return to development (round $round)" triage
+      goto_stage implement "chore(factory): blocking findings return to development (round $round)"
     fi
   else
     advance "chore(factory): triage round $round, nothing blocks"
@@ -1069,7 +1058,7 @@ $failed
 Answer with how to proceed; the next run returns to implementation with these checks."
   fi
   state_set checks_returns $(( ${returns:-0} + 1 ))
-  goto_stage implement "chore(factory): the checks of #$pr fail, back to implementation" checks
+  goto_stage implement "chore(factory): the checks of #$pr fail, back to implementation"
   return 1
 }
 
@@ -1079,13 +1068,10 @@ stage_merge() {
   # CI first: a PR whose checks fail goes back to implementation, even one that will need a human merge.
   if [ "${FACTORY_SECURITY:-1}" = 1 ]; then
     local scan
-    if ! scan=$(project_security_scan 2>&1); then
-      PROGRESS_DETAIL=$(tail -30 <<<"$scan")
-      stop_for_user needs-input security "The security scan (project_security_scan) failed on PR #$pr:
+    scan=$(project_security_scan 2>&1) || stop_for_user needs-input security "The security scan (project_security_scan) failed on PR #$pr:
 \`\`\`
-$PROGRESS_DETAIL
+$(tail -30 <<<"$scan")
 \`\`\`"
-    fi
   fi
   [ "${FACTORY_PUSH:-1}" = 1 ] || { log "--no-push: not merging"; exit 0; }
   checkpoint "chore(factory): ready to merge #$pr"
@@ -1154,24 +1140,20 @@ refresh_issue_context
 if gh issue view "$ISSUE" --json labels -q '.labels[].name' 2>/dev/null | grep -qxF "$FACTORY_SMALL_LABEL"; then
   SMALL_CHANGE=1; log "#$ISSUE is labelled $FACTORY_SMALL_LABEL: no use cases$(components_declared || echo ' and no technical specification')"
 fi
-progress_start
 while :; do
   stage=$(state_get stage)
-  [ "$stage" != "done" ] || { progress_finish; log "issue #$ISSUE is done"; break; }
+  [ "$stage" != "done" ] || { log "issue #$ISSUE is done"; break; }
   # A skipped or disabled stage recorded by an older configuration: move past it.
   case $stage in
-    usecases|techspec|split|verify)
-      if run_skips "$stage"; then
-        case $stage in split) advance "chore(factory): one component, no split" ;; *) advance "chore(factory): skip $stage" ;; esac
-        continue
-      fi ;;
+    usecases|techspec) if stage_skipped "$stage"; then advance "chore(factory): skip $stage"; continue; fi ;;
+    split) if [ "$(jq '.components // [] | length' "$STATE")" -le 1 ]; then advance "chore(factory): one component, no split"; continue; fi ;;
+    verify) if ! verify_enabled; then advance "chore(factory): skip verify"; continue; fi ;;
   esac
   set_stage_label "$stage"
-  group_open "$stage" 1 # its retries open their own groups (run_stage, stage_implement); each marks it running
+  group_open "$stage" 1 # its retries open their own groups (run_stage, stage_implement)
   run_hook before "$stage"
   "stage_$stage"
   run_hook after "$stage"
-  progress_stage_end "$stage"
   group_close
-  [ "$stage" != "$UNTIL" ] || { progress_refresh; log "stopped after --until $UNTIL"; break; }
+  [ "$stage" != "$UNTIL" ] || { log "stopped after --until $UNTIL"; break; }
 done
