@@ -56,6 +56,34 @@ All in `tests/setup.test.sh`, following the style of `tests/components.test.sh` 
 | TC-001 to TC-019 | `tests/setup.test.sh` |
 | TC-020 | `tests/components.test.sh`, `tests/static.test.sh` (existing, run by `tests/run.sh`) |
 
+## Owner documentation (issue #76)
+
+Tiers: only documentation and the offline static tests. Bash scripts, supervisor, prompts, persistence and API contract: not affected.
+
+**State of the guide.** `docs/MONOREPOS.md` already carries the wording FR-SETUP-009 asks for: the "**Per component**" line (top-level `project_setup` ignored), the bullet "`project_setup` runs for every component" (`factory setup`, *Prepare*, declaration order, own component, stops at the first failure, `.factory/local/gates.sh` workaround to remove, run twice) and step 6 ("which `factory setup` runs for every component"). Nothing in the guide needs another edit. The code stages cannot edit `docs/**`; if a check below fails against the guide, that is a finding for the owner, not a reason to weaken the check.
+
+**Design.** Add checks to `tests/static.test.sh` with its `expect` helper: each reads `docs/MONOREPOS.md` (and, for the consistency check, `docs/specifications/setup/functional.md`) as text and greps literal phrases. The "**Per component**" line, the `project_setup` bullet and step 6 are picked with `grep` on their lead-in text, then each phrase is searched in that line only, so a sentence moved elsewhere fails. Expected values are literal, never computed from the guide.
+
+**Test IDs.** `tests/static.test.sh` already uses TC-022 to TC-031 for other changes. The test author numbers the new checks after the highest `TC-` ID in the file and keeps the catalogue's mapping (catalogue TC-024 to TC-031 are the owner-documentation cases). TC-030 (the other guide checks still pass) needs no new code: it is the file's existing checks (TC-022, TC-023, relative links) running unchanged.
+
+**Files to change.**
+
+- `tests/static.test.sh`: the new checks, one `expect` per case.
+- `CHANGELOG.md`: a line under the topmost section's `### Changes`: the guide now says `factory setup` runs every component's `project_setup`. It stays below the 0.10.0 folder-rules entry that the file's TC-026 pins, and does not mention folder command rules.
+- `docs/MONOREPOS.md`: no change (see above).
+
+| TS | Implements | Description |
+|----|------------|-------------|
+| TS-SETUP-007 | FR-SETUP-009 | Static checks on the three guide lines: `factory setup` in the component list and in step 6, the bullet's phrases (*Prepare*, order of `FACTORY_COMPONENTS`, its own component, stops at the first one that fails), top-level ignored, gates.sh workaround removal and `twice`. |
+| TS-SETUP-008 | FR-SETUP-009 | Consistency check: FR-SETUP-002, FR-SETUP-007 and the Exclusions line on the top-level `project_setup` exist in `functional.md`. |
+
+| TC (catalogue of #76) | Test file |
+|----|-----------|
+| TC-024 to TC-029, TC-031 | `tests/static.test.sh` (new checks) |
+| TC-030 | `tests/static.test.sh` (existing checks, unchanged) |
+
+Risk: the checks are text matches; rewording the guide breaks them, which is the intent. No migration, no data at risk.
+
 ## Manual follow-up
 
 None. The workflows already call `factory setup`; no change outside the editable paths is needed.

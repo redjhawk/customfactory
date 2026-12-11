@@ -41,6 +41,15 @@
 - **FR-SETUP-007**: When a component's `project_setup` fails (non-zero status), `factory setup` stops there. It runs no later component, prints an error that names the failed component, and exits with a non-zero status. The workflow's *Prepare* step then fails, and the run does not start.
 - **FR-SETUP-008**: When the components declaration is invalid (a malformed entry, or a declared component without its `component_<name>` function), `factory setup` prints the same error message as the other factory commands give for that problem. It runs no component's `project_setup` and exits with a non-zero status.
 
+### Owner documentation
+
+- **FR-SETUP-009**: The monorepo guide `docs/MONOREPOS.md` tells the owner, where it lists a component's functions and where it explains installing missing toolchains in `project_setup` (issue #76):
+  - that `factory setup`, the workflow's *Prepare* step, runs every component's `project_setup`;
+  - that they run in the order of `FACTORY_COMPONENTS`, each with its own component's settings;
+  - that `factory setup` stops at the first `project_setup` that fails;
+  - that a `project_setup` defined outside every component function stays ignored once components are declared;
+  - that a `project_setup` in `.factory/local/gates.sh` that loops over the components (the workaround of issue #67) is no longer needed and should be removed, since it would run each component's setup twice.
+
 ## States
 
 - No components declared: the flat behaviour (FR-SETUP-001).
@@ -57,3 +66,4 @@
 6. A flat `config.sh` whose `project_setup` records that it ran: it runs once and the status is 0 (FR-SETUP-001).
 7. With components declared, a `project_setup` defined outside every component function does not run (Exclusions).
 8. A `FACTORY_COMPONENTS` entry without its `component_<name>` function: `factory setup` exits non-zero, and no `project_setup` runs (FR-SETUP-008).
+9. `docs/MONOREPOS.md` names `factory setup` and the *Prepare* step together with `project_setup`, says the components are prepared in declaration order and that it stops at the first failure, says a top-level `project_setup` is ignored, and says the `.factory/local/gates.sh` workaround is no longer needed (FR-SETUP-009).

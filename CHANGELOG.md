@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.2 — 2026-12-11
+
+### Changes
+
+- `docs/MONOREPOS.md` now says that `factory setup`, the workflow's *Prepare* step, runs every component's `project_setup` in the order of `FACTORY_COMPONENTS`, each with its own component's settings, and stops at the first one that fails; that a top-level `project_setup` stays ignored; and that a `.factory/local/gates.sh` loop over the components should be removed, since it would run each setup twice. The factory's offline tests check this wording. Only documentation changes: the scripts, the stages and the progress comment work as in 0.11.1.
+
 ## 0.11.1 — 2026-12-11
 
 ### Changes
