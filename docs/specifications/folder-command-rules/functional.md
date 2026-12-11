@@ -50,7 +50,8 @@ A Claude Code rule `Bash(<prefix>/:*)` matches no command under the folder: `Bas
 - **FR-FOLDERRULE-012**: `docs/MONOREPOS.md` and `examples/monorepo/config.sh` show `Bash(bash tools/tests/*)` where they showed `Bash(bash tools/tests/:*)`; no documentation, example or template of the factory shows a folder command rule except to explain why it does not work.
 - **FR-FOLDERRULE-013**: `docs/CONFIGURATION.md` says how to grant a folder of scripts (`Bash(<prefix>/*)`) and why `Bash(<prefix>/:*)` matches nothing under the folder.
 - **FR-FOLDERRULE-014**: `core/docs/UPDATING.md` says that an update rewrites folder command rules in `.factory/config.sh` and lists them in its notice; its table of what an update changes no longer says that `.factory/config.sh` is never touched without that exception.
-- **FR-FOLDERRULE-015**: `CHANGELOG.md` has an entry for the change.
+- **FR-FOLDERRULE-015**: `CHANGELOG.md` has an entry for the change in its `## 0.10.0` release section, the release that shipped it. The offline tests check that section, whatever release is the latest: a later release passes them without mentioning folder command rules in its own section.
+- **FR-FOLDERRULE-016**: The `## 0.11.0` section of `CHANGELOG.md` no longer holds the bullet "Nothing changes for folder command rules: an update from 0.9.x or earlier still rewrites them as 0.10.0 describes." (added only to satisfy the earlier check, issue #115); its other bullets and every other section are unchanged.
 
 ## States
 
@@ -69,3 +70,5 @@ A Claude Code rule `Bash(<prefix>/:*)` matches no command under the folder: `Bas
 7. `factory doctor` on a component with a folder command rule: the warning also names the component (FR-FOLDERRULE-009).
 8. `factory update --dry-run` on a config with `Bash(bash tests/:*)`: the rewrite is listed and the file is unchanged (FR-FOLDERRULE-008).
 9. Updating from a project on the previous release to the release with this change rewrites the rules in that one update (FR-FOLDERRULE-007).
+10. A `CHANGELOG.md` whose topmost section is a newer release without any folder command rules bullet, and whose `## 0.10.0` section has the folder command rules entry: the offline tests pass on it. A `CHANGELOG.md` whose `## 0.10.0` section lacks that entry (even if another section mentions folder command rules): they fail, naming the 0.10.0 section (FR-FOLDERRULE-015).
+11. The `## 0.11.0` section of `CHANGELOG.md` has no line mentioning folder command rules, and the offline tests pass (FR-FOLDERRULE-015, FR-FOLDERRULE-016).
