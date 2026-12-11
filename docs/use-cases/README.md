@@ -35,6 +35,14 @@ Specification: `docs/specifications/progress-comment/functional.md`
 - [UC-PROGRESS-004](progress-comment/UC-PROGRESS-004-change-goes-back-to-an-earlier-stage.md): the change goes back to an earlier stage (FR-PROGRESS-014)
 - [UC-PROGRESS-005](progress-comment/UC-PROGRESS-005-local-run-and-comment-update-failure.md): local runs and a comment that cannot be updated (FR-PROGRESS-015 to 017)
 
+## Run summary
+
+Specification: `docs/specifications/run-summary/functional.md`
+
+- [UC-RUNSUMMARY-001](run-summary/UC-RUNSUMMARY-001-read-the-stage-table-of-a-run.md): read the stage table on the summary page of a run (FR-RUNSUMMARY-001 to 005, 012)
+- [UC-RUNSUMMARY-002](run-summary/UC-RUNSUMMARY-002-crash-empty-run-and-summary-failure.md): a crashed run, an empty run, a local run and a summary that cannot be written (FR-RUNSUMMARY-006 to 009, 011)
+- [UC-RUNSUMMARY-003](run-summary/UC-RUNSUMMARY-003-see-stage-durations-in-the-progress-comment.md): see the duration of each finished stage in the progress comment (FR-RUNSUMMARY-010, 011)
+
 ## Setup
 
 - [UC-SETUP-001](setup/UC-SETUP-001-prepare-runner-flat-configuration.md): prepare the runner for a flat configuration (FR-SETUP-001)
