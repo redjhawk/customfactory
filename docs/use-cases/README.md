@@ -9,6 +9,18 @@ Specification: `docs/specifications/pr-checks/functional.md`
 - [UC-CHECKS-003](pr-checks/UC-CHECKS-003-usage-limited-check-waits-for-reset.md): a usage-limited check stops the run until the reset (FR-CHECKS-004 to 007, 012, 013)
 - [UC-CHECKS-004](pr-checks/UC-CHECKS-004-failed-check-with-unreadable-log.md): a failed check with an unreadable log stops for the owner (FR-CHECKS-008, 009, 012)
 
+## Supervisor queue priority
+
+Specification: `docs/specifications/supervisor-queue-priority/functional.md`
+
+- [UC-QUEUEPRIO-001](supervisor-queue-priority/UC-QUEUEPRIO-001-priority-label-orders-the-queue.md): one priority label on a request orders the queue (FR-QUEUEPRIO-001, 009, 011 to 013, 015, 017)
+- [UC-QUEUEPRIO-002](supervisor-queue-priority/UC-QUEUEPRIO-002-request-without-a-launchable-priority.md): a request without a launchable priority launches nothing (FR-QUEUEPRIO-002 to 004, 007, 010, 014)
+- [UC-QUEUEPRIO-003](supervisor-queue-priority/UC-QUEUEPRIO-003-priority-label-on-an-issue-that-is-not-a-request.md): a priority label on an issue that is not a request is ignored (FR-QUEUEPRIO-005)
+- [UC-QUEUEPRIO-004](supervisor-queue-priority/UC-QUEUEPRIO-004-hold-one-use-case-of-a-request.md): set one use case aside with `factory-hold` (FR-QUEUEPRIO-006, 007, 010)
+- [UC-QUEUEPRIO-005](supervisor-queue-priority/UC-QUEUEPRIO-005-request-in-the-factory-keeps-the-focus.md): a request with an issue in the factory keeps the focus (FR-QUEUEPRIO-008, 010, 014)
+- [UC-QUEUEPRIO-006](supervisor-queue-priority/UC-QUEUEPRIO-006-preview-the-queue-with-dry-run.md): preview the queue with `factory supervise --dry-run` (FR-QUEUEPRIO-007, 015, 016)
+- [UC-QUEUEPRIO-007](supervisor-queue-priority/UC-QUEUEPRIO-007-learn-the-priority-rules-from-the-documentation.md): learn the priority rules from the documentation (FR-QUEUEPRIO-017, 018)
+
 ## Folder command rules
 
 Specification: `docs/specifications/folder-command-rules/functional.md`

@@ -7,8 +7,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import {
-  applyGlobalLimit, blockersInBody, classify, classifyProbe, decide, FACTORY_MARKER, freeSlots, HOLD_LABEL, labeledAt, launchCandidates,
-  launchIssue, launchQueue, parseRanking, queueRules, rankPrompt, requestFocus, unblocked, blockersOf, limitRows,
+  applyGlobalLimit, blockersInBody, classify, classifyProbe, decide, FACTORY_MARKER, formatQueue, freeSlots, gateByPriority, HOLD_LABEL,
+  labeledAt, launchCandidates, launchComment, launchIssue, launchQueue, parseRanking, planQueue, priorityOf, queueRules, rankPrompt,
+  requestFocus, unblocked, blockersOf, limitRows,
 } from '../core/bin/supervisor.mjs';
 
 const NOW = '2026-11-22T12:00:00Z';
@@ -238,7 +239,7 @@ test('only issues of trusted authors that never were in the factory and are not 
   const issues = [
     issue(1), issue(2, { author: 'stranger' }), issue(3, { labels: ['ai-dev'] }), issue(4, { labels: ['factory:needs-human'] }),
     issue(5, { labels: [HOLD_LABEL] }), issue(6, { labels: ['wontfix'] }), issue(7, { labels: ['question'] }),
-    issue(8, { labels: ['factory-infra'] }), issue(9, { labels: ['bug', 'priority:high'] }),
+    issue(8, { labels: ['factory-infra'] }), issue(9, { labels: ['bug'] }),
     issue(10, { labels: ['type:request'] }), issue(11, { labels: ['type:use-case'] }), issue(12, { labels: ['type:technical'] }),
     issue(13, { labels: ['factory-update'] }),
   ];
@@ -277,25 +278,20 @@ test('an issue with an open blocker waits; closed blockers and self-references d
   assert.deepEqual(r.blocked, [{ number: 13, why: 'blocked by #12' }, { number: 15, why: 'blocked by #12' }]);
 });
 
-test('the owner\'s priority labels come before the agent\'s order, and age breaks what it left out', () => {
-  const c = [issue(1), issue(2, { labels: ['priority:low'] }), issue(3), issue(4, { labels: ['priority:high'] }), issue(5)];
-  assert.deepEqual(launchQueue(c, [2, 5, 3, 1, 4]).map((i) => i.number), [4, 5, 3, 1, 2]);
-  assert.deepEqual(launchQueue(c, [3, 99, 3]).map((i) => i.number), [4, 3, 1, 5, 2], 'unknown numbers and repeats ignored');
-  assert.deepEqual(launchQueue(c).map((i) => i.number), [4, 1, 3, 5, 2], 'no ranking: by age');
-});
-
-test('the request\'s own order of its use cases comes before the agent\'s ranking, after the priority labels', () => {
-  const c = [issue(14), issue(15), issue(16), issue(17, { labels: ['priority:high'] })];
-  const order = new Map([[16, 0], [14, 1], [15, 2], [17, 3]]);
-  assert.deepEqual(launchQueue(c, [15, 14, 16, 17], order).map((i) => i.number), [17, 16, 14, 15]);
+test('among issues of no request, the agent\'s order comes first, and age breaks what it left out', () => {
+  const c = [issue(1), issue(2), issue(3), issue(4), issue(5)];
+  assert.deepEqual(launchQueue(c, [2, 5, 3, 1, 4], new Map(), new Map()).map((i) => i.number), [2, 5, 3, 1, 4]);
+  assert.deepEqual(launchQueue(c, [3, 99, 3], new Map(), new Map()).map((i) => i.number), [3, 1, 2, 4, 5], 'unknown numbers and repeats ignored');
+  assert.deepEqual(launchQueue(c, undefined, new Map(), new Map()).map((i) => i.number), [1, 2, 3, 4, 5], 'no ranking: by age');
 });
 
 // Requests: #1 (use cases 25, 26) and #2 (use cases 14, 15, 16; 40 is a technical task of 14). 50 has no request.
 const REQUEST = { 25: 1, 26: 1, 14: 2, 15: 2, 16: 2, 40: 2 };
 const requestOf = (n) => REQUEST[n] ?? null;
+const sameRank = () => 1; // both requests are priority:should
 
 test('one request at a time: a request with an issue in the factory keeps the queue until it is finished', () => {
-  const r = requestFocus([issue(25), issue(26), issue(16), issue(50)], [15], requestOf);
+  const r = requestFocus([issue(25), issue(26), issue(16), issue(50)], [15], requestOf, sameRank);
   assert.equal(r.focus, 2);
   assert.deepEqual(r.ready.map((i) => i.number), [16, 50], 'its use cases, and issues of no request');
   assert.deepEqual(r.held, [{ number: 25, why: 'request #2 comes first (this is #1\'s)' },
@@ -303,20 +299,20 @@ test('one request at a time: a request with an issue in the factory keeps the qu
 });
 
 test('one request at a time: while its issues wait for the owner, another request\'s use case is not launched', () => {
-  const r = requestFocus([issue(25), issue(50)], [15, 16], requestOf);
+  const r = requestFocus([issue(25), issue(50)], [15, 16], requestOf, sameRank);
   assert.deepEqual(r.ready.map((i) => i.number), [50], 'a base bug or a loose issue still goes');
   assert.deepEqual(r.held.map((h) => h.number), [25]);
 });
 
-test('one request at a time: with nothing in the factory, the lowest-numbered request goes first', () => {
-  const r = requestFocus([issue(16), issue(25), issue(14)], [], requestOf);
+test('one request at a time: with nothing in the factory and equal priorities, the lowest-numbered request goes first', () => {
+  const r = requestFocus([issue(16), issue(25), issue(14)], [], requestOf, sameRank);
   assert.equal(r.focus, 1);
   assert.deepEqual(r.ready.map((i) => i.number), [25]);
-  assert.deepEqual(requestFocus([issue(50)], [], requestOf), { ready: [issue(50)], held: [], focus: null }, 'no request: unchanged');
+  assert.deepEqual(requestFocus([issue(50)], [], requestOf, sameRank), { ready: [issue(50)], held: [], focus: null }, 'no request: unchanged');
 });
 
 test('one request at a time: a technical task belongs to the request of its use case', () => {
-  const r = requestFocus([issue(40), issue(26)], [14], requestOf);
+  const r = requestFocus([issue(40), issue(26)], [14], requestOf, sameRank);
   assert.deepEqual(r.ready.map((i) => i.number), [40]);
 });
 
@@ -471,4 +467,361 @@ test('every provider of core/limits.tsv is recognised by its own example, and or
     'fatal: could not read Username for https://github.com']) {
     assert.equal(classifyProbe({ stdout: out }, 'n0nce', {}).limit, false, out);
   }
+});
+
+// ---- #90: the queue ordered and gated by the MoSCoW priority of requests ----
+// A fixture names its requests ({number: labels}) and the request of each use case ({use case: request}); an issue
+// with no request there is a loose issue or a base bug. Use case numbers start with their request's number.
+const REQ = 'type:request';
+const UC = 'type:use-case';
+const prio = (...levels) => [REQ, ...levels.map((l) => `priority:${l}`)];
+const uc = (number, over = {}) => issue(number, { labels: [UC], ...over });
+const PRIO_ONLY = 'priority only applies to requests';
+const lookups = (requests, parentOf) => ({ requestOf: (n) => parentOf[n] ?? null, requestLabels: (r) => requests[r] ?? [] });
+function planOf({ candidates, requests = {}, parentOf = {}, inFactory = [], blockers = {}, byRequest = true }) {
+  return planQueue({ candidates, ...lookups(requests, parentOf), inFactory, blockers: (i) => blockers[i.number] ?? [], byRequest });
+}
+const numbers = (list) => list.map((i) => i.number);
+const queueOf = (p, ranking = [], order = new Map()) => launchQueue(p.candidates, ranking, order, p.ranks);
+const whyOf = (p, n) => p.left.filter((l) => l.number === n).map((l) => l.why);
+const notesOf = (p, n) => p.notes.filter((l) => l.number === n).map((l) => l.why);
+const places = (...lists) => new Map(lists.flatMap((list) => list.map((n, i) => [n, i])));
+
+const TWO = { requests: { 118: prio('could'), 119: prio('must') }, parentOf: { 1181: 118, 1182: 118, 1191: 119, 1192: 119 } };
+const TWO_ORDER = places([1181, 1182], [1191, 1192]);
+const twoCandidates = () => [uc(1181), uc(1182), uc(1191), uc(1192)];
+
+test('TC-001 the use cases of a must request come before those of a could request, each in sub-issue order', () => {
+  const { requestOf, requestLabels } = lookups(TWO.requests, TWO.parentOf);
+  const g = gateByPriority(twoCandidates(), requestOf, requestLabels);
+  assert.deepEqual(numbers(launchQueue(g.candidates, [], TWO_ORDER, g.ranks)), [1191, 1192, 1181, 1182]);
+});
+
+test('TC-001 the priority wins whichever request has the lower number', () => {
+  const { requestOf, requestLabels } = lookups({ 118: prio('must'), 119: prio('could') }, TWO.parentOf);
+  const g = gateByPriority(twoCandidates(), requestOf, requestLabels);
+  assert.deepEqual(numbers(launchQueue(g.candidates, [], TWO_ORDER, g.ranks)), [1181, 1182, 1191, 1192]);
+});
+
+test('TC-001 the queue line shows each use case with its request\'s priority', () => {
+  const { requestOf, requestLabels } = lookups(TWO.requests, TWO.parentOf);
+  const g = gateByPriority(twoCandidates(), requestOf, requestLabels);
+  assert.equal(formatQueue(launchQueue(g.candidates, [], TWO_ORDER, g.ranks), g.ranks),
+    '#1191 (must), #1192 (must), #1181 (could), #1182 (could)');
+});
+
+test('TC-001 with nothing in the factory the must request is in focus', () => {
+  assert.equal(planOf({ candidates: twoCandidates(), ...TWO }).focus, 119);
+});
+
+test('TC-002 must, should, could order holds against a ranking agent that puts could first', () => {
+  const p = planOf({ candidates: [uc(11), uc(21), uc(31)], byRequest: false,
+    requests: { 1: prio('should'), 2: prio('could'), 3: prio('must') }, parentOf: { 11: 1, 21: 2, 31: 3 } });
+  assert.deepEqual(numbers(queueOf(p, [21, 11, 31])), [31, 11, 21]);
+});
+
+test('TC-003 a priority on the request does not override the existing conditions of a use case', () => {
+  const open = [uc(11, { author: 'stranger' }), uc(12, { labels: [UC, 'ai-dev'] }), uc(13, { labels: [UC, 'factory:needs-human'] }), uc(14)];
+  const listed = launchCandidates(open, ['owner'], queueRules({}));
+  const p = planOf({ candidates: listed.candidates, requests: { 1: prio('should') }, parentOf: { 11: 1, 12: 1, 13: 1, 14: 1 } });
+  assert.deepEqual(numbers(p.candidates), [14]);
+});
+
+test('TC-004 within a priority, the request\'s sub-issue order beats the ranking agent', () => {
+  const p = planOf({ candidates: [uc(11), uc(12), uc(13)], requests: { 1: prio('must') }, parentOf: { 11: 1, 12: 1, 13: 1 } });
+  assert.deepEqual(numbers(queueOf(p, [11, 12, 13], places([13, 11, 12]))), [13, 11, 12]);
+});
+
+test('TC-005 with no sub-issue place, the agent\'s ranked use case comes first, then the unranked ones oldest first', () => {
+  const p = planOf({ candidates: [uc(21), uc(22, { createdAt: '2026-11-05T00:00:00Z' }), uc(23, { createdAt: '2026-11-02T00:00:00Z' })],
+    requests: { 2: prio('should') }, parentOf: { 21: 2, 22: 2, 23: 2 } });
+  assert.deepEqual(numbers(queueOf(p, [21])), [21, 23, 22]);
+});
+
+test('TC-005 the agent listing a could use case before a must one does not move it ahead', () => {
+  const p = planOf({ candidates: [uc(11), uc(21)], byRequest: false, requests: { 1: prio('must'), 2: prio('could') }, parentOf: { 11: 1, 21: 2 } });
+  assert.deepEqual(numbers(queueOf(p, [21, 11])), [11, 21]);
+});
+
+const AGE = () => planOf({ byRequest: false, requests: { 1: prio('must'), 2: prio('could') }, parentOf: { 11: 1, 12: 1, 13: 1, 21: 2 },
+  candidates: [uc(11, { createdAt: '2026-11-03T00:00:00Z' }), uc(12, { createdAt: '2026-11-01T00:00:00Z' }),
+    uc(13, { createdAt: '2026-11-09T00:00:00Z' }), uc(21, { createdAt: '2026-10-01T00:00:00Z' })] });
+
+test('TC-006 when the ranking agent fails, the order is priority, then sub-issue place, then age', () => {
+  const p = AGE();
+  assert.deepEqual(numbers(launchQueue(p.candidates, undefined, places([13]), p.ranks)), [13, 12, 11, 21]);
+});
+
+test('TC-006 an empty answer of the ranking agent orders by priority, sub-issue place and age', () => {
+  const p = AGE();
+  assert.deepEqual(numbers(launchQueue(p.candidates, [], places([13]), p.ranks)), [13, 12, 11, 21]);
+});
+
+test('TC-007 the use cases of a request without a priority label are not launched, each listed "no priority"', () => {
+  const p = planOf({ candidates: [uc(201), uc(202)], requests: { 200: [REQ] }, parentOf: { 201: 200, 202: 200 } });
+  assert.deepEqual([numbers(p.candidates), p.left], [[], [{ number: 201, why: 'no priority' }, { number: 202, why: 'no priority' }]]);
+});
+
+test('TC-007 a request with no labels at all gives no priority', () => {
+  const p = planOf({ candidates: [uc(201)], requests: { 200: [] }, parentOf: { 201: 200 } });
+  assert.deepEqual(whyOf(p, 201), ['no priority']);
+});
+
+test('TC-008 priority:high, priority:low and unknown priority labels give no priority', () => {
+  const p = planOf({ candidates: [uc(21), uc(31), uc(41)], requests: { 2: [REQ, 'priority:high'], 3: [REQ, 'priority:low'], 4: [REQ, 'priority:urgent'] },
+    parentOf: { 21: 2, 31: 3, 41: 4 } });
+  assert.deepEqual([21, 31, 41].map((n) => whyOf(p, n)), [['no priority'], ['no priority'], ['no priority']]);
+});
+
+test('TC-008 priorityOf reads a legacy label alone as no priority', () => {
+  assert.deepEqual([priorityOf(['priority:high']), priorityOf(['priority:low'])], [{ state: 'none', rank: null }, { state: 'none', rank: null }]);
+});
+
+const WONT = { requests: { 121: prio('wont'), 130: prio('could') }, parentOf: { 1211: 121, 1212: 121, 1301: 130 } };
+
+test('TC-009 the use cases of a wont request are not launched, each listed "priority won\'t"', () => {
+  const p = planOf({ candidates: [uc(1211), uc(1212), uc(1301)], ...WONT });
+  assert.deepEqual([whyOf(p, 1211), whyOf(p, 1212)], [['priority won\'t'], ['priority won\'t']]);
+});
+
+test('TC-009 a wont request is never in focus, even with the lowest number', () => {
+  assert.equal(planOf({ candidates: [uc(1211), uc(1212), uc(1301)], ...WONT }).focus, 130);
+});
+
+test('TC-012 a request with two or more priority labels launches nothing, each use case listed "conflicting priority labels"', () => {
+  const p = planOf({ candidates: [uc(31), uc(41), uc(51)],
+    requests: { 3: prio('must', 'could'), 4: prio('must', 'high'), 5: prio('must', 'should', 'could') }, parentOf: { 31: 3, 41: 4, 51: 5 } });
+  assert.deepEqual([31, 41, 51].map((n) => whyOf(p, n)),
+    [['conflicting priority labels'], ['conflicting priority labels'], ['conflicting priority labels']]);
+});
+
+test('TC-013 a request with conflicting labels never takes the focus from a valid could request', () => {
+  const p = planOf({ candidates: [uc(51), uc(81)], requests: { 5: prio('must', 'could'), 8: prio('could') }, parentOf: { 51: 5, 81: 8 } });
+  assert.equal(p.focus, 8);
+});
+
+const UC_LABEL = { candidates: [uc(1181, { labels: [UC, 'priority:must'] }), uc(1182)], requests: { 118: prio('could') }, parentOf: { 1181: 118, 1182: 118 } };
+
+test('TC-014 a priority label on a use case does not move it ahead of its place', () => {
+  const p = planOf(UC_LABEL);
+  assert.deepEqual(numbers(queueOf(p, [], places([1182, 1181]))), [1182, 1181]);
+});
+
+test('TC-014 a use case labelled priority:must in a could request shows (could) in the queue line', () => {
+  const p = planOf(UC_LABEL);
+  assert.equal(formatQueue(queueOf(p, [], places([1182, 1181])), p.ranks), '#1182 (could), #1181 (could)');
+});
+
+test('TC-014 a use case with a priority label gets a note "priority only applies to requests"', () => {
+  assert.deepEqual(notesOf(planOf(UC_LABEL), 1181), [PRIO_ONLY]);
+});
+
+const LOOSE = { candidates: [issue(500, { labels: ['priority:high'], createdAt: '2026-01-01T00:00:00Z' }), uc(1181)],
+  requests: { 118: prio('should') }, parentOf: { 1181: 118 } };
+
+test('TC-015 a loose issue with a priority label is a candidate after every use case', () => {
+  assert.deepEqual(numbers(queueOf(planOf(LOOSE))), [1181, 500]);
+});
+
+test('TC-015 a loose issue shows no priority in the queue line', () => {
+  const p = planOf(LOOSE);
+  assert.equal(formatQueue(queueOf(p), p.ranks), '#1181 (should), #500');
+});
+
+test('TC-015 a loose issue, a base bug and a technical task with a priority label each get the note', () => {
+  const p = planOf({ candidates: [issue(500, { labels: ['priority:high'] }), issue(501, { labels: ['type:technical', 'base-bug', 'priority:must'] }),
+    issue(1185, { labels: ['type:technical', 'priority:must'] }), uc(1181)], requests: { 118: prio('should') }, parentOf: { 1181: 118, 1185: 118 } });
+  assert.deepEqual([500, 501, 1185, 1181].map((n) => notesOf(p, n)), [[PRIO_ONLY], [PRIO_ONLY], [PRIO_ONLY], []]);
+});
+
+test('TC-015 a technical task with priority:must ranks as its request, not by its own label', () => {
+  const p = planOf({ candidates: [issue(1185, { labels: ['type:technical', 'priority:must'] }), uc(1191)], byRequest: false,
+    requests: { 118: prio('could'), 119: prio('should') }, parentOf: { 1185: 118, 1191: 119 } });
+  assert.deepEqual(numbers(queueOf(p)), [1191, 1185]);
+});
+
+test('TC-016 a use case labelled priority:must in a request with no priority is not launched, one "no priority" line', () => {
+  const p = planOf({ candidates: [uc(2001, { labels: [UC, 'priority:must'] })], requests: { 200: [REQ] }, parentOf: { 2001: 200 } });
+  assert.deepEqual(whyOf(p, 2001), ['no priority']);
+});
+
+test('TC-016 that use case also has the separate note "priority only applies to requests"', () => {
+  const p = planOf({ candidates: [uc(2001, { labels: [UC, 'priority:must'] })], requests: { 200: [REQ] }, parentOf: { 2001: 200 } });
+  assert.deepEqual(notesOf(p, 2001), [PRIO_ONLY]);
+});
+
+// Request #118 (should) with ten use cases; its sub-issue list is not in number order.
+const TEN = [1185, 1181, 1183, 1182, 1184, 1186, 1187, 1188, 1189, 1190];
+const tenOpen = (held) => [issue(118, { labels: prio('should') }),
+  ...TEN.map((n) => uc(n, { title: n === held ? 'FDN docs' : `Use case ${n}`, labels: n === held ? [UC, HOLD_LABEL] : [UC] }))];
+const tenQueue = (held) => {
+  const listed = launchCandidates(tenOpen(held), ['owner'], queueRules({}));
+  const p = planOf({ candidates: listed.candidates, requests: { 118: prio('should') }, parentOf: Object.fromEntries(TEN.map((n) => [n, 118])) });
+  return numbers(queueOf(p, [...TEN].reverse(), places(TEN)));
+};
+
+test('TC-017 a use case labelled factory-hold is listed "label factory-hold"', () => {
+  assert.deepEqual(launchCandidates(tenOpen(1183), ['owner'], queueRules({})).skipped, [{ number: 1183, why: 'label factory-hold' }]);
+});
+
+test('TC-017 the other nine use cases stay candidates in sub-issue order', () => {
+  assert.deepEqual(tenQueue(1183), [1185, 1181, 1182, 1184, 1186, 1187, 1188, 1189, 1190]);
+});
+
+test('TC-017 a hold on the first or the last use case leaves the others in order', () => {
+  assert.deepEqual([tenQueue(1185), tenQueue(1190)],
+    [[1181, 1183, 1182, 1184, 1186, 1187, 1188, 1189, 1190], [1185, 1181, 1183, 1182, 1184, 1186, 1187, 1188, 1189]]);
+});
+
+const HELD = { 118: prio('must'), 119: prio('could') };
+const heldFocus = (open) => {
+  const listed = launchCandidates([issue(118, { labels: HELD[118] }), issue(119, { labels: HELD[119] }), ...open, uc(1191)], ['owner'], queueRules({}));
+  return planOf({ candidates: listed.candidates, requests: HELD, parentOf: { 1181: 118, 1182: 118, 1191: 119 } }).focus;
+};
+
+test('TC-019 a request whose open use cases are all held, all closed, or a mix, is not in focus', () => {
+  const held = (n) => uc(n, { labels: [UC, HOLD_LABEL] });
+  assert.deepEqual([heldFocus([held(1181), held(1182)]), heldFocus([]), heldFocus([held(1181)])], [119, 119, 119]);
+});
+
+test('TC-019 the held use cases of that request are listed "label factory-hold"', () => {
+  const listed = launchCandidates([issue(118, { labels: HELD[118] }), uc(1181, { labels: [UC, HOLD_LABEL] }), uc(1191)], ['owner'], queueRules({}));
+  assert.deepEqual(listed.skipped, [{ number: 1181, why: 'label factory-hold' }]);
+});
+
+test('TC-020 a blocked use case of a wont request out of focus has one line, "priority won\'t"', () => {
+  const p = planOf({ candidates: [uc(31), uc(51)], requests: { 3: prio('could'), 5: prio('wont') }, parentOf: { 31: 3, 51: 5 },
+    blockers: { 51: [{ number: 9, state: 'OPEN' }] } });
+  assert.deepEqual(whyOf(p, 51), ['priority won\'t']);
+});
+
+const MIXED = () => planOf({ candidates: [uc(31), uc(51), uc(52), uc(61), uc(71)],
+  requests: { 3: prio('could'), 5: prio('could'), 6: [REQ], 7: prio('wont') }, parentOf: { 31: 3, 51: 5, 52: 5, 61: 6, 71: 7 },
+  blockers: { 51: [{ number: 9, state: 'OPEN' }], 61: [{ number: 9, state: 'OPEN' }], 71: [{ number: 9, state: 'OPEN' }] } });
+
+test('TC-021 a blocked use case of a valid request out of focus has one line, "blocked by #9"', () => {
+  assert.deepEqual(whyOf(MIXED(), 51), ['blocked by #9']);
+});
+
+test('TC-021 every issue not launched appears once', () => {
+  assert.deepEqual(MIXED().left.map((l) => l.number), [51, 52, 61, 71]);
+});
+
+const STICKY = { requests: { 118: prio('could'), 119: prio('must') }, parentOf: { 1181: 118, 1182: 118, 1191: 119 } };
+
+test('TC-022 a request with a use case in the factory keeps the focus when another becomes must', () => {
+  const p = planOf({ candidates: [uc(1182), uc(1191)], inFactory: [1181], ...STICKY });
+  assert.deepEqual([p.focus, numbers(p.candidates)], [118, [1182]]);
+});
+
+test('TC-022 the must request\'s use case is listed "request #118 comes first"', () => {
+  const p = planOf({ candidates: [uc(1182), uc(1191)], inFactory: [1181], ...STICKY });
+  assert.deepEqual(whyOf(p, 1191), ['request #118 comes first (this is #119\'s)']);
+});
+
+test('TC-023 once the request has nothing left in the factory, the must request takes the focus', () => {
+  const p = planOf({ candidates: [uc(1191)], inFactory: [], ...STICKY });
+  assert.deepEqual([p.focus, numbers(p.candidates)], [119, [1191]]);
+});
+
+test('TC-024 of two requests in the factory, the higher priority is in focus', () => {
+  const p = planOf({ candidates: [uc(1182), uc(1192)], inFactory: [1181, 1191],
+    requests: { 118: prio('could'), 119: prio('should') }, parentOf: { 1181: 118, 1182: 118, 1191: 119, 1192: 119 } });
+  assert.equal(p.focus, 119);
+});
+
+test('TC-024 of two requests in the factory with equal priority, the lower number is in focus', () => {
+  const p = planOf({ candidates: [uc(1182), uc(1192)], inFactory: [1181, 1191],
+    requests: { 118: prio('should'), 119: prio('should') }, parentOf: { 1181: 118, 1182: 118, 1191: 119, 1192: 119 } });
+  assert.equal(p.focus, 118);
+});
+
+test('TC-025 a wont request with an issue still in the factory does not hold the must request back', () => {
+  const p = planOf({ candidates: [uc(1191)], inFactory: [1181], requests: { 118: prio('wont'), 119: prio('must') }, parentOf: { 1181: 118, 1191: 119 } });
+  assert.deepEqual([p.focus, numbers(p.candidates)], [119, [1191]]);
+});
+
+const BUG = issue(600, { labels: ['type:technical', 'base-bug'], createdAt: '2026-01-01T00:00:00Z' });
+const LOOSE601 = issue(601, { createdAt: '2026-01-02T00:00:00Z' });
+
+test('TC-027 base bugs and loose issues are candidates, not gated, with no request in focus', () => {
+  const p = planOf({ candidates: [BUG, LOOSE601] });
+  assert.deepEqual([numbers(p.candidates), p.left, p.focus], [[600, 601], [], null]);
+});
+
+test('TC-027 with a request in focus, base bugs and loose issues come after its use cases and are not held', () => {
+  const p = planOf({ candidates: [BUG, LOOSE601, uc(1181)], requests: { 118: prio('could') }, parentOf: { 1181: 118 } });
+  assert.deepEqual([numbers(queueOf(p)), p.left], [[1181, 600, 601], []]);
+});
+
+test('TC-027 base bugs and loose issues show no priority in the queue line', () => {
+  const p = planOf({ candidates: [BUG, LOOSE601, uc(1181)], requests: { 118: prio('could') }, parentOf: { 1181: 118 } });
+  assert.equal(formatQueue(queueOf(p), p.ranks), '#1181 (could), #600, #601');
+});
+
+test('TC-028 a base bug older than every use case still comes after them', () => {
+  const p = planOf({ candidates: [BUG, uc(11, { createdAt: '2026-11-11T00:00:00Z' })], requests: { 1: prio('could') }, parentOf: { 11: 1 } });
+  assert.deepEqual(numbers(queueOf(p)), [11, 600]);
+});
+
+const OFF = () => planOf({ candidates: [uc(1181), uc(1191), uc(51)], byRequest: false,
+  requests: { 118: prio('could'), 119: prio('must'), 5: [REQ] }, parentOf: { 1181: 118, 1191: 119, 51: 5 } });
+
+test('TC-029 with FACTORY_QUEUE_BY_REQUEST=off, use cases of several requests are candidates, by priority', () => {
+  assert.deepEqual(numbers(queueOf(OFF())), [1191, 1181]);
+});
+
+test('TC-029 with FACTORY_QUEUE_BY_REQUEST=off, gating stays and no use case is held by a focus', () => {
+  assert.deepEqual(OFF().left, [{ number: 51, why: 'no priority' }]);
+});
+
+test('TC-030 with FACTORY_QUEUE_BY_REQUEST=off, every priority and hold reason still appears', () => {
+  const open = [issue(3, { labels: prio('must', 'could') }), issue(4, { labels: prio('should') }), issue(5, { labels: prio('wont') }),
+    issue(6, { labels: prio('could') }), uc(31), uc(41, { labels: [UC, HOLD_LABEL] }), uc(42), uc(51), uc(61, { labels: [UC, 'priority:must'] })];
+  const listed = launchCandidates(open, ['owner'], queueRules({}));
+  const p = planOf({ candidates: listed.candidates, byRequest: false, requests: { 3: prio('must', 'could'), 4: prio('should'), 5: prio('wont'), 6: prio('could') },
+    parentOf: { 31: 3, 41: 4, 42: 4, 51: 5, 61: 6 } });
+  assert.deepEqual([...listed.skipped, ...p.left, ...p.notes].map((l) => `#${l.number} ${l.why}`).sort(),
+    ['#31 conflicting priority labels', '#41 label factory-hold', '#51 priority won\'t', `#61 ${PRIO_ONLY}`]);
+});
+
+// requestOf gives null when the request of #71 cannot be read (GitHub refuses, network failure).
+const UNREAD = () => planOf({ candidates: [uc(71, { createdAt: '2026-01-01T00:00:00Z' }), uc(11)], requests: { 1: prio('must') }, parentOf: { 11: 1 } });
+
+test('TC-031 a use case whose request cannot be read is a candidate after the request candidates, with no reason', () => {
+  const p = UNREAD();
+  assert.deepEqual([numbers(queueOf(p)), p.left], [[11, 71], []]);
+});
+
+test('TC-031 a use case whose request cannot be read shows no priority', () => {
+  const p = UNREAD();
+  assert.equal(formatQueue(queueOf(p), p.ranks), '#11 (must), #71');
+});
+
+test('TC-032 the queue line writes (must), (should), (could) after the number, and a loose issue bare', () => {
+  const p = planOf({ candidates: [uc(11), uc(21), uc(31), issue(500, { createdAt: '2026-01-01T00:00:00Z' })], byRequest: false,
+    requests: { 1: prio('must'), 2: prio('should'), 3: prio('could') }, parentOf: { 11: 1, 21: 2, 31: 3 } });
+  assert.equal(formatQueue(queueOf(p), p.ranks), '#11 (must), #21 (should), #31 (could), #500');
+});
+
+const FIVE = (eight) => planOf({ candidates: [uc(51), uc(61), uc(71), uc(81), uc(91)],
+  requests: { 5: prio('wont'), 6: [REQ], 7: prio('must', 'could'), 8: prio(eight), 9: prio('should') },
+  parentOf: { 51: 5, 61: 6, 71: 7, 81: 8, 91: 9 } });
+
+test('TC-042 with nothing in the factory, the highest priority among requests with a candidate is in focus', () => {
+  assert.equal(FIVE('could').focus, 9);
+});
+
+test('TC-042 with equal priorities, the lowest-numbered request with a candidate is in focus', () => {
+  assert.equal(FIVE('should').focus, 8);
+});
+
+test('TC-037 the launch comment is the supervisor\'s and quotes no priority label', () => {
+  const body = launchComment({ issue: 11, labels: [UC], why: 'it is next in the queue', next: [12] });
+  assert.deepEqual([/starts the agent factory/.test(body), /priority:/.test(body)], [true, false]);
+});
+
+test('TC-037 the launch comment of an issue with a legacy priority label does not quote it', () => {
+  const bodies = ['priority:high', 'priority:low'].map((l) => launchComment({ issue: 11, labels: [UC, l], why: 'it is next in the queue', next: [] }));
+  assert.deepEqual(bodies.map((b) => [/starts the agent factory/.test(b), /priority:/.test(b)]), [[true, false], [true, false]]);
 });
