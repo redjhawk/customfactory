@@ -437,6 +437,13 @@ test('a declined request, a missing dependency and an agent at its limit wait fo
   }
 });
 
+test('TC-012 TC-013 a usage-limit stop of the checks (a run that ended without error) is relaunched at the merge stage after the reset', () => {
+  const checksLimit = (resetsAt) => snapshot({ runs: [run(30, 'success')], comments: [stop(20, { reason: 'usage-limit', stage: 'merge', round: 1, resets_at: resetsAt })] });
+  assert.equal(decide(checksLimit('2026-11-22T13:10:00Z')).action, 'none', 'before the reset');
+  const after = decide(checksLimit('2026-11-22T11:40:00Z'));
+  assert.deepEqual([after.action, after.reason, after.counted], ['relaunch', 'usage-limit', false]);
+});
+
 test('the probe recognises the account limits seen in practice, and FACTORY_LIMIT_PATTERN extends them', () => {
   for (const out of ["You've hit your 5-hour limit · resets 4:40pm (UTC)", "You've hit your weekly limit · resets Nov 30",
     'API Error: 429 Too Many Requests', 'Error: rate_limit_error', 'insufficient_quota', 'API Error: 529 {"type":"overloaded_error"}']) {

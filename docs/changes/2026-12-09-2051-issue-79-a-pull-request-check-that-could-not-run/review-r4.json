@@ -1,0 +1,26 @@
+[
+  {
+    "file": "core/bin/factory.sh",
+    "line": 1224,
+    "category": "readability",
+    "body": "`clear_limit_stops` is defined after `checks_gate`, which calls it five times, and sits apart from `checks_limit_stop`, which sets the same state keys. Move it next to `checks_limit_stop` so the limit-stop state is read in one place. The name could also say what it resets, for example `reset_limit_stop_count`.",
+    "axis": "standards",
+    "id": "R4-01"
+  },
+  {
+    "file": "core/bin/factory.sh",
+    "line": 1101,
+    "category": "nit",
+    "body": "In `rerun_checks`, `file` is declared and read from the record but never used. Read it into `_`. The two `stop_for_user ... Re-run it (or fix the cause), then answer here; the next run reads the checks again.` messages repeat the same closing sentence, so a small shared variable would keep the wording in step.",
+    "axis": "standards",
+    "id": "R4-02"
+  },
+  {
+    "file": "core/bin/factory.sh",
+    "line": 1194,
+    "category": "simplify",
+    "body": "`checks_gate` is a loop with eight exits (return 0, return 1, and five `stop_for_user` calls), and it handles the `checks_rerun` pre-pass, `reran` and `clear_limit_stops` inline. A judgement call: pull the 'cancelled again' stop into a helper like the other `checks_*_stop` functions so the loop body reads as a dispatch on the kind of check.",
+    "axis": "standards",
+    "id": "R4-03"
+  }
+]
