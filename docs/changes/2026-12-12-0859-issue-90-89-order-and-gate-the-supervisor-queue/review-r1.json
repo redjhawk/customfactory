@@ -1,0 +1,58 @@
+[
+  {
+    "file": "core/docs/WORKFLOW.md",
+    "line": 83,
+    "category": "spec",
+    "body": "FR-QUEUEPRIO-018: \"`core/docs/WORKFLOW.md` (supervisor section) and `docs/OPERATING.md` describe the four priority labels, ... `docs/OPERATING.md` ... no longer mention `priority:high` or `priority:low`\"; the issue's Documentation section also lists `docs/OPERATING.md` and says \"Remove every mention of `priority:high`/`priority:low`\". This PR changes only WORKFLOW.md. `docs/OPERATING.md:13` still says \"**Order** with `priority:high` and `priority:low`; within them a ranking agent orders...\". That page is for owners, so after this release it tells them to use labels that no longer do anything and leaves out that requests without a priority launch nothing. The technical spec says this edit is \"made outside\" the code stages, but nothing in the PR does it. Suggested fix: update `docs/OPERATING.md` in this PR (the owner or the pipeline makes the edit, since code stages cannot touch that path), replacing line 13 with the MoSCoW rules, the request in focus, `wont`, conflicting labels, `factory-hold` for one use case and the summary reasons. If it cannot be done here, record it as an explicit manual follow-up before merge.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "tests/supervisor-priority.test.sh",
+    "line": 277,
+    "category": "test",
+    "body": "TC-038 (testcases.md) says: \"When files under `core/`, `docs/OPERATING.md`, `README.md`, `skills/`, `templates/` are searched for `priority:high` and `priority:low`. Then no match.\" The test searches only `core README.md skills templates` and leaves out `docs/OPERATING.md`. That file does still mention them (line 13), so the test passes even though FR-QUEUEPRIO-018 is not met. The test file is locked, so it cannot be changed here. Flag it: TC-038 is only partly proven, and the OPERATING.md part needs a manual check (see the WORKFLOW.md finding).",
+    "axis": "spec",
+    "id": "R1-02"
+  },
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 339,
+    "category": "spec",
+    "body": "FR-QUEUEPRIO-005: \"A priority label on an issue that is not a request ... the summary has a line for that issue with the reason `priority only applies to requests`.\" The note comes only from `gateByPriority`, which sees only the survivors of `launchCandidates`. So a use case with both `factory-hold` and a `priority:*` label, or one excluded by `FACTORY_QUEUE_SKIP_LABELS`/`FACTORY_QUEUE_LABEL`, gets its `not launched` line but no note. A use case already in the factory gets no note either, which may be acceptable because it is not listed at all. This is low impact, and the technical spec restricts notes to gate inputs. Suggested fix: compute the notes over the trusted open non-request issues that `launchCandidates` lists (its candidates plus its skipped), not over the gate input only. Alternatively, state the narrower rule in the functional spec.",
+    "axis": "spec",
+    "id": "R1-03"
+  },
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 322,
+    "category": "nit",
+    "body": "`level in PRIORITY_RANKS` also matches inherited keys: a label `priority:constructor` or `priority:toString` gives state 'constructor' and a function as rank. Use `Object.hasOwn(PRIORITY_RANKS, level)`.",
+    "axis": "standards",
+    "id": "R1-04"
+  },
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 398,
+    "category": "readability",
+    "body": "requestFocus: `first` is a reduce with a nested ternary that calls rankOfRequest up to four times per step. Sort a copy by `[rank, number]` and take the first, or compare in a small helper, to make the 'highest priority, then lowest number' rule readable.",
+    "axis": "standards",
+    "id": "R1-05"
+  },
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 680,
+    "category": "simplify",
+    "body": "requestLookup returns a function with a `.labels` property attached, and planQueue then takes both `requestOf` and `requestLabels`. This is a hidden coupling (message chain through a function object). Return `{ requestOf, labelsOf }` and pass both explicitly.",
+    "axis": "standards",
+    "id": "R1-06"
+  },
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 376,
+    "category": "nit",
+    "body": "The `?? 3` is a magic number for 'no request, ranked after could'. Derive it from `Object.keys(PRIORITY_RANKS).length` or name it. formatQueue (line 385) likewise relies on the key order of PRIORITY_RANKS matching the rank values; store the name next to the rank or invert the map.",
+    "axis": "standards",
+    "id": "R1-07"
+  }
+]
