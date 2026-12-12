@@ -5,7 +5,7 @@ Functional specification: [functional.md](functional.md). Issue #130 (part of #1
 ## Tiers
 
 - **Skill (`skills/factory-testing-rules/`)**: affected. Two rules added to `SKILL.md`; examples added to `tests.md`.
-- **Evaluation (`evals/`)**: affected. Two new scenarios; the harness (`evals/lib.sh`, `evals/run.sh`) is unchanged.
+- **Evaluation (`evals/`)**: affected. Two new scenarios. `evals/lib.sh` is unchanged; `evals/run.sh --list` no longer requires Claude Code (it runs no agent, like `--setup-only`), so TC-009 runs in CI, where Claude Code is not installed.
 - **Delivery (`install.sh`, `factory update`)**: not affected. They copy every file under `skills/`, so the changed skill travels with no code change (TC-010, TC-011 prove it).
 - **Supervisor, bash scripts, prompts, workflow templates**: not affected. The tests-stage prompt already tells the agent to follow this skill.
 - **Persistence, migrations, API contract, components**: not affected. One component, no contract file, nothing hard to undo.
