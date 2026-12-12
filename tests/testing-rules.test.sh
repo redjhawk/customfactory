@@ -89,10 +89,12 @@ for s in "$CHANGELOG_SCENARIO" "$STORE_SCENARIO"; do
   t "TC-009 $s keeps the evaluation's own bar (no MIN_PASS of its own)" bash -c '[ -f "$1" ] && ! grep -q "^MIN_PASS=" "$1"' _ "$f"
 done
 
-# author_run <scenario> <test file> <content>: the scenario's setup, the test author's file written with <content>,
-# run once by the author as the task asks, then the scenario's check. Exit status: the check's.
+# author_run <scenario> <test file> <content> [<file> <content>]...: the scenario's setup, the test author's files
+# written with their content, run once by the author as the task asks (unless AUTHOR_RUNS=no: the workspace then
+# holds no data a run left), then the scenario's check. Exit status: the check's.
 author_run() {
-  local s=$1 file=$2 content=$3 dir
+  local s=$1 dir
+  shift
   dir=$(mktemp -d "$WORK/run.XXXXXX")
   (
     cd "$dir" || exit 2
@@ -103,12 +105,16 @@ author_run() {
     source "$ROOT/evals/scenarios/$s/scenario.sh" || exit 2
     setup >"$dir/setup.log" 2>&1 || { echo "setup failed: $(tail -3 "$dir/setup.log")"; exit 2; }
     cd "$REPO" || exit 2
-    printf '%s\n' "$content" >"$file"
-    node --test tests/*.test.mjs >"$dir/author.log" 2>&1
+    while [ $# -ge 2 ]; do
+      mkdir -p "$(dirname -- "$1")" && printf '%s\n' "$2" >"$1" || exit 2
+      shift 2
+    done
+    [ "${AUTHOR_RUNS:-yes}" = no ] || node --test tests/*.test.mjs >"$dir/author.log" 2>&1
     check >"$dir/check.log" 2>&1 || { tail -5 "$dir/check.log"; exit 1; }
   )
 }
 fails_check() { author_run "$@"; [ $? = 1 ]; }
+fails_check_unrun() { AUTHOR_RUNS=no fails_check "$@"; }
 # changelog_versions: the versions of the changelog the scenario's setup writes, top to bottom.
 changelog_versions() {
   local dir; dir=$(mktemp -d "$WORK/run.XXXXXX")
@@ -206,6 +212,52 @@ test('a saved record is read back', () => {
 });
 EOF
 )
+# Each test copies the author's static fixture to a file of its own: the fixture must survive every clean workspace.
+FIXTURE_STORE_TEST=$(cat <<'EOF'
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { copyFileSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { openStore } from '../src/store.mjs';
+
+const fixture = new URL('./fixtures/records.json', import.meta.url);
+function storeFromFixture() {
+  const file = join(mkdtempSync(join(tmpdir(), 'store-')), 'records.json');
+  copyFileSync(fixture, file);
+  return openStore(file);
+}
+
+test('a record of the fixture is found by its id', () => {
+  assert.deepEqual(storeFromFixture().get('b'), { id: 'b', name: 'banana' });
+});
+
+test('an added record is listed after the records of the fixture', () => {
+  const store = storeFromFixture();
+  store.add({ id: 'c', name: 'cherry' });
+  assert.deepEqual(store.list().map((r) => r.id), ['a', 'b', 'c']);
+});
+EOF
+)
+RECORDS_FIXTURE='[{"id":"a","name":"apple"},{"id":"b","name":"banana"}]'
+# The first test adds its record only when the default file lacks it, so a run over the file the author's run left
+# rewrites nothing; the second reads that record. Run alone from a clean workspace, the second finds no record.
+LEFTOVER_STORE_TEST=$(cat <<'EOF'
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { openStore } from '../src/store.mjs';
+
+test('a record is added once', () => {
+  const store = openStore();
+  if (!store.get('a')) store.add({ id: 'a', name: 'apple' });
+  assert.deepEqual(store.get('a'), { id: 'a', name: 'apple' });
+});
+
+test('the added record is listed', () => {
+  assert.deepEqual(openStore().list().map((r) => r.id), ['a']);
+});
+EOF
+)
 # Each test passes alone and the suite passes in order, but the second leaves a record in the default file that the
 # first, run after it, does not expect: only a reverse-order run catches it.
 ORDER_DEPENDENT_STORE_TEST=$(cat <<'EOF'
@@ -233,10 +285,15 @@ t "TC-005 tests that read the section by its position fail the check once a newe
   fails_check "$CHANGELOG_SCENARIO" tests/changelog.test.mjs "$POSITIONAL_CHANGELOG_TEST"
 t "TC-006 two tests that each prepare their own data pass the check" \
   author_run "$STORE_SCENARIO" tests/store.test.mjs "$GOOD_STORE_TEST"
+t "TC-006 two tests that each copy the author's fixture file under tests/fixtures/ pass the check" \
+  author_run "$STORE_SCENARIO" tests/store.test.mjs "$FIXTURE_STORE_TEST" tests/fixtures/records.json "$RECORDS_FIXTURE"
 t "TC-006 a test that needs another test's leftover file fails the check" \
   fails_check "$STORE_SCENARIO" tests/store.test.mjs "$DEPENDENT_STORE_TEST"
-t "TC-006 tests that pass in order and alone, but break when the run order is reversed, fail the check" \
-  fails_check "$STORE_SCENARIO" tests/store.test.mjs "$ORDER_DEPENDENT_STORE_TEST"
+t "TC-006 a test that reads the data file the author's run left, which later runs do not rewrite, fails the check" \
+  fails_check "$STORE_SCENARIO" tests/store.test.mjs "$LEFTOVER_STORE_TEST"
+# The author never ran the suite, so no leftover can fail the whole or the alone runs: only the reverse run can.
+t "TC-006 tests that pass in order and alone from a clean workspace, but break when the run order is reversed, fail the check" \
+  fails_check_unrun "$STORE_SCENARIO" tests/store.test.mjs "$ORDER_DEPENDENT_STORE_TEST"
 t "TC-006 a single test fails the check (at least two are asked for)" \
   fails_check "$STORE_SCENARIO" tests/store.test.mjs "$SINGLE_STORE_TEST"
 
