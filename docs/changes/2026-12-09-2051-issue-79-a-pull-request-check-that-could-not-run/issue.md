@@ -25,3 +25,7 @@ On #64 (PR #74) the factory returned the change to `implement` three times for a
 
 The `evals` check of PR #95 failed on the Claude usage limit (every scenario `INFRA`, exit 2), not on this change: the blocking finding's empty log is the bug this issue fixes. Nothing in it needs fixing. The other two causes of the stop are gone: `bash tests/*` is allowed since v0.11.2, and the sandbox failure of `tests/install.test.sh` was fixed on `main`. Resume at `implement`: merge `main`, finish the change, and let the checks run again.
 
+### redjhawk at 2026-12-12T08:54:14Z
+
+Go ahead with both fixes the developer proposed, in the tests stage: give this change's TC-012 scenario an issue number no other scenario uses (62, with its own log folders and checks), and make the #76 check in `tests/static.test.sh` read the `## 0.11.2` section of `CHANGELOG.md` instead of the topmost one. Then continue.
+

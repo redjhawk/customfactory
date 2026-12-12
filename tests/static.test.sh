@@ -327,12 +327,13 @@ awk '/^## / {on = ($0 == "## Exclusions")} on' "$spec" | grep -F -e 'outside eve
   p+="$spec has no Exclusions line saying a top-level project_setup stays ignored"$'\n'
 expect "TC-039 (#76 TC-031) the setup specification states what the guide says: order, stop at first failure, top-level ignored" "$p"
 
-# The release notes of #76 (technical specification, issue #76): the topmost section notes the guide's new wording.
+# The release notes of #76 (technical specification, issue #76): its 0.11.2 section notes the guide's new wording.
+# Read by version, not the topmost section: every later release puts its own section on top.
 p=""
-top=$(awk '/^## / {n++} n == 1' CHANGELOG.md)
-grep -F -e 'MONOREPOS.md' <<<"$top" | grep -qF -e 'factory setup' ||
-  p="the topmost section of CHANGELOG.md has no line saying MONOREPOS.md now tells that factory setup runs every component's project_setup"
-expect "#76 the topmost CHANGELOG.md section notes the monorepo guide's factory setup wording" "$p"
+section=$(changelog_section CHANGELOG.md 0.11.2)
+grep -F -e 'MONOREPOS.md' <<<"$section" | grep -qF -e 'factory setup' ||
+  p="the 0.11.2 section of CHANGELOG.md has no line saying MONOREPOS.md now tells that factory setup runs every component's project_setup"
+expect "#76 the 0.11.2 CHANGELOG.md section notes the monorepo guide's factory setup wording" "$p"
 
 echo "evaluation fixtures (no agent)"
 out=$(evals/run.sh --setup-only 2>&1); rc=$?

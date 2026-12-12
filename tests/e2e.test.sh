@@ -220,19 +220,19 @@ echo "a check stopped by the usage limit, relaunched after the reset"
 rm -rf "$GHLOG.sc"; mkdir -p "$GHLOG.sc"; : >"$GHLOG"
 printf "Run evals\nYou've hit your 5-hour limit · resets 4:40pm (UTC)\nexit 2\n" >"$GHLOG.sc/log.601"
 echo "$LIMIT_CHECKS" >"$GHLOG.sc/checks.json"; echo "$PASSING_CHECKS" >"$GHLOG.sc/after.json"
-if FACTORY_LOG_DIR=$WORK/logs60 FACTORY_SECURITY=0 .factory/core/bin/factory run 60 >"$WORK/run60.log" 2>&1; then ok "TC-012 the run stops without error"
-else ko "TC-012 the run stops without error"; tail -30 "$WORK/run60.log"; fi
+if FACTORY_LOG_DIR=$WORK/logs62 FACTORY_SECURITY=0 .factory/core/bin/factory run 62 >"$WORK/run62.log" 2>&1; then ok "TC-012 the run stops without error"
+else ko "TC-012 the run stops without error"; tail -30 "$WORK/run62.log"; fi
 check "TC-012 it stops at the merge stage as a usage limit" grep -q '"reason":"usage-limit","stage":"merge"' "$GHLOG"
-check "TC-013 labelled factory:waiting-limit" grep -qE '^gh issue edit 60 .*--add-label factory:waiting-limit' "$GHLOG"
-check "TC-013 the run state stays merge, not implement" test "$(state_of 60 | jq -r .stage)" = merge
-check "TC-012 nothing went back to implementation" bash -c "! git log --all --grep='Refs: #60$' --format=%s | grep -q 'back to implementation'"
+check "TC-013 labelled factory:waiting-limit" grep -qE '^gh issue edit 62 .*--add-label factory:waiting-limit' "$GHLOG"
+check "TC-013 the run state stays merge, not implement" test "$(state_of 62 | jq -r .stage)" = merge
+check "TC-012 nothing went back to implementation" bash -c "! git log --all --grep='Refs: #62$' --format=%s | grep -q 'back to implementation'"
 # The supervisor's relaunch after the reset runs the same command; the issue still carries the waiting-limit label.
 echo factory:waiting-limit >"$GHLOG.labels"; : >"$GHLOG"; rm -f "$GHLOG.sc/rerun"
-if FACTORY_LOG_DIR=$WORK/logs60b FACTORY_SECURITY=0 .factory/core/bin/factory run 60 >"$WORK/run60b.log" 2>&1; then ok "TC-012 the relaunched run ends without error"
-else ko "TC-012 the relaunched run ends without error"; tail -30 "$WORK/run60b.log"; fi
+if FACTORY_LOG_DIR=$WORK/logs62b FACTORY_SECURITY=0 .factory/core/bin/factory run 62 >"$WORK/run62b.log" 2>&1; then ok "TC-012 the relaunched run ends without error"
+else ko "TC-012 the relaunched run ends without error"; tail -30 "$WORK/run62b.log"; fi
 rm -f "$GHLOG.labels"
-check "TC-013 the waiting-limit label is removed" grep -qE '^gh issue edit 60 .*--remove-label factory:waiting-limit' "$GHLOG"
-check "TC-012 it resumes at the merge stage: no agent runs again" nope grep -qE 'agent [a-z-]+ \(' "$WORK/run60b.log"
+check "TC-013 the waiting-limit label is removed" grep -qE '^gh issue edit 62 .*--remove-label factory:waiting-limit' "$GHLOG"
+check "TC-012 it resumes at the merge stage: no agent runs again" nope grep -qE 'agent [a-z-]+ \(' "$WORK/run62b.log"
 check "TC-012 the failed check is re-run" grep -qE '^gh run rerun 60( |$)' "$GHLOG"
 check "TC-012 the cancelled check is re-run" grep -qE '^gh run rerun 61( |$)' "$GHLOG"
 check "TC-012 the passed check is not" nope grep -qE '^gh run rerun 62( |$)' "$GHLOG"
