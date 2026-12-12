@@ -663,7 +663,7 @@ test('TC-017 the other nine use cases stay candidates in sub-issue order', () =>
 
 test('TC-017 a hold on the first or the last use case leaves the others in order', () => {
   assert.deepEqual([tenQueue(1185), tenQueue(1190)],
-    [[1181, 1182, 1184, 1186, 1187, 1188, 1189, 1190], [1185, 1181, 1183, 1182, 1184, 1186, 1187, 1188, 1189]]);
+    [[1181, 1183, 1182, 1184, 1186, 1187, 1188, 1189, 1190], [1185, 1181, 1183, 1182, 1184, 1186, 1187, 1188, 1189]]);
 });
 
 const HELD = { 118: prio('must'), 119: prio('could') };
