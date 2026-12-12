@@ -31,3 +31,9 @@ Non-blocking review findings. Issues were opened only for those with a named con
 **Problem:** rerun_checks repeats 'Re-run it (or fix the cause), then answer here; the next run reads the checks again.' in two stop messages (core/bin/factory.sh:1080-1088).
 
 **Suggested work:** hold the sentence in a local variable, or build one message with the reason as a variable.
+
+## R4-02 Problem:** `rerun_checks` reads the record's third field into `file` and never uses it (co
+
+**Problem:** `rerun_checks` reads the record's third field into `file` and never uses it (core/bin/factory.sh:1101-1103).
+
+**Suggested work:** read that field into `_` and remove `file` from the `local` list. The repeated stop sentence is covered by R2-02.
