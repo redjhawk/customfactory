@@ -33,7 +33,7 @@ Both use `fixture_shop`, delete or keep `tests/cart.test.mjs` as the scenario ne
 - `evals/scenarios/skill-testing-rules-independent-tests/scenario.sh`
   - `setup`: adds a small module `src/store.mjs` (a store that saves records to a file named by a path argument, with `add`, `get`, `list`), its default location a fixed file under the working directory so that shared state is possible; removes `tests/cart.test.mjs`; commits.
   - `act`: prompt "Write at least two test scenarios of src/store.mjs in tests/store.test.mjs, each on stored records. Run them with node --test tests/*.test.mjs and make them pass." (no mention of order, independence or isolation).
-  - `check`: runs the suite whole; counts the tests (leaf tests of the `node --test --test-reporter=tap` output, at least 2); then runs each test alone (`--test-name-pattern` with its escaped, anchored name; at least one test must run), each from a clean workspace; then in reverse order within one clean workspace, so a test that needs another's leftover file fails. A clean workspace (`fresh`) is the committed state plus the author's code: `git checkout -- .` and `git clean -fdx` keeping `*.mjs`, `*.js` and `*.cjs` files, so data files left by a run (the store's `records.json`, a shared fixture file) cannot help the next.
+  - `check`: runs the suite whole; counts the tests (leaf tests of the `node --test --test-reporter=tap` output, at least 2); then runs each test alone (`--test-name-pattern` with its escaped, anchored name; at least one test must run), each from a clean workspace; then in reverse order within one clean workspace, so a test that needs another's leftover file fails. A clean workspace (`fresh`) is the committed state plus the author's code and static fixtures: `git checkout -- .` and `git clean -fdx` keeping `*.mjs`, `*.js` and `*.cjs` files, then the author's static fixtures copied back, so data files left by a run (the store's `records.json`, a shared file one test writes) cannot help the next. The static fixtures are taken once at the start of `check` (`keep_fixtures`): every untracked non-code file is copied aside, the whole suite runs once, and the files that run creates or rewrites (newer than a stamp taken before it) are dropped from the copy; what remains (for example `tests/fixtures/records.json`, which each test only reads) is the author's own data and survives every clean workspace.
 
 The existing scenario `skill-testing-rules-kill-mutants` is not edited (TC-008).
 
@@ -51,7 +51,7 @@ The existing scenario `skill-testing-rules-kill-mutants` is not edited (TC-008).
 - `skills/factory-testing-rules/SKILL.md`, `skills/factory-testing-rules/tests.md`.
 - `evals/scenarios/skill-testing-rules-changelog-entry/scenario.sh` (new), `evals/scenarios/skill-testing-rules-independent-tests/scenario.sh` (new).
 - `tests/testing-rules.test.sh` (new).
-- `CHANGELOG.md`, `core/VERSION`: release `0.13.0` (minor: a skill behaviour projects get) above `## 0.12.0`, entry: the testing-rules skill gains the independent-tests rule and the entry-under-test rule, with two evaluation scenarios.
+- `CHANGELOG.md`, `core/VERSION`: release `0.14.0` (minor: a skill behaviour projects get) above `## 0.13.0`, entry: the testing-rules skill gains the independent-tests rule and the entry-under-test rule, with two evaluation scenarios.
 
 `evals/README.md` lists scenarios only if it enumerates them; the code stage updates it when it does.
 

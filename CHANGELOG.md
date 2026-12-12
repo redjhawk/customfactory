@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.14.0 — 2026-12-12
+
+### Changes
+
+- The `factory-testing-rules` skill, which test authors read in every project, has two new rules. **Independent tests**: each test prepares its own data (fixtures, records, files, state) and never depends on what another test left behind or on the order the tests run in. **The entry under test, not the latest**: a test about one entry of a growing record (a changelog, a history, a log) finds it by its version, date, key or title, never by taking the latest, first or topmost entry, so a newer entry never breaks it. `tests.md` has a good and a bad example of each. Installs and `factory update` bring the new skill text.
+- Two evaluation scenarios show a test author applying them: `skill-testing-rules-changelog-entry` (tests of one changelog entry still pass once a newer entry is added) and `skill-testing-rules-independent-tests` (each test of a file-backed store passes run alone, from a clean workspace that keeps the author's static fixtures, and in reverse order).
+- Only the skill and its evaluations change: the stages and the progress comment work as in 0.13.0.
+
 ## 0.13.0 — 2026-12-12
 
 ### Upgrade notes
