@@ -1,8 +1,9 @@
 {
   "issue": 130,
-  "stage": "merge",
+  "stage": "implement",
   "round": 3,
   "series_start": 0,
   "pr": 134,
-  "reviewed_head": "78beaf5f9c30a3e2e179789446e753949a253766"
+  "reviewed_head": "78beaf5f9c30a3e2e179789446e753949a253766",
+  "checks_returns": 1
 }
