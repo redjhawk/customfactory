@@ -137,7 +137,7 @@ case "$1 $2" in
   "pr view") echo OPEN ;;
   "pr checks")
     if [ -e "$P/checks-fail" ] || { [ -e "$P/checks-once" ] && [ ! -e "$P/checks-done" ]; }; then
-      touch "$P/checks-done"; echo '[{"name":"lint","bucket":"fail","link":""}]'
+      touch "$P/checks-done"; echo '[{"name":"lint","bucket":"fail","link":"https://github.com/owner/repo/actions/runs/1/job/1"}]'
     else echo '[{"name":"lint","bucket":"pass","link":""}]'; fi ;;
   "pr merge") if [ -e "$P/merge-fail" ]; then echo "GraphQL: Pull Request is not mergeable" >&2; exit 1; fi ;;
   "pr comment") cat >/dev/null 2>&1 || true ;;
@@ -917,8 +917,9 @@ for w in pending running passed failed stopped skipped edited never; do
 done
 check "TC-032 docs/OPERATING.md tells how to follow a change from its issue" grep -qi 'progress comment' docs/OPERATING.md
 check "TC-032 docs/OPERATING.md tells how to find a failure there" grep -qiE 'progress comment.*(fail|❌)|(fail|❌).*progress comment' docs/OPERATING.md
-awk '/^## / {n++} n == 1' CHANGELOG.md >"$WORK/changelog-top.md"
-check "TC-032 the changelog's newest section mentions the progress comment" grep -qi 'progress comment' "$WORK/changelog-top.md"
+# The "## 0.11.0" section, the release that brought the progress comment (later releases put their sections on top).
+awk '/^## / {on = ($0 == "## 0.11.0" || index($0, "## 0.11.0 ") == 1)} on' CHANGELOG.md >"$WORK/changelog-0.11.0.md"
+check "TC-032 the changelog's 0.11.0 section mentions the progress comment" grep -qi 'progress comment' "$WORK/changelog-0.11.0.md"
 
 printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
 [ "$FAILS" -eq 0 ]

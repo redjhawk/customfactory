@@ -4,16 +4,10 @@
 
 ### Upgrade notes
 
-- To let the factory re-run cancelled checks and checks stopped by the usage limit, give the `FACTORY_TOKEN` write access to Actions (fine-grained token: *Actions: Read and write*). Without it a re-run is refused and the run stops with `factory:needs-input`, naming the check and GitHub's answer.
 - Label each open request (`type:request`) whose use cases the factory should develop with `priority:must`, `priority:should` or `priority:could`. Until then the supervisor launches none of its use cases. The `priority:high` and `priority:low` labels no longer mean anything; you may delete them.
 
 ### Changes
 
-- The merge stage sends a pull request check back to implementation only when the check really failed, with its log. Checks that could not run are handled apart:
-  - a cancelled check is re-run once and waited for; cancelled again, the run asks the owner with the checks' links. A check the factory cannot re-run (no workflow run behind it, or GitHub refuses) stops the run for the owner with its link and the reason;
-  - a failed check whose log shows the account's usage limit (the factory's patterns and `FACTORY_LIMIT_PATTERN`) stops the run as `factory:waiting-limit`, with the reset time when the log states one; the supervisor relaunches it after the reset at the merge stage, where it re-runs the failed and cancelled checks. After three such stops in a row on the same code, the run asks the owner instead;
-  - a failed check whose log cannot be read (no job link, fetch failure, empty log) stops the run for the owner, with the check's link and the factory's run link, instead of sending an empty log to the developer.
-  None of these counts as a return to implementation (`FACTORY_MAX_CHECKS`).
 - The supervisor's queue follows the MoSCoW priority of requests: one label on the request, `priority:must`, `priority:should`, `priority:could` or `priority:wont`. Use cases go by their request's priority (must > should > could), then the request's sub-issue order, then the ranking agent, which never moves a use case across priorities. Base bugs and loose issues come after them.
 - Nothing without a priority is launched: a request with no priority label (`no priority`), with `priority:wont` (`priority won't`, the request stays open), or with two or more priority labels (`conflicting priority labels`) launches none of its use cases. A priority label on any other issue is ignored and noted (`priority only applies to requests`).
 - The request in focus is the one with the highest priority, then the lowest number. A request with an issue in the factory keeps the focus until it has none left.
