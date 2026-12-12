@@ -1,4 +1,0 @@
-03db177421a14399c88cc5f62002c035689ae9ee6ef1341d2fdf34dd9b6faa0c  tests/run.sh
-c8d527362cdf80df5059f4b2c7564370270dc76effe4de0c626c521b7f1bb99f  tests/static.test.sh
-d2d387540b87d6da7c76166745bccede14ff73b4f590822bde5a747d5acc454d  tests/supervisor-priority.test.sh
-6fb5ea0b0ec228fa12b2874be5dcebabaaf226f05d04becd22703b8f7c530f75  tests/supervisor.test.mjs

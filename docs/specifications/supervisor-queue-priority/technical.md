@@ -72,7 +72,7 @@ Returns the candidates joined by `, ` as `#N (must)`, `#N (should)`, `#N (could)
 
 ### Notes in the summary
 
-`main()` prints after the `not launched` lines one line per note: `#N\tnote\tpriority only applies to requests`. A note is not a `not launched` line, so FR-QUEUEPRIO-007 (one `not launched` line per issue) holds.
+`main()` prints after the `not launched` lines one line per note: `#N\tnote\tpriority only applies to requests`. `launchCandidates` and `gateByPriority` share the reason texts through `WHY`, and the ranks through `PRIORITY_RANKS`. A note is not a `not launched` line, so FR-QUEUEPRIO-007 (one `not launched` line per issue) holds.
 
 ### Launch comment: `launchComment(l)`
 
@@ -108,7 +108,7 @@ Reason: the gate, focus and order must share one definition of a request's prior
 - `core/bin/supervisor.mjs`: `priorityOf`, `WHY`, `launchCandidates` (hold), `gateByPriority`, `planQueue`, `requestFocus`, `launchQueue`, `formatQueue`, `launchComment`, `requestLookup`, `main`; remove `priority()`; the header comment (line 23) no longer mentions `priority:high`/`priority:low`.
 - `core/docs/WORKFLOW.md`: supervisor section (line 83 and the paragraph after it): the four labels, priority only on requests, order must > should > could then sub-issue order then ranking agent, request in focus and its stickiness, `wont`, conflicting labels, `factory-hold` for one use case, summary reasons.
 - `docs/OPERATING.md`: same content, owner-facing (replaces the `priority:high`/`priority:low` line 13).
-- `CHANGELOG.md`: a new `## Unreleased` section above `## 0.11.2` with the entry: MoSCoW labels, nothing without a priority launched, removal of `priority:high`/`priority:low`. The release number is the release process's.
+- `CHANGELOG.md` and `core/VERSION`: release `0.12.0` (minor, with upgrade notes: before 1.0.0 a minor version may need an action) above `## 0.11.2`, with the entry: MoSCoW labels, nothing without a priority launched, removal of `priority:high`/`priority:low`.
 - `tests/supervisor.test.mjs`: the tests that use `priority:high`/`priority:low` (lines 241, 281, 288) are replaced by the unit tests below; the unit tests of `launchQueue` and `requestFocus` follow the new signatures.
 - `tests/supervisor-priority.test.sh` (new): integration tests with a fake `gh` and `claude` on `PATH`, and the doc checks.
 

@@ -19,10 +19,11 @@
 // It also feeds the factory: while fewer than FACTORY_MAX_ACTIVE issues (1 by default) are in development,
 // it launches the next open issue of a trusted author by adding the FACTORY_LABEL label. An issue is in development
 // while the factory will go on with it without the owner (running, or waiting for a relaunch); one stopped
-// for the owner frees its place. The next issue is chosen by a Claude agent that orders the candidates
-// (bugs that block, dependencies, size, age); the owner's priority:high and priority:low labels come first.
-// One request at a time: use cases of another request wait until the request in focus has no issue left in the
-// factory, and a request's use cases go in the order of its sub-issue list (FACTORY_QUEUE_BY_REQUEST=off: no).
+// for the owner frees its place. The owner sets the priority of a request with one label, priority:must, :should,
+// :could or :wont; use cases of a request without a launchable priority are not launched. The queue goes by the
+// request's priority, then the request's sub-issue order, then a Claude agent that orders the candidates (bugs that
+// block, dependencies, size, age). One request at a time: use cases of another request wait until the request in
+// focus has no issue left in the factory (FACTORY_QUEUE_BY_REQUEST=off: no).
 // Before it relaunches anything, a probe agent checks that the runner can run agents with Bash. When it
 // cannot, one factory-infra issue says so and nothing is relaunched; the issue is closed once the probe
 // passes. The supervisor itself never edits code: it comments, labels, and opens or closes the infra issue.
@@ -249,14 +250,16 @@ export function freeSlots(decisions, maxActive) {
 /**
  * Open issues the supervisor may launch: by a trusted author, never in the factory (no factory label, no `factory:*`
  * label: that prefix is the factory's), not excluded by a label, and carrying the required label when there is one.
- * Returns { candidates, skipped: [{number, why}] }; issues by untrusted authors are not even listed.
+ * Returns { candidates, skipped: [{number, why}] }; issues by untrusted authors, issues in the factory, requests and
+ * the other excluding labels are not even listed; an issue set aside with factory-hold is.
  */
 export function launchCandidates(issues, trusted, rules = queueRules()) {
   const candidates = [];
   const skipped = [];
   for (const i of issues) {
     if (!trusted.includes(i.author)) continue;
-    if (i.labels.some((l) => EXCLUDED_LABELS.includes(l) || l.startsWith('factory:'))) continue;
+    if (i.labels.some((l) => (EXCLUDED_LABELS.includes(l) && l !== HOLD_LABEL) || l.startsWith('factory:'))) continue;
+    if (i.labels.includes(HOLD_LABEL)) { skipped.push({ number: i.number, why: WHY.hold }); continue; }
     const skip = i.labels.find((l) => rules.skip.includes(l));
     if (skip) { skipped.push({ number: i.number, why: `label ${skip}` }); continue; }
     if (rules.require && !i.labels.includes(rules.require)) { skipped.push({ number: i.number, why: `no label ${rules.require}` }); continue; }
@@ -297,45 +300,108 @@ export function unblocked(candidates, blockers) {
   return { ready, blocked };
 }
 
-/** 0 for priority:high, 2 for priority:low, 1 otherwise. */
-export function priority(labels) {
-  if (labels.includes('priority:high')) return 0;
-  if (labels.includes('priority:low')) return 2;
-  return 1;
+// The owner's priority of a request (MoSCoW), ranked must > should > could; wont is never launched.
+export const PRIORITY_RANKS = { must: 0, should: 1, could: 2 };
+export const WHY = {
+  none: 'no priority',
+  wont: 'priority won\'t',
+  conflict: 'conflicting priority labels',
+  notRequest: 'priority only applies to requests',
+  hold: `label ${HOLD_LABEL}`,
+};
+const isPriorityLabel = (l) => l.startsWith('priority:');
+
+/**
+ * The priority that labels give: { state: 'must'|'should'|'could'|'wont'|'none'|'conflict', rank: 0|1|2|null }.
+ * Two or more priority:* labels conflict; a single one that is none of the four is no priority.
+ */
+export function priorityOf(labels) {
+  const found = labels.filter(isPriorityLabel);
+  if (found.length > 1) return { state: 'conflict', rank: null };
+  const level = found[0]?.slice('priority:'.length);
+  if (level in PRIORITY_RANKS) return { state: level, rank: PRIORITY_RANKS[level] };
+  if (level === 'wont') return { state: 'wont', rank: null };
+  return { state: 'none', rank: null };
 }
 
 /**
- * Launch order: the owner's priority labels first, then the agent's ranking (numbers that are not candidates
- * are ignored), then the issues it left out, oldest first.
+ * Candidates gated by their request's priority. requestOf(number) gives an issue's request or null; requestLabels(r)
+ * the request's labels. A use case of a must/should/could request stays, with its rank in ranks; one of a request with
+ * no, won't or conflicting priority is excluded. Issues of no request stay, without a rank. A priority label on the
+ * issue itself is ignored and noted. Returns { candidates, excluded: [{number, why}], notes: [{number, why}], ranks }.
  */
-export function launchQueue(candidates, ranking = [], order = new Map()) {
+export function gateByPriority(candidates, requestOf, requestLabels) {
+  const kept = [];
+  const excluded = [];
+  const notes = [];
+  const ranks = new Map();
+  for (const i of candidates) {
+    if (i.labels.some(isPriorityLabel)) notes.push({ number: i.number, why: WHY.notRequest });
+    const r = requestOf(i.number);
+    if (r == null) { kept.push(i); continue; }
+    const { state, rank } = priorityOf(requestLabels(r));
+    if (rank == null) { excluded.push({ number: i.number, why: WHY[state] }); continue; }
+    ranks.set(i.number, rank);
+    kept.push(i);
+  }
+  return { candidates: kept, excluded, notes, ranks };
+}
+
+/**
+ * The candidates of a pass: gated by priority, then by their blockers, then (byRequest) by the request in focus. Each
+ * step takes only the survivors of the one before, so an issue gets one reason, a priority reason first.
+ * Returns { candidates, left: [{number, why}], notes, ranks, focus }.
+ */
+export function planQueue({ candidates, requestOf, requestLabels, inFactory, blockers, byRequest }) {
+  const gate = gateByPriority(candidates, requestOf, requestLabels);
+  const deps = unblocked(gate.candidates, blockers);
+  let ready = deps.ready;
+  let held = [];
+  let focus = null;
+  if (byRequest) {
+    const rankOfRequest = (r) => priorityOf(requestLabels(r)).rank;
+    ({ ready, held, focus } = requestFocus(ready, inFactory, requestOf, rankOfRequest));
+  }
+  const left = [...gate.excluded, ...deps.blocked, ...held].sort((a, b) => a.number - b.number);
+  return { candidates: ready, left, notes: gate.notes, ranks: gate.ranks, focus };
+}
+
+/**
+ * Launch order: the priority of the candidate's request (ranks; issues of no request last), then its place in its
+ * request's sub-issue list, then the agent's ranking (numbers that are not candidates are ignored), then age.
+ */
+export function launchQueue(candidates, ranking = [], order = new Map(), ranks = new Map()) {
   const rank = new Map();
-  for (const n of ranking) if (!rank.has(n)) rank.set(n, rank.size);
+  for (const n of ranking ?? []) if (!rank.has(n)) rank.set(n, rank.size);
+  const prio = (i) => ranks.get(i.number) ?? 3;
   const pos = (i) => rank.get(i.number) ?? Infinity;
   const place = (i) => order.get(i.number) ?? Infinity;
-  return [...candidates].sort((a, b) => priority(a.labels) - priority(b.labels) || place(a) - place(b) || pos(a) - pos(b) ||
+  return [...candidates].sort((a, b) => prio(a) - prio(b) || place(a) - place(b) || pos(a) - pos(b) ||
     a.createdAt.localeCompare(b.createdAt) || a.number - b.number);
 }
 
-// Stubs of #90 (MoSCoW priority of requests): the tests exist before the implementation.
-export function priorityOf(_labels) { throw new Error('not implemented'); }
-export function gateByPriority(_candidates, _requestOf, _requestLabels) { throw new Error('not implemented'); }
-export function planQueue(_plan) { throw new Error('not implemented'); }
-export function formatQueue(_queue, _ranks) { throw new Error('not implemented'); }
-export function launchComment(_launch) { throw new Error('not implemented'); }
+/** The queue for the summary: `#N (must)`, `#N (should)`, `#N (could)`, or `#N` for an issue of no request. */
+export function formatQueue(queue, ranks) {
+  const names = Object.keys(PRIORITY_RANKS);
+  return queue.map((i) => (ranks.has(i.number) ? `#${i.number} (${names[ranks.get(i.number)]})` : `#${i.number}`)).join(', ');
+}
 
 /**
  * One request at a time: the factory finishes a request's use cases before it starts another request's. The request
- * in focus is the lowest-numbered one with an issue in the factory (open, factory label, no factory-hold), else the
- * lowest-numbered one among the candidates. Candidates of other requests wait; candidates that belong to no request
- * (base bugs, loose issues) are never held. requestOf(number) gives the request an issue belongs to (its parent, or
- * its parent's parent for a technical task), or null. inFactory: numbers of the open issues in the factory.
- * Returns { ready, held: [{number, why}], focus }.
+ * in focus is, among the requests with an issue in the factory (open, factory label, no factory-hold) and a launchable
+ * priority, the one with the highest priority, then the lowest number; else the same among the candidates' requests.
+ * Candidates of other requests wait; candidates that belong to no request (base bugs, loose issues) are never held.
+ * requestOf(number) gives the request an issue belongs to (its parent, or its parent's parent for a technical task),
+ * or null; rankOfRequest(r) its rank (0 must, 1 should, 2 could) or null. inFactory: numbers of the open issues in
+ * the factory. Returns { ready, held: [{number, why}], focus }.
  */
-export function requestFocus(candidates, inFactory, requestOf) {
-  const started = inFactory.map(requestOf).filter((r) => r != null);
-  const waiting = candidates.map((i) => requestOf(i.number)).filter((r) => r != null);
-  const focus = started.length ? Math.min(...started) : waiting.length ? Math.min(...waiting) : null;
+export function requestFocus(candidates, inFactory, requestOf, rankOfRequest) {
+  const ranked = (rs) => rs.filter((r) => r != null && rankOfRequest(r) != null);
+  const first = (rs) => rs.reduce((best, r) => (best == null || rankOfRequest(r) < rankOfRequest(best) ||
+    (rankOfRequest(r) === rankOfRequest(best) && r < best) ? r : best), null);
+  const started = ranked(inFactory.map(requestOf));
+  const waiting = ranked(candidates.map((i) => requestOf(i.number)));
+  const focus = started.length ? first(started) : first(waiting);
   const ready = [];
   const held = [];
   for (const i of candidates) {
@@ -536,15 +602,18 @@ function ensureLabel(repo, name) {
   } catch { /* it exists already; any other problem surfaces in the edit that follows */ }
 }
 
+/** The comment the supervisor posts on an issue it launches. It carries both markers, so the factory workflow ignores it. */
+export function launchComment(l) {
+  const next = l.next.length ? `\n\nQueue after it, as ranked now: ${l.next.map((n) => `#${n}`).join(', ')}.` : '';
+  return `${FACTORY_MARKER}\n<!-- factory-supervisor ${JSON.stringify({ action: 'launch' })} -->\n` +
+    `The supervisor starts the agent factory on this issue: ${l.why.replace(/[.\s]*$/, '.')}${next}\n\n` +
+    `_Add the \`${HOLD_LABEL}\` label to keep an issue out of the queue._${runLink()}\n`;
+}
+
 export function launchIssue(repo, l) {
   ensureLabel(repo, LABEL);
-  const prio = priority(l.labels) === 1 ? '' : ` (${l.labels.find((x) => x.startsWith('priority:'))})`;
-  const next = l.next.length ? `\n\nQueue after it, as ranked now: ${l.next.map((n) => `#${n}`).join(', ')}.` : '';
-  // The comment carries both markers, so the factory workflow ignores it; the label added after it starts the factory.
-  gh(['issue', 'comment', String(l.issue), '-R', repo, '--body-file', '-'],
-    `${FACTORY_MARKER}\n<!-- factory-supervisor ${JSON.stringify({ action: 'launch' })} -->\n` +
-    `The supervisor starts the agent factory on this issue${prio}: ${l.why.replace(/[.\s]*$/, '.')}${next}\n\n` +
-    `_Add the \`${HOLD_LABEL}\` label to keep an issue out of the queue._${runLink()}\n`);
+  // The label added after the comment starts the factory.
+  gh(['issue', 'comment', String(l.issue), '-R', repo, '--body-file', '-'], launchComment(l));
   gh(['issue', 'edit', String(l.issue), '-R', repo, '--add-label', LABEL]);
 }
 
@@ -576,7 +645,10 @@ function openIssues(repo) {
     .map((i) => ({ ...i, labels: i.labels.map((l) => l.name), author: i.author.login }));
 }
 
-/** requestOf(number) for requestFocus: the parent when it is a type:request, else the parent's parent when that is one. */
+/**
+ * requestOf(number) for planQueue: the parent when it is a type:request, else the parent's parent when that is one.
+ * requestOf.labels(r) gives an issue's labels ([] when they cannot be read).
+ */
 export function requestLookup(repo, open) {
   const labels = new Map(open.map((i) => [i.number, i.labels]));
   const parents = new Map();
@@ -590,20 +662,23 @@ export function requestLookup(repo, open) {
     }
     return parents.get(n);
   };
-  const isRequest = (n) => {
+  const labelsOf = (n) => {
     if (!labels.has(n)) {
       try { labels.set(n, ghJson(['issue', 'view', String(n), '-R', repo, '--json', 'labels']).labels.map((l) => l.name)); }
       catch { labels.set(n, []); }
     }
-    return labels.get(n).includes(REQUEST_LABEL);
+    return labels.get(n);
   };
-  return (n) => {
+  const isRequest = (n) => labelsOf(n).includes(REQUEST_LABEL);
+  const requestOf = (n) => {
     const p = parentOf(n);
     if (p == null) return null;
     if (isRequest(p)) return p;
     const pp = parentOf(p);
     return pp != null && isRequest(pp) ? pp : null;
   };
+  requestOf.labels = labelsOf;
+  return requestOf;
 }
 
 /** The position of each sub-issue in the request's list, the order its owner gave the use cases. */
@@ -665,22 +740,23 @@ function main() {
   const free = limited ? 0 : freeSlots(decisions, max);
   let candidates = [];
   let left = [];
-  let requestOrder = new Map();
+  let notes = [];
+  let ranks = new Map();
+  const requestOrder = new Map();
   if (free > 0) {
     const open = openIssues(repo);
     const listed = launchCandidates(open, trusted);
-    const deps = unblocked(listed.candidates, blockersOf(repo, open));
-    candidates = deps.ready;
-    let held = [];
-    if ((process.env.FACTORY_QUEUE_BY_REQUEST ?? '').trim() !== 'off') {
-      const requestOf = requestLookup(repo, open);
-      const inFactory = issues.filter((i) => !i.labels.some((l) => l.name === HOLD_LABEL)).map((i) => i.number);
-      const focus = requestFocus(candidates, inFactory, requestOf);
-      candidates = focus.ready;
-      held = focus.held;
-      if (focus.focus != null) requestOrder = subIssueOrder(repo, focus.focus);
-    }
-    left = [...listed.skipped, ...deps.blocked, ...held].sort((a, b) => a.number - b.number);
+    const requestOf = requestLookup(repo, open);
+    const inFactory = issues.filter((i) => !i.labels.some((l) => l.name === HOLD_LABEL)).map((i) => i.number);
+    const plan = planQueue({ candidates: listed.candidates, requestOf, requestLabels: requestOf.labels, inFactory,
+      blockers: blockersOf(repo, open), byRequest: (process.env.FACTORY_QUEUE_BY_REQUEST ?? '').trim() !== 'off' });
+    candidates = plan.candidates;
+    ranks = plan.ranks;
+    notes = plan.notes;
+    // Issue numbers are unique, so the places of every request's sub-issues fit in one map.
+    const requests = new Set(candidates.map((i) => requestOf(i.number)).filter((r) => r != null));
+    for (const r of requests) for (const [n, place] of subIssueOrder(repo, r)) requestOrder.set(n, place);
+    left = [...listed.skipped, ...plan.left].sort((a, b) => a.number - b.number);
   }
   let queueLine = `queue: ${decisions.filter((d) => d.busy).length} of ${max} in development` +
     (limited ? ', waiting for the usage limit' : '');
@@ -702,12 +778,12 @@ function main() {
   let launches = [];
   if (candidates.length > 0) {
     const ranking = candidates.length > 1 ? rank(candidates, process.env.FACTORY_RANK_MODEL || 'claude-sonnet-5-5') : null;
-    const queue = launchQueue(candidates, ranking?.order, requestOrder);
+    const queue = launchQueue(candidates, ranking?.order, requestOrder, ranks);
     launches = queue.slice(0, free).map((i) => ({ issue: i.number, labels: i.labels,
       why: ranking?.reasons.get(i.number) ?? (candidates.length === 1 ? 'it is the only candidate'
         : ranking ? 'it is next in the queue' : 'the ranking failed, so the queue goes by age'),
       next: queue.slice(free).map((x) => x.number) }));
-    queueLine += `; order ${queue.map((i) => `#${i.number}`).join(' ')}${ranking || candidates.length === 1 ? '' : ' (by age)'}`;
+    queueLine += `; order ${formatQueue(queue, ranks)}${ranking || candidates.length === 1 ? '' : ' (by age)'}`;
   }
 
   for (const d of decisions) {
@@ -721,7 +797,7 @@ function main() {
   const lines = [`supervisor ${now}${dryRun ? ' (dry run)' : ''}, ${probeLine}`,
     ...decisions.map((d) => `#${d.issue}\t${d.action}\t${d.busy ? 'busy' : 'free'}\t${d.reason ?? ''}\t${d.why}`),
     queueLine, ...launches.map((l) => `#${l.issue}\tlaunch\t${l.why}`),
-    ...left.map((l) => `#${l.number}\tnot launched\t${l.why}`)];
+    ...left.map((l) => `#${l.number}\tnot launched\t${l.why}`), ...notes.map((l) => `#${l.number}\tnote\t${l.why}`)];
   console.log(lines.join('\n'));
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\`\`\`\n${lines.join('\n')}\n\`\`\`\n`);
 }
