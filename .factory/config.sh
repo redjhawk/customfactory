@@ -23,7 +23,7 @@ FACTORY_SKILL_DIRS=".agents/skills .claude/skills"
 # Paths the test author and the developer may edit (Claude Code Edit globs). Sensitive paths are refused.
 FACTORY_CODE_PATHS=("core/**" "skills/**" "templates/**" "tools/**" "tests/**" "evals/**" "examples/**" "install.sh" "CHANGELOG.md" "README.md")
 # Commands they may run (Claude Code Bash rules). Nothing else runs.
-FACTORY_CODE_COMMANDS=("Bash(tests/run.sh)" "Bash(bash tests/:*)" "Bash(node --test:*)" "Bash(bash -n:*)" "Bash(shellcheck:*)" "Bash(evals/run.sh --setup-only:*)")
+FACTORY_CODE_COMMANDS=("Bash(tests/run.sh)" "Bash(bash tests/*)" "Bash(node --test:*)" "Bash(bash -n:*)" "Bash(shellcheck:*)" "Bash(evals/run.sh --setup-only:*)")
 # Test files (extended regex): locked after the TDD red gate.
 FACTORY_TEST_FILE_PATTERN='^tests/.*\.test\.(sh|mjs)$'
 # Files the gates execute that must not change after the red gate either (globs), e.g. the test runner config.

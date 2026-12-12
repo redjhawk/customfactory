@@ -1,0 +1,18 @@
+[
+  {
+    "file": "core/bin/lib.sh",
+    "line": 43,
+    "category": "readability",
+    "body": "group_open sets LOG_GROUP_OPEN/LOG_GROUP_PID only in the GitHub Actions branch, so the local branch (header line) silently relies on group_close being a no-op through LOG_GROUP_OPEN=0. Fine, but the two modes are spread over two functions; consider a one-line comment on group_open saying that a local header opens nothing to close.",
+    "axis": "standards",
+    "id": "R1-01"
+  },
+  {
+    "file": "tests/log-groups.test.sh",
+    "line": 186,
+    "category": "test",
+    "body": "normalized() hardcodes the issue numbers 66 and 67 (`s/\\b6[67]\\b/N/g`) in its sed: the helper is coupled to the two scenarios that call it, and a renumbered scenario breaks the comparison silently. Pass the two issue numbers as arguments. (The file is locked after the tests stage, so this is a note for the owner.)",
+    "axis": "standards",
+    "id": "R1-02"
+  }
+]

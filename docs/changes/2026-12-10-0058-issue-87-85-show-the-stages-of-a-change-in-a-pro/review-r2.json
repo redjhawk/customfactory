@@ -1,0 +1,42 @@
+[
+  {
+    "file": "CHANGELOG.md",
+    "line": 8,
+    "category": "refactor-pr",
+    "body": "R1-05 (blocking) was triaged as 'unrelated content mixed into this pull request', and docs/RELEASING.md says the entry states what the change does for a project. The fix removed the `### Upgrade notes` section but added a new bullet to the 0.11.0 entry: \"Nothing changes for folder command rules: an update from 0.9.x or earlier still rewrites them as 0.10.0 describes.\" This bullet is the same unrelated 0.10.0 content in another place. It says nothing about what 0.11.0 does, and `factory update` already shows the 0.10.0 entry to projects coming from 0.9.x. Suggested fix: delete the bullet, so the 0.11.0 entry holds only the progress comment change. The minor step and the absence of Upgrade notes are right.",
+    "axis": "spec",
+    "id": "R2-01"
+  },
+  {
+    "file": "core/bin/factory.sh",
+    "line": 165,
+    "category": "simplify",
+    "body": "Duplicated rule (smell: shotgun surgery). The 'split is skipped when at most one component is recorded' rule now lives in three places: run_skips (this line), skip_reason's first split block (lib.sh:251-253) and the new block at lib.sh:261-263. skip_reason's docstring (lib.sh:240) says it is 'the one source of the skip rules', and run_skips' own comment now has to explain why it bypasses it. Fix: let skip_reason decide for the run too, e.g. resolve the 'unknown' case there (as in lib.sh:261) so run_skips needs no split special case, or make the run's and the comment's difference an explicit argument rather than a second copy of the rule.",
+    "axis": "standards",
+    "id": "R2-02"
+  },
+  {
+    "file": "core/bin/lib.sh",
+    "line": 261,
+    "category": "readability",
+    "body": "A second `split` block, away from the first (lib.sh:251), that depends on state_get stage and on the ordering of earlier rules (it must come after the parent rule). 'When several rules apply, the first one below wins' (lib.sh:241) makes this ordering a hidden constraint. Fix: fold it into the first split block and express 'components unknown and past techspec' as one condition, with a comment on the `-1` sentinel (also R1-08).",
+    "axis": "standards",
+    "id": "R2-03"
+  },
+  {
+    "file": "CHANGELOG.md",
+    "line": 8,
+    "category": "standard",
+    "body": "docs/RELEASING.md:30 says to leave out `### Upgrade notes` when there is nothing to do. The replacement bullet 'Nothing changes for folder command rules…' is still unrelated to this change (it restates 0.10.0) and is the same noise R1-05 asked to remove. Fix: delete the bullet; 0.11.0 needs only the progress-comment entry.",
+    "axis": "standards",
+    "id": "R2-04"
+  },
+  {
+    "file": "core/bin/factory.sh",
+    "line": 823,
+    "category": "nit",
+    "body": "Trailing comment on the stop_back call repeats what the stop_back docstring (factory.sh:203-204) already says. Drop it or move it above the line.",
+    "axis": "standards",
+    "id": "R2-05"
+  }
+]

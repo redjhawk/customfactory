@@ -1,0 +1,34 @@
+[
+  {
+    "file": "tests/static.test.sh",
+    "line": 272,
+    "category": "test",
+    "body": "factory-testing-rules: a check must be able to fail for the behaviour it names. `after_per` is `sed -n 2p` after the \"**Per component**\" line, which in the guide is the new \"`project_setup` runs for every component\" bullet, not the function list. TC-032 is named \"the component function list ... says factory setup\", yet it is really a second check of the bullet (TC-033), and it passes even if the Per component line never mentions `factory setup`. It also depends on line adjacency. Either check `per_line` itself (and fix the guide if it must say it), or drop the claim from the TC-032 name and the `lacks` label.",
+    "axis": "standards",
+    "id": "R1-01"
+  },
+  {
+    "file": "tests/static.test.sh",
+    "line": 305,
+    "category": "test",
+    "body": "TC-037: the second condition (`which runs` without `every component`) is dead. The line above already requires '`factory setup` runs for every component', so `every component` is always present once it passes. Remove the redundant `grep`/`&&` clause, or reduce it to the one assertion that matters.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "tests/static.test.sh",
+    "line": 308,
+    "category": "readability",
+    "body": "TC-038 re-asserts TC-022 and TC-023 through the new `tc022=$p` and `tc023=$p` variables, which touches unrelated earlier hunks and leaves shared state between checks. Those checks already run and fail on their own, so a regression there is reported twice. Prefer leaving the earlier checks untouched and keeping TC-038 to the dead-link check, which is the only new assertion.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "tests/static.test.sh",
+    "line": 333,
+    "category": "nit",
+    "body": "The CHANGELOG check is named \"#76 ...\" with no TC- ID, unlike every neighbouring `expect` (TC-0NN). Give it the next TC number so it can be cited. The comment at the top of the block explains that the new cases are renumbered from the catalogue's TC-024 to 031 (TC-032 to 039), so the numbering should stay consistent.",
+    "axis": "standards",
+    "id": "R1-04"
+  }
+]

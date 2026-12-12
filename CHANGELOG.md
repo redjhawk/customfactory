@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.9.0 — 2026-12-09
+## 0.12.0 — 2026-12-09
 
 ### Upgrade notes
 
@@ -13,6 +13,38 @@
   - a failed check whose log shows the account's usage limit (the factory's patterns and `FACTORY_LIMIT_PATTERN`) stops the run as `factory:waiting-limit`, with the reset time when the log states one; the supervisor relaunches it after the reset at the merge stage, where it re-runs the failed and cancelled checks. After three such stops in a row on the same code, the run asks the owner instead;
   - a failed check whose log cannot be read (no job link, fetch failure, empty log) stops the run for the owner, with the check's link and the factory's run link, instead of sending an empty log to the developer.
   None of these counts as a return to implementation (`FACTORY_MAX_CHECKS`).
+
+## 0.11.2 — 2026-12-11
+
+### Changes
+
+- `docs/MONOREPOS.md` now says that `factory setup`, the workflow's *Prepare* step, runs every component's `project_setup` in the order of `FACTORY_COMPONENTS`, each with its own component's settings, and stops at the first one that fails; that a top-level `project_setup` stays ignored; and that a `.factory/local/gates.sh` loop over the components should be removed, since it would run each setup twice. The factory's offline tests check this wording. Only documentation changes: the scripts, the stages and the progress comment work as in 0.11.1.
+
+## 0.11.1 — 2026-12-11
+
+### Changes
+
+- The factory's own offline tests look for the folder command rules entry in the 0.10.0 section of the changelog, so later entries, such as 0.11.0's on the progress comment, no longer carry an unrelated line about it. Nothing changes for installed projects.
+
+## 0.11.0 — 2026-12-11
+
+### Changes
+
+- Every issue in the factory now has a progress comment: one comment, posted when the first run starts and edited at every stage change (never a second one; the issue body is untouched), that lists the stages the change goes through with their state: ⬜ pending, 🔄 running with its attempt and round, ✅ passed, ❌ failed with a one-line reason (`gate failed`, `blocked`, `usage limit`, `error`), ⏸ waiting for the owner, or struck through when skipped, with the reason (small change, skipped by configuration, no split, no system to verify, no feature path, part of a split change). In GitHub Actions each stage that ran links to its run, whose `Factory` step holds the stage's log group, and keeps that link after a relaunch. A failed gate's last 30 lines are in a collapsed block under its stage; the stop comment is still posted. When the change goes back to an earlier stage, a new round section starts, named with its cause, and the earlier one stays. Local runs keep the comment without links; `--no-push` runs post none. A failure to update the comment is logged on one line and never stops the run. `docs/OPERATING.md` says how to follow a change and find a failure from it.
+
+## 0.10.0 — 2026-12-10
+
+### Changes
+
+- `factory update` fixes folder command rules in `.factory/config.sh`: a Claude Code rule `Bash(<prefix>/:*)`, such as `Bash(bash tests/:*)`, matches no command under the folder, so agents were refused `bash tests/install.test.sh`. The update rewrites each one into the working form `Bash(<prefix>/*)` (in every command list, a component's included), leaves every other byte of the file as it was, and lists each rewrite as `Bash(bash tests/:*) → Bash(bash tests/*)` in its output and the update pull request's description; `--dry-run` lists them without writing. It happens on the update that installs this version. A config without such rules is left alone and nothing is said about it.
+- `factory doctor` warns about each folder command rule left in `FACTORY_CODE_COMMANDS` or `FACTORY_VERIFY_COMMANDS` (top level or a component's), naming the setting, the component and the rule to write instead. The warning does not change its exit status.
+- The monorepo guide and example show `Bash(bash tools/tests/*)`; `docs/CONFIGURATION.md` says how to grant a folder of scripts.
+
+## 0.9.0 — 2026-12-10
+
+### Changes
+
+- A factory run's log is grouped by stage: in GitHub Actions, the `Factory` step shows one collapsible group per stage attempt, named `<stage> · attempt <a> · round <r>` (`implement · attempt 2 · round 1`), in the order they ran, the current one growing live. A group holds the stage's preparation, hooks, agent output and gate; a failed gate is the last line of its group, and a retried stage has one group per attempt. The start of the run, skipped stages and the line saying why the run stopped stay outside the groups. A local run prints the same names as `=== … ===` header lines. No line the factory printed before is removed.
 
 ## 0.8.2 — 2026-12-06
 

@@ -28,17 +28,18 @@ No label is needed on the issue. The factory finds the components from the techn
      FACTORY_TEST_HINT="shellcheck tools/*.sh, then bash tools/tests/run.sh"
      FACTORY_REQUIRED_TOOLS=(shellcheck)
      FACTORY_CODE_PATHS=("tools/*.sh" "tools/tests/**")            # default: "tools/**"
-     FACTORY_CODE_COMMANDS=("Bash(shellcheck:*)" "Bash(bash tools/tests/:*)")
+     FACTORY_CODE_COMMANDS=("Bash(shellcheck:*)" "Bash(bash tools/tests/*)")
      FACTORY_TEST_FILE_PATTERN='^tools/tests/.*\.test\.sh$'         # from the repository root
      project_tests() { shellcheck tools/*.sh && bash tools/tests/run.sh; }   # required
    }
    ```
-   - **Per component**: `FACTORY_STACK`, `FACTORY_TEST_HINT`, `FACTORY_REQUIRED_TOOLS`, `FACTORY_CODE_PATHS`, `FACTORY_CODE_COMMANDS`, `FACTORY_TEST_FILE_PATTERN`, `FACTORY_LOCKED_EXTRA`, `FACTORY_VERIFY_URL`, `FACTORY_VERIFY_COMMANDS`, and the functions `project_setup`, `project_tests` (required), `project_red_checks`, `project_start`, `project_ready`, `project_stop`. Set outside a component function, these are ignored once components are declared.
+   - **Per component**: `FACTORY_STACK`, `FACTORY_TEST_HINT`, `FACTORY_REQUIRED_TOOLS`, `FACTORY_CODE_PATHS`, `FACTORY_CODE_COMMANDS`, `FACTORY_TEST_FILE_PATTERN`, `FACTORY_LOCKED_EXTRA`, `FACTORY_VERIFY_URL`, `FACTORY_VERIFY_COMMANDS`, and the functions `project_setup`, `project_tests` (required), `project_red_checks`, `project_start`, `project_ready`, `project_stop`. Set outside a component function, these are ignored once components are declared, including a top-level `project_setup`.
+   - **`project_setup` runs for every component.** `factory setup`, the workflow's *Prepare* step, runs each component's `project_setup` in the order of `FACTORY_COMPONENTS`, each with its own component's settings, and stops at the first one that fails. Fetch a component's dependencies there. If you added a `project_setup` to `.factory/local/gates.sh` that loops over the components, remove it: it is no longer needed and would run each setup twice.
    - **Paths and patterns start at the repository root** (`^tools/tests/…`, not `^tests/…`). Keep a component's `FACTORY_CODE_PATHS` inside its root: `factory doctor` warns otherwise, since a change bound to one component could then edit another.
    - **Commands run from the repository root.** Change directory in a subshell: `project_tests() { (cd apps/locator && ./gradlew test); }`. An agent's allowed commands are matched as typed: `Bash(./gradlew test:*)` lets the agent run `./gradlew test` only from that directory, so the stack description should say where to run it.
    - **`project_start` only for a part with a live system** the verify stage can drive with its commands, such as an HTTP server and `curl`.
 5. **Keep `techspec` out of `FACTORY_SKIP_STAGES`.** With components, the technical specification is what binds a change to its components, and the factory refuses to skip it.
-6. **Check the runner has every toolchain.** A component's `FACTORY_REQUIRED_TOOLS` are checked when a change of that component starts. GitHub's `ubuntu-latest` image has many toolchains. Install what it lacks in that component's `project_setup`, or use a self-hosted runner image with all of them (`FACTORY_RUNNER`, [GITHUB.md](GITHUB.md#runners)).
+6. **Check the runner has every toolchain.** A component's `FACTORY_REQUIRED_TOOLS` are checked when a change of that component starts. GitHub's `ubuntu-latest` image has many toolchains. Install what it lacks in that component's `project_setup`, which `factory setup` runs for every component before each run, or use a self-hosted runner image with all of them (`FACTORY_RUNNER`, [GITHUB.md](GITHUB.md#runners)).
 7. **Run `.factory/core/bin/factory doctor`.** It loads each component on its own and reports:
    - a missing function or `project_tests`;
    - a root that does not exist;

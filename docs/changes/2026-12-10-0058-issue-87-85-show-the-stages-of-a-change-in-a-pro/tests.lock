@@ -1,0 +1,3 @@
+6f7fdf64d57ccb46fb40a69d77aeaa7be5ec300f4abf144d85c89cdc11764ff3  tests/e2e.test.sh
+ffa96becf3321cb02db7ef8fb88748d708ced42c9cab571b09fafedbef6af806  tests/progress-comment.test.sh
+bffc9ad3c77e2f99bda33079602098abde4c506d8dafc767c8cc12745e83ffce  tests/run.sh

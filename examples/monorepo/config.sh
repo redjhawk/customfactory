@@ -63,7 +63,7 @@ component_tools() {
   FACTORY_TEST_HINT="shellcheck tools/*.sh, then bash tools/tests/run.sh"
   FACTORY_REQUIRED_TOOLS=(shellcheck)
   FACTORY_CODE_PATHS=("tools/*.sh" "tools/tests/**")
-  FACTORY_CODE_COMMANDS=("Bash(shellcheck:*)" "Bash(bash tools/tests/:*)")
+  FACTORY_CODE_COMMANDS=("Bash(shellcheck:*)" "Bash(bash tools/tests/*)")
   FACTORY_TEST_FILE_PATTERN='^tools/tests/.*\.test\.sh$'
   project_tests() { shellcheck tools/*.sh && bash tools/tests/run.sh; }
 }

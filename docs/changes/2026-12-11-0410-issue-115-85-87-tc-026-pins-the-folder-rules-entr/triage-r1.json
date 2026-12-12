@@ -1,0 +1,37 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": false,
+    "reason": "The `A && B && C || D` chains at tests/static.test.sh:231 and :254 behave correctly: `p=\"\"` cannot fail, so D runs only when the problem is empty or does not name 0.10.0. This is about readability, not a bug.",
+    "followup": "note",
+    "todo": "**Problem.** `tests/static.test.sh:231` and `:254` use `[ -n \"$p\" ] && grep -qF 0.10.0 <<<\"$p\" && p=\"\" || p=\"...\"`. It is correct, but it looks like a bug.\n\n**Suggested work.** Use an explicit `if [ -n \"$p\" ] && grep -qF 0.10.0 <<<\"$p\"; then p=\"\"; else p=\"...\"; fi`, or a small helper that both TC-028 and TC-029 call."
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "The technical specification (docs/specifications/folder-command-rules/technical.md:106) defines TC-031 as the run of the file itself, and the file's exit status (tests/static.test.sh:275) proves that case. The in-file TC-031 block (lines 268-272) only repeats what TC-026 and the FAILS counter already report. It is redundant but cannot hide a failure, so it does not block.",
+    "followup": "note",
+    "todo": "**Problem.** `tests/static.test.sh:177` stores `tc026` only so the TC-031 block at lines 268-272 can repeat TC-026's result and the `$FAILS` count. The file's exit status (line 275) already is the TC-031 check.\n\n**Suggested work.** Drop the `tc026` variable and the in-file TC-031 block. Let the run of `bash tests/static.test.sh` (exit 0, no FAIL line) stand as TC-031."
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "The awk in `changelog_section` (tests/static.test.sh:170) is correct: it matches `## <v>` exactly or followed by a space, which keeps `## 0.10.1` out. The suggested `$0 == h || index($0, h \" \") == 1` is an equivalent, simpler form.",
+    "followup": "note",
+    "todo": "**Problem.** The heading condition in `changelog_section` at `tests/static.test.sh:170` uses index/length/substr and is hard to read.\n\n**Suggested work.** Replace it with `awk -v h=\"## $2\" '/^## / {on = ($0 == h || index($0, h \" \") == 1)} on' \"$1\"`. The behaviour stays the same."
+  },
+  {
+    "id": "R1-04",
+    "blocking": false,
+    "reason": "The file runs with `set -uo pipefail`, without `-e` (tests/static.test.sh:4), so the `rm -rf \"$tmp\"` at line 256 runs on every normal path, failing checks included. Only an interrupted run (for example Ctrl-C) leaves a small temp directory behind. The other test files use `trap 'rm -rf ...' EXIT`, so this is a consistency nit.",
+    "followup": "note",
+    "todo": "**Problem.** `tests/static.test.sh:180` creates `tmp=$(mktemp -d)` and removes it only at line 256. The other test files (for example `tests/gates.test.sh:8`) use `trap 'rm -rf \"$WORK\"' EXIT`.\n\n**Suggested work.** Add `trap 'rm -rf \"$tmp\"' EXIT` right after the `mktemp`, and drop the explicit `rm -rf`."
+  },
+  {
+    "id": "R1-05",
+    "blocking": false,
+    "reason": "Layout preference: the three inline fixture changelogs (tests/static.test.sh:181-252) are correct, and each has the decoys its test case requires (TC-027 to TC-029).",
+    "followup": "note",
+    "todo": "**Problem.** About 70 lines of fixture changelogs sit in the middle of `tests/static.test.sh` (lines 181-252), so the static checks are harder to scan.\n\n**Suggested work.** Move the fixtures to a helper near the end of the file, or build them from a few lines with a small writer function. Keep every decoy that TC-027 to TC-029 depend on."
+  }
+]

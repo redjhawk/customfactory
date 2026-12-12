@@ -1,0 +1,16 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": false,
+    "reason": "Behaviour is correct: core/bin/lib.sh:43-48 sets LOG_GROUP_OPEN only for GitHub Actions and group_close (line 52) returns early when it is 0, and the block comment at lines 20-24 already describes both modes. The suggested extra comment is a readability nicety only.",
+    "followup": "note",
+    "todo": "**Problem:** `group_open` in `core/bin/lib.sh:39-49` leaves `LOG_GROUP_OPEN=0` in the local branch, relying on `group_close` being a no-op; the reader has to look at both functions to see it.\n\n**Suggested work:** add a one-line comment in the local branch of `group_open` saying that a local header opens nothing to close."
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "tests/log-groups.test.sh:186 does hardcode issues 66 and 67 in normalized(), but a renumbered scenario would make the two normalized logs differ and fail the comparison loudly rather than pass silently, so the test still proves its case. Coupling is a maintainability point.",
+    "followup": "note",
+    "todo": "**Problem:** `normalized()` in `tests/log-groups.test.sh:184-186` hardcodes the issue numbers 66 and 67 (`s/\\b6[67]\\b/N/g`), coupling the helper to the two scenarios that call it (line 270).\n\n**Suggested work:** pass the issue number as an argument to `normalized` and build the sed substitution from it."
+  }
+]
