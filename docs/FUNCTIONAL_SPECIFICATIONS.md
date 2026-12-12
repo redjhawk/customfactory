@@ -6,4 +6,5 @@
 - [Sandbox placeholders](specifications/sandbox-placeholders/functional.md): empty read-only files the stage agents' sandbox leaves in the worktree are never committed or counted as changes.
 - [Pull request checks](specifications/pr-checks/functional.md): only a real failure of a CI check returns the change to implementation; cancelled, usage-limited and unreadable checks are re-run or stop the run (FR-CHECKS).
 - [Supervisor queue priority](specifications/supervisor-queue-priority/functional.md): the supervisor launches only use cases of requests labelled `priority:must`/`should`/`could`, in that order, with the request in focus chosen by priority, and lists every exclusion's reason (FR-QUEUEPRIO).
+- [Testing rules](specifications/testing-rules/functional.md): the `factory-testing-rules` skill teaches, for any project, that tests prepare their own data and check the entry they are about, never the latest entry of a growing record, and its evaluation shows it (FR-TESTRULES).
 - [setup](specifications/setup/functional.md): `factory setup` prepares the runner, every declared component in a monorepo, and the monorepo guide says so (FR-SETUP).
