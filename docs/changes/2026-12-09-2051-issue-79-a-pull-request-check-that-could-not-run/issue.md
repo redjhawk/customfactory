@@ -21,3 +21,7 @@ On #64 (PR #74) the factory returned the change to `implement` three times for a
 
 ## Comments by trusted authors
 
+### redjhawk at 2026-12-12T07:20:12Z
+
+The `evals` check of PR #95 failed on the Claude usage limit (every scenario `INFRA`, exit 2), not on this change: the blocking finding's empty log is the bug this issue fixes. Nothing in it needs fixing. The other two causes of the stop are gone: `bash tests/*` is allowed since v0.11.2, and the sandbox failure of `tests/install.test.sh` was fixed on `main`. Resume at `implement`: merge `main`, finish the change, and let the checks run again.
+
