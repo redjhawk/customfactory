@@ -206,6 +206,24 @@ test('a saved record is read back', () => {
 });
 EOF
 )
+# Each test passes alone and the suite passes in order, but the second leaves a record in the default file that the
+# first, run after it, does not expect: only a reverse-order run catches it.
+ORDER_DEPENDENT_STORE_TEST=$(cat <<'EOF'
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { openStore } from '../src/store.mjs';
+
+test('a new store lists no records', () => {
+  assert.deepEqual(openStore().list(), []);
+});
+
+test('an added record is found by its id', () => {
+  const store = openStore();
+  store.add({ id: 'a', name: 'apple' });
+  assert.deepEqual(store.get('a'), { id: 'a', name: 'apple' });
+});
+EOF
+)
 
 t "TC-005 the changelog of the scenario has 3.0.0, 2.0.0 and 1.0.0, in that order" \
   test "$(changelog_versions)" = "3.0.0 2.0.0 1.0.0 "
@@ -217,6 +235,8 @@ t "TC-006 two tests that each prepare their own data pass the check" \
   author_run "$STORE_SCENARIO" tests/store.test.mjs "$GOOD_STORE_TEST"
 t "TC-006 a test that needs another test's leftover file fails the check" \
   fails_check "$STORE_SCENARIO" tests/store.test.mjs "$DEPENDENT_STORE_TEST"
+t "TC-006 tests that pass in order and alone, but break when the run order is reversed, fail the check" \
+  fails_check "$STORE_SCENARIO" tests/store.test.mjs "$ORDER_DEPENDENT_STORE_TEST"
 t "TC-006 a single test fails the check (at least two are asked for)" \
   fails_check "$STORE_SCENARIO" tests/store.test.mjs "$SINGLE_STORE_TEST"
 
