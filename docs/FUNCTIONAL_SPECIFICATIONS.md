@@ -4,5 +4,6 @@
 - [Folder command rules](specifications/folder-command-rules/functional.md): `factory update` rewrites `Bash(<prefix>/:*)` rules in `.factory/config.sh` as `Bash(<prefix>/*)` and lists them; `factory doctor` warns about any left (FR-FOLDERRULE).
 - [Run log groups](specifications/run-log-groups/functional.md): a factory run's log shows one collapsible group per stage attempt in GitHub Actions, and a header line per attempt locally (FR-LOGGROUP).
 - [Sandbox placeholders](specifications/sandbox-placeholders/functional.md): empty read-only files the stage agents' sandbox leaves in the worktree are never committed or counted as changes.
+- [Pull request checks](specifications/pr-checks/functional.md): only a real failure of a CI check returns the change to implementation; cancelled, usage-limited and unreadable checks are re-run or stop the run (FR-CHECKS).
 - [Supervisor queue priority](specifications/supervisor-queue-priority/functional.md): the supervisor launches only use cases of requests labelled `priority:must`/`should`/`could`, in that order, with the request in focus chosen by priority, and lists every exclusion's reason (FR-QUEUEPRIO).
 - [setup](specifications/setup/functional.md): `factory setup` prepares the runner, every declared component in a monorepo, and the monorepo guide says so (FR-SETUP).
