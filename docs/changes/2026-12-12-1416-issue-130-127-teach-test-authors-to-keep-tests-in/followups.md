@@ -17,3 +17,15 @@ Issue: https://github.com/redjhawk/customfactory/issues/135
 **Problem:** `tests/testing-rules.test.sh:41-48` picks each new rule by a chain of keyword greps (own, fixtures, another test, order; changelog, history, version, latest, first, topmost, never). A reasonable rewording of the skill breaks TC-001/TC-002/TC-010/TC-011 without any change in behaviour.
 
 **Suggested work:** match each rule on one or two distinctive terms instead (for example `another test` for the independence rule and `topmost|latest` together with `changelog|history` for the entry rule).
+
+## R2-05 Problem:** `evals/scenarios/skill-testing-rules-independent-tests/scenario.sh:37-47` decid
+
+**Problem:** `evals/scenarios/skill-testing-rules-independent-tests/scenario.sh:37-47` decides which files are fixtures by `touch` + `-nt` around an extra suite run whose output is discarded. A rewrite with the same content inside one timestamp tick looks static.
+
+**Suggested work:** if fixture detection still uses a before/after run after the R2-02 fix, compare content (`cksum`/`cmp`) instead of mtimes, and drop the stamp file and the single-use `files` array.
+
+## R2-06 Problem:** `evals/scenarios/skill-testing-rules-independent-tests/scenario.sh:33` defines
+
+**Problem:** `evals/scenarios/skill-testing-rules-independent-tests/scenario.sh:33` defines the global `FIXTURES_KEPT=fixtures` between `act` and its users.
+
+**Suggested work:** inline the `fixtures` literal, or make it a local in `keep_fixtures` and `fresh`.
