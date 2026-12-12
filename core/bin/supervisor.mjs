@@ -317,6 +317,13 @@ export function launchQueue(candidates, ranking = [], order = new Map()) {
     a.createdAt.localeCompare(b.createdAt) || a.number - b.number);
 }
 
+// Stubs of #90 (MoSCoW priority of requests): the tests exist before the implementation.
+export function priorityOf(_labels) { throw new Error('not implemented'); }
+export function gateByPriority(_candidates, _requestOf, _requestLabels) { throw new Error('not implemented'); }
+export function planQueue(_plan) { throw new Error('not implemented'); }
+export function formatQueue(_queue, _ranks) { throw new Error('not implemented'); }
+export function launchComment(_launch) { throw new Error('not implemented'); }
+
 /**
  * One request at a time: the factory finishes a request's use cases before it starts another request's. The request
  * in focus is the lowest-numbered one with an issue in the factory (open, factory label, no factory-hold), else the
