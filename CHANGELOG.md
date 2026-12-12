@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.12.0 — 2026-12-12
+
+### Upgrade notes
+
+- Label each open request (`type:request`) whose use cases the factory should develop with `priority:must`, `priority:should` or `priority:could`. Until then the supervisor launches none of its use cases. The `priority:high` and `priority:low` labels no longer mean anything; you may delete them.
+
+### Changes
+
+- The supervisor's queue follows the MoSCoW priority of requests: one label on the request, `priority:must`, `priority:should`, `priority:could` or `priority:wont`. Use cases go by their request's priority (must > should > could), then the request's sub-issue order, then the ranking agent, which never moves a use case across priorities. Base bugs and loose issues come after them.
+- Nothing without a priority is launched: a request with no priority label (`no priority`), with `priority:wont` (`priority won't`, the request stays open), or with two or more priority labels (`conflicting priority labels`) launches none of its use cases. A priority label on any other issue is ignored and noted (`priority only applies to requests`).
+- The request in focus is the one with the highest priority, then the lowest number. A request with an issue in the factory keeps the focus until it has none left.
+- A use case labelled `factory-hold` is now listed in the summary (`label factory-hold`); the rest of its request goes on.
+- The summary and `factory supervise --dry-run` show each candidate's priority (`#120 (must)`) and every exclusion's reason.
+- `priority:high` and `priority:low` are removed: the supervisor no longer reads them, and its launch comment no longer quotes them.
+- Only the supervisor's choice of what to launch changes: the stages and the progress comment work as in 0.11.2.
+
 ## 0.11.2 — 2026-12-11
 
 ### Changes
