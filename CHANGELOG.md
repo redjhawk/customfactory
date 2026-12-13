@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.16.0 — 2026-12-13
+
+### Changes
+
+- The factory's own work belongs to a request. A base bug, and a review follow-up of an issue that belongs to no open request (a loose issue, or one whose request is closed), are opened as the `type:technical` work of a new **AI request**: an issue labelled `type:ai-request` that the factory opens with one priority label, `priority:must` for a base bug, `priority:should` for a follow-up the triage judges a bug, `priority:could` for an improvement or documentation. The owner may change or remove that label; the factory never changes it again. A follow-up of an issue of an open request stays its sub-issue, and split sub-issues stay under the issue they split, as before.
+- The supervisor treats an AI request as a request (priority gate, request in focus, `won't`, conflicting labels). A base bug goes first in the queue, ahead of every request, so the changes stopped on a failing base branch wait for the duration of its fix only, and it never puts its AI request in focus; at the same priority, the owner's requests go before AI requests. The supervisor's summary, in its log and on its job summary page, and `factory supervise --dry-run` show one line per open AI request, `ai-request #131: should, set by the factory` (or `set by the owner`), and the queue line marks `#133 (base bug)` and `#132 (should, ai-request)`.
+- The triage judges each follow-up issue as a `bug`, an `improvement` or `documentation` (`kind`), which gives the priority of its AI request. The factory creates the labels `type:ai-request` and `priority:must|should|could` when missing and leaves existing ones as they are.
+- Open `base-bug` issues opened before this version are still waited for and reused as before, ordered as loose issues.
+
 ## 0.15.1 — 2026-12-13
 
 ### Changes

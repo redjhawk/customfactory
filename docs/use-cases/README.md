@@ -1,5 +1,17 @@
 # Use cases
 
+## AI requests
+
+Specification: `docs/specifications/ai-requests/functional.md`
+
+- [UC-AIREQ-001](ai-requests/UC-AIREQ-001-follow-up-of-an-open-request-stays-in-it.md): a follow-up or split sub-issue of an open request stays in it (FR-AIREQ-001, 004, 009)
+- [UC-AIREQ-002](ai-requests/UC-AIREQ-002-follow-up-of-a-loose-issue-becomes-an-ai-request.md): a follow-up of an issue under no open request becomes an AI request (FR-AIREQ-002, 005 to 009)
+- [UC-AIREQ-003](ai-requests/UC-AIREQ-003-base-bug-goes-first.md): a base bug opens as an AI request and goes first (FR-AIREQ-003, 005 to 008, 011)
+- [UC-AIREQ-004](ai-requests/UC-AIREQ-004-owner-changes-the-priority-of-an-ai-request.md): the owner changes the priority of an AI request (FR-AIREQ-009, 010, 014)
+- [UC-AIREQ-005](ai-requests/UC-AIREQ-005-owner-requests-go-before-ai-requests.md): owner requests go before AI requests of the same priority (FR-AIREQ-010, 012, 013)
+- [UC-AIREQ-006](ai-requests/UC-AIREQ-006-preview-ai-requests-with-dry-run.md): see AI requests in the summary and with `--dry-run` (FR-AIREQ-014 to 016)
+- [UC-AIREQ-007](ai-requests/UC-AIREQ-007-learn-the-ai-request-rules-from-the-documentation.md): learn the AI request rules from the documentation (FR-AIREQ-017)
+
 ## Testing rules
 
 Specification: `docs/specifications/testing-rules/functional.md`

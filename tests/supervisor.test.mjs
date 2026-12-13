@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import {
-  applyGlobalLimit, blockersInBody, classify, classifyProbe, decide, FACTORY_MARKER, formatQueue, freeSlots, gateByPriority, HOLD_LABEL,
+  aiRequestLines, applyGlobalLimit, blockersInBody, classify, classifyProbe, decide, FACTORY_MARKER, formatQueue, freeSlots, gateByPriority, HOLD_LABEL,
   labeledAt, launchCandidates, launchComment, launchIssue, launchQueue, parseRanking, planQueue, priorityOf, queueRules, rankPrompt,
   requestFocus, unblocked, blockersOf, limitRows,
 } from '../core/bin/supervisor.mjs';
@@ -824,4 +824,155 @@ test('TC-037 the launch comment is the supervisor\'s and quotes no priority labe
 test('TC-037 the launch comment of an issue with a legacy priority label does not quote it', () => {
   const bodies = ['priority:high', 'priority:low'].map((l) => launchComment({ issue: 11, labels: [UC, l], why: 'it is next in the queue', next: [] }));
   assert.deepEqual(bodies.map((b) => [/starts the agent factory/.test(b), /priority:/.test(b)]), [[true, false], [true, false]]);
+});
+
+// ---- AI requests in the owner's priority queue (#91) ----
+// An AI request (type:ai-request) holds one piece of the factory's own work, its type:technical sub-issue; a base bug
+// is the work of an AI request labelled base-bug. The factory writes the priority it gave in the body's marker.
+
+const AI = 'type:ai-request';
+const aiReq = (...levels) => [AI, ...levels.map((l) => `priority:${l}`)];
+const work = (number, over = {}) => issue(number, { labels: ['type:technical'], ...over });
+const baseBug = (number, over = {}) => issue(number, { labels: ['type:technical', 'base-bug'], ...over });
+const aiQueue = (p, ranking = [], order = new Map()) => launchQueue(p.candidates, ranking, order, p.ranks, p.kinds);
+const factoryBody = (level) => `Opened by the agent factory.\n<!-- factory-priority: ${level} -->`;
+
+test('#91 TC-011 an AI request is never a candidate; its work is', () => {
+  const listed = launchCandidates([issue(131, { labels: aiReq('should') }), work(132)], ['owner'], queueRules({}));
+  assert.deepEqual(numbers(listed.candidates), [132]);
+});
+
+const AI_WORK = (labels, over = {}) => planOf({ candidates: [work(132)], requests: { 131: labels }, parentOf: { 132: 131 }, ...over });
+
+test('#91 TC-011 the work of an AI request relabelled wont is not launched, "priority won\'t"', () => {
+  assert.deepEqual(whyOf(AI_WORK(aiReq('wont')), 132), ['priority won\'t']);
+});
+
+test('#91 TC-011 the work of an AI request with priority:must and priority:should is "conflicting priority labels"', () => {
+  assert.deepEqual(whyOf(AI_WORK(aiReq('must', 'should')), 132), ['conflicting priority labels']);
+});
+
+test('#91 TC-011 the work of an AI request without a priority label is "no priority"', () => {
+  assert.deepEqual(whyOf(AI_WORK([AI]), 132), ['no priority']);
+});
+
+test('#91 TC-011 the work of an AI request waits while an owner request has an issue in the factory', () => {
+  const p = planOf({ candidates: [work(132)], inFactory: [1181], requests: { 118: prio('could'), 131: aiReq('must') }, parentOf: { 1181: 118, 132: 131 } });
+  assert.deepEqual(whyOf(p, 132), ['request #118 comes first (this is #131\'s)']);
+});
+
+test('#91 TC-011 an AI request without work is never in focus', () => {
+  const p = planOf({ candidates: [uc(1191)], requests: { 119: prio('could'), 131: aiReq('must') }, parentOf: { 1191: 119 } });
+  assert.equal(p.focus, 119);
+});
+
+const BASE_FIRST = (level, over = {}) => planOf({ candidates: [uc(1181), baseBug(133)], requests: { 118: prio('must'), 131: aiReq(level) },
+  parentOf: { 1181: 118, 133: 131 }, ...over });
+
+test('#91 TC-012 base bug #133 of a could AI request comes before the use case of must request #118', () => {
+  assert.deepEqual(numbers(aiQueue(BASE_FIRST('could'))), [133, 1181]);
+});
+
+test('#91 TC-012 a base bug comes first whether its AI request is must, should or could', () => {
+  assert.deepEqual(['must', 'should', 'could'].map((l) => numbers(aiQueue(BASE_FIRST(l)))), [[133, 1181], [133, 1181], [133, 1181]]);
+});
+
+test('#91 TC-012 request #118 in focus, with an issue in the factory, does not hold the base bug', () => {
+  const p = planOf({ candidates: [uc(1181), baseBug(133)], inFactory: [1180], requests: { 118: prio('must'), 131: aiReq('could') },
+    parentOf: { 1180: 118, 1181: 118, 133: 131 } });
+  assert.deepEqual([numbers(aiQueue(p)), p.left], [[133, 1181], []]);
+});
+
+test('#91 TC-012 the AI request of a base bug is never the request in focus', () => {
+  const p = planOf({ candidates: [baseBug(133), uc(1191)], requests: { 119: prio('could'), 131: aiReq('must') }, parentOf: { 1191: 119, 133: 131 } });
+  assert.deepEqual([p.focus, numbers(aiQueue(p))], [119, [133, 1191]]);
+});
+
+test('#91 TC-012 a base bug alone puts no request in focus', () => {
+  assert.equal(planOf({ candidates: [baseBug(133)], requests: { 131: aiReq('must') }, parentOf: { 133: 131 } }).focus, null);
+});
+
+test('#91 TC-012 a base bug whose AI request is wont, unlabelled or conflicting is not launched, with that reason', () => {
+  const why = (labels) => whyOf(planOf({ candidates: [baseBug(133)], requests: { 131: labels }, parentOf: { 133: 131 } }), 133);
+  assert.deepEqual([why(aiReq('wont')), why([AI]), why(aiReq('must', 'could'))],
+    [['priority won\'t'], ['no priority'], ['conflicting priority labels']]);
+});
+
+test('#91 TC-013 between an owner request and an AI request, both should, the owner\'s is in focus', () => {
+  const p = planOf({ candidates: [uc(1181), work(132)], requests: { 118: prio('should'), 131: aiReq('should') }, parentOf: { 1181: 118, 132: 131 } });
+  assert.deepEqual([p.focus, whyOf(p, 132)], [118, ['request #118 comes first (this is #131\'s)']]);
+});
+
+test('#91 TC-013 an owner request with a higher number than the AI request still goes first', () => {
+  const p = planOf({ candidates: [uc(1401), work(132)], requests: { 140: prio('should'), 131: aiReq('should') }, parentOf: { 1401: 140, 132: 131 } });
+  assert.equal(p.focus, 140);
+});
+
+test('#91 TC-013 a must AI request goes before a should owner request', () => {
+  const p = planOf({ candidates: [uc(1181), work(132)], requests: { 118: prio('should'), 131: aiReq('must') }, parentOf: { 1181: 118, 132: 131 } });
+  assert.equal(p.focus, 131);
+});
+
+test('#91 TC-013 of two AI requests at the same priority, the lowest number is in focus', () => {
+  const p = planOf({ candidates: [work(136), work(132)], requests: { 135: aiReq('should'), 131: aiReq('should') }, parentOf: { 136: 135, 132: 131 } });
+  assert.equal(p.focus, 131);
+});
+
+const SAME = { byRequest: false, requests: { 118: prio('should'), 131: aiReq('should') }, parentOf: { 1181: 118, 1182: 118, 132: 131, 134: 131 } };
+
+test('#91 TC-014 at the same priority, the owner\'s candidate goes before the AI request\'s, whatever its place, age and ranking', () => {
+  const p = planOf({ ...SAME, candidates: [uc(1182, { createdAt: '2026-11-20T00:00:00Z' }), work(132, { createdAt: '2026-10-01T00:00:00Z' })] });
+  assert.deepEqual(numbers(aiQueue(p, [132, 1182], places([1181, 1182], [132]))), [1182, 132]);
+});
+
+test('#91 TC-014 different priorities keep the priority order: a must AI request\'s work before a should owner use case', () => {
+  const p = planOf({ byRequest: false, candidates: [uc(1182), work(132)], requests: { 118: prio('should'), 131: aiReq('must') }, parentOf: { 1182: 118, 132: 131 } });
+  assert.deepEqual(numbers(aiQueue(p)), [132, 1182]);
+});
+
+test('#91 TC-014 within each request the sub-issue place still applies', () => {
+  const p = planOf({ ...SAME, candidates: [uc(1181), uc(1182), work(132), work(134)] });
+  assert.deepEqual(numbers(aiQueue(p, [], places([1182, 1181], [134, 132]))), [1182, 1181, 134, 132]);
+});
+
+test('#91 TC-015 one summary line per open AI request: its priority and who set it', () => {
+  const open = [issue(143, { labels: aiReq('must', 'should'), body: factoryBody('must') }), issue(131, { labels: aiReq('should'), body: factoryBody('should') }),
+    issue(140, { labels: aiReq('could'), body: factoryBody('should') }), issue(141, { labels: aiReq('wont'), body: factoryBody('should') }),
+    issue(142, { labels: [AI], body: factoryBody('could') }), issue(118, { labels: prio('should') }), uc(1181)];
+  assert.deepEqual(aiRequestLines(open), [
+    'ai-request #131: should, set by the factory',
+    'ai-request #140: could, set by the owner',
+    'ai-request #141: wont, set by the owner',
+    'ai-request #142: no priority, set by the owner',
+    'ai-request #143: conflicting priority labels, set by the owner',
+  ]);
+});
+
+test('#91 TC-015 an AI request without the factory\'s marker is set by the owner', () => {
+  assert.deepEqual(aiRequestLines([issue(131, { labels: aiReq('should'), body: 'Opened by hand.' })]), ['ai-request #131: should, set by the owner']);
+});
+
+test('#91 TC-015 with no AI request open, there is no AI request line', () => {
+  assert.deepEqual(aiRequestLines([issue(118, { labels: prio('should') }), uc(1181)]), []);
+});
+
+const KINDS = (over = {}) => planOf({ candidates: [work(132), baseBug(133)], requests: { 131: aiReq('should'), 135: aiReq('must') },
+  parentOf: { 132: 131, 133: 135 }, ...over });
+
+test('#91 TC-016 the queue line shows the base bug first as "(base bug)", then the AI request\'s work as "(should, ai-request)"', () => {
+  const p = KINDS();
+  assert.equal(formatQueue(aiQueue(p), p.ranks, p.kinds), '#133 (base bug), #132 (should, ai-request)');
+});
+
+test('#91 TC-016 owner candidates keep their format next to AI request candidates', () => {
+  const p = planOf({ byRequest: false, candidates: [work(132), baseBug(133), uc(1181)], requests: { 118: prio('should'), 131: aiReq('should'), 135: aiReq('must') },
+    parentOf: { 132: 131, 133: 135, 1181: 118 } });
+  assert.equal(formatQueue(aiQueue(p), p.ranks, p.kinds), '#133 (base bug), #1181 (should), #132 (should, ai-request)');
+});
+
+test('#91 TC-016 the work of a could AI request shows "(could, ai-request)", a base bug alone "(base bug)"', () => {
+  const could = planOf({ candidates: [work(132)], requests: { 131: aiReq('could') }, parentOf: { 132: 131 } });
+  const alone = planOf({ candidates: [baseBug(133)], requests: { 135: aiReq('must') }, parentOf: { 133: 135 } });
+  assert.deepEqual([formatQueue(aiQueue(could), could.ranks, could.kinds), formatQueue(aiQueue(alone), alone.ranks, alone.kinds)],
+    ['#132 (could, ai-request)', '#133 (base bug)']);
 });

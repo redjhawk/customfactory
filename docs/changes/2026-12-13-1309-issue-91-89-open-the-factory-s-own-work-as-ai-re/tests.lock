@@ -1,0 +1,4 @@
+507ebec92a164bfafd9363faf6ab51705f8a25115ee3e30872a9cfb18bcd938a  tests/ai-requests.test.sh
+bb0be8267d666e6d18d7b485e5c4b028b205dcf3092150441914fbdc148237d5  tests/run.sh
+2bfa2585802e64130d54a782b458745f96ade75428bcfc3eff7a1faae9a829e0  tests/static.test.sh
+71df9cff44d5038c929a6a7a04741a56ac9be233b441115d856d09e551f7fb67  tests/supervisor.test.mjs
