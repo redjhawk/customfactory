@@ -87,6 +87,18 @@ Specification: `docs/specifications/run-summary/functional.md`
 - [UC-RUNSUMMARY-003](run-summary/UC-RUNSUMMARY-003-see-stage-durations-in-the-progress-comment.md): see the duration of each finished stage in the progress comment (FR-RUNSUMMARY-010, 011)
 - [UC-RUNSUMMARY-004](run-summary/UC-RUNSUMMARY-004-slow-before-hook-does-not-inflate-first-attempt-duration.md): a slow before hook does not inflate the duration of a first attempt (FR-RUNSUMMARY-004, 013)
 
+## Launch without the factory label
+
+Specification: `docs/specifications/launch-without-label/functional.md`
+
+- [UC-LAUNCH-001](launch-without-label/UC-LAUNCH-001-adding-a-label-starts-nothing.md): adding a label starts nothing (FR-LAUNCH-001, 011)
+- [UC-LAUNCH-002](launch-without-label/UC-LAUNCH-002-owner-launches-one-issue-on-purpose.md): the owner launches one issue by dispatch or locally (FR-LAUNCH-002, 004, 013)
+- [UC-LAUNCH-003](launch-without-label/UC-LAUNCH-003-supervisor-launches-from-the-queue.md): the supervisor launches from the queue without a label (FR-LAUNCH-003, 005, 014)
+- [UC-LAUNCH-004](launch-without-label/UC-LAUNCH-004-resume-a-stopped-issue.md): a stopped issue resumes as today (FR-LAUNCH-005 to 007)
+- [UC-LAUNCH-005](launch-without-label/UC-LAUNCH-005-issues-the-factory-opens-wait-for-the-queue.md): base bugs, split sub-issues and tickets wait for the queue or a dispatch (FR-LAUNCH-008 to 010)
+- [UC-LAUNCH-006](launch-without-label/UC-LAUNCH-006-factory-label-setting-is-gone.md): a leftover `FACTORY_LABEL` setting changes nothing (FR-LAUNCH-011 to 013)
+- [UC-LAUNCH-007](launch-without-label/UC-LAUNCH-007-learn-how-to-launch-from-the-documentation.md): learn how to launch a run from the documentation (FR-LAUNCH-015)
+
 ## Setup
 
 - [UC-SETUP-001](setup/UC-SETUP-001-prepare-runner-flat-configuration.md): prepare the runner for a flat configuration (FR-SETUP-001)
