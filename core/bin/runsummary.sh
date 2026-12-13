@@ -49,6 +49,16 @@ runsum_end() {
   return 0
 }
 
+# runsum_restart [time]: the attempt in progress, if any, starts again at <time> (default: now; `-`: unknown).
+runsum_restart() {
+  runsum_active && [ -n "$RUNSUM_STARTED" ] || return 0
+  local f start=${1-$(runsum_time)}
+  f=$(runsum_file)
+  awk -F'\t' -v OFS='\t' -v s="$start" '$5 == "" && $6 == "" {$4 = s} {print}' "$f" >"$f.tmp" 2>/dev/null &&
+    mv "$f.tmp" "$f" 2>/dev/null || true
+  return 0
+}
+
 # runsum_stop <state> <text>: the run stops (progress_stop, with the mapping of stop_outcome).
 runsum_stop() { if [ "$1" = failed ]; then runsum_end "❌ $2"; else runsum_end "⏸"; fi; }
 

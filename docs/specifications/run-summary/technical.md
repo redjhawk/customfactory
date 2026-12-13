@@ -67,6 +67,19 @@ Sourced by `factory.sh` right after `progress.sh`. Its functions never `exit`, n
 - Ordering: `runsum_write` runs once, in the EXIT trap (or the INT/TERM trap, which clears the EXIT trap first), so the table is written by every way a run ends: normal end, stop, `die`, a failing command under `set -e` (TC-011, TC-012), a signal.
 - Failure handling: nothing in `runsummary.sh` can change the exit status: `runsum_write` returns 0, a failed write is only logged, and `report_failure`'s `code` is read first (`$?` at its top, unchanged).
 
+### The before hook is not part of the first attempt (#140, FR-RUNSUMMARY-013)
+
+`group_open "$stage" 1` stays before the hook, so the hook's output is inside the attempt's log group (FR-LOGGROUP-007) and the row and the running line exist from the start. Its start time is then replaced: the attempt's start is unknown while the hook runs and is set to the clock when the hook returns. Retries open their own groups after the hook and are unaffected.
+
+- `factory.sh`, new function `run_before_hook <stage>`, replacing `run_hook before "$stage"` in the main loop (line ~1325). When `hook_before_<stage>` is not declared (`declare -F`) it returns at once: no extra write, nothing changes (TC-005). Otherwise:
+  1. `runsum_restart -` and `progress_restart hold`: the open row's `start` becomes `-`; the running stage's `t0` becomes `null`.
+  2. `run_hook before "$stage"`. When it fails, `set -e` ends the run as before (same exit code, same stop comment); the attempt's start is still unknown, so the EXIT trap's `❌ error` row shows `—` and the comment line has no duration (FR-RUNSUMMARY-011), never the hook's time (TC-006).
+  3. `runsum_restart` and `progress_restart`: `start` and `t0` become `runsum_now`.
+- `runsummary.sh`: `runsum_restart [time]` rewrites the `start` (column 4) of the open row (`$5 == "" && $6 == ""`) with `time`, default `runsum_time`; only when `runsum_active`; same awk-and-`mv` form as `runsum_end`; never fails the run.
+- `progress.sh`: jq definition `restart($n; $hold)`: for the stage `$n` in state `running`, `.t0 = (if $hold then null else clock end)` (`clock` as in `closet`; an unreadable clock gives `null`, so the duration is unknown). `progress_restart <stage> [hold]` applies it with `progress_apply`. `closet` already makes `secs` unknown when `t0` is null, and `running` keeps `secs` for a resumed stage, so a resumed first attempt adds only its own time (TC-008).
+- Only the stage's first attempt is affected; `run_stage` and `stage_implement` retries do not run the hook.
+- `core/docs/WORKFLOW.md`: the duration definition says that the hooks before and after a stage are excluded. `CHANGELOG.md`: entry in the unreleased section naming the before hook and the stage duration.
+
 ### Concurrency, compatibility
 
 One run per issue; the attempt list file belongs to the run, written by the main process only (`group_open` is called by the main process: reviewers in the background never open groups). A supervisor relaunch is a new run with its own table starting at its first stage (TC-004). Older progress comments are read with `secs` as unknown, so their finished lines show no duration until the stage runs again in a new section; the table of a run is unaffected. Stop comments, labels, exit statuses, the log and its groups are unchanged.
@@ -104,6 +117,21 @@ One run per issue; the attempt list file belongs to the run, written by the main
 | TC-018–TC-020, TC-023, TC-024 | `tests/progress-comment.test.sh` (integration) |
 | TC-025 | `tests/run-summary.test.sh` (static: keywords in WORKFLOW.md, OPERATING.md, CHANGELOG.md) |
 
+## Files to change for #140
+
+- `core/bin/factory.sh`: `run_before_hook`, main loop.
+- `core/bin/runsummary.sh`: `runsum_restart`.
+- `core/bin/progress.sh`: `restart`, `progress_restart`.
+- `core/docs/WORKFLOW.md`, `CHANGELOG.md`.
+
+Tiers: supervisor, workflow templates, prompts, skills, API contract: not affected. No persistence change (`t0` is an existing key). No migration.
+
+| TC (#140) | File |
+|---|---|
+| TC-001, TC-003 to TC-006, TC-008 | `tests/run-summary.test.sh` |
+| TC-002 | `tests/progress-comment.test.sh` |
+| TC-007 | `tests/static.test.sh` |
+
 ## Technical IDs
 
 - **TS-RUNSUMMARY-001** (`runsum_write`: heading, columns, one row per attempt, empty-run line, link per attempt, local run writes nothing): FR-RUNSUMMARY-001, FR-RUNSUMMARY-002, FR-RUNSUMMARY-005, FR-RUNSUMMARY-007, FR-RUNSUMMARY-008.
@@ -111,6 +139,7 @@ One run per issue; the attempt list file belongs to the run, written by the main
 - **TS-RUNSUMMARY-003** (write in the EXIT and INT/TERM traps, crash rows as `❌ error`, one-line failure to write, never changes the outcome): FR-RUNSUMMARY-006, FR-RUNSUMMARY-009.
 - **TS-RUNSUMMARY-004** (`secs`/`t0` in the progress JSON, `closet`, `dur`, `mdline`; `format_duration`; unknown durations): FR-RUNSUMMARY-004, FR-RUNSUMMARY-010, FR-RUNSUMMARY-011.
 - **TS-RUNSUMMARY-005** (documentation and changelog): FR-RUNSUMMARY-012.
+- **TS-RUNSUMMARY-006** (`run_before_hook`, `runsum_restart`, `progress_restart`: the before hook is outside the first attempt's start; unknown start when the hook fails; documentation and changelog): FR-RUNSUMMARY-013, FR-RUNSUMMARY-004, FR-RUNSUMMARY-010, FR-RUNSUMMARY-011.
 
 ## Manual follow-ups
 

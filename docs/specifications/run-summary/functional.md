@@ -13,7 +13,7 @@ The owner who opens a factory run in GitHub Actions sees only its log: which sta
 
 - **Summary page**: the page GitHub Actions shows for a workflow run, where a job's summary appears.
 - **Run summary table**: the table the factory writes on the summary page of a factory run, one row per stage attempt that run executed.
-- **Stage duration**: the wall-clock time from the start of one attempt of a stage to the end of that attempt's gate: from the start of the stage's agent (the first agent, for `review` with its two reviewers) to the end of its gate. For a stage without an agent (`pr`, `merge`), from the start of the stage's work to its end. An attempt that the run stops before its gate ends (a blocked report, questions, a crash, a usage limit) ends when the run stops it.
+- **Stage duration**: the wall-clock time from the start of one attempt of a stage to the end of that attempt's gate: from the start of the stage's agent (the first agent, for `review` with its two reviewers) to the end of its gate. The project's hooks for the stage (`hook_before_<stage>`, `hook_after_<stage>`) are never part of it, on any attempt (#140). For a stage without an agent (`pr`, `merge`), from the start of the stage's work to its end. An attempt that the run stops before its gate ends (a blocked report, questions, a crash, a usage limit) ends when the run stops it.
 - **Duration format**: under one minute, `<s>s` (`45s`); under one hour, whole minutes rounded down, `<m>m` (`4m`, `12m`); from one hour, `<h>h <m>m` (`1h 05m`, minutes on two digits).
 
 ## Scope
@@ -44,6 +44,7 @@ The owner who opens a factory run in GitHub Actions sees only its log: which sta
   | was the stage at which the run stopped | the state and failure reason of the progress comment's stop table (FR-PROGRESS-009): `❌ gate failed`, `❌ blocked`, `❌ usage limit`, `❌ error`, or `⏸` for a stop waiting for the owner |
 
 - `Duration` is the attempt's stage duration, in the duration format.
+- The time the stage's before hook takes is not in any duration: a first attempt, which runs the before hook, is measured like its retries, which do not. The before hook's output still falls inside the attempt's log group (FR-LOGGROUP-007).
 - `Log` links to that attempt's stage group in the `Factory` step's log of this run.
 - A run that executed no stage attempt (it stopped before any started) shows the heading and the line `No stage ran in this run.` instead of the table.
 
@@ -77,6 +78,7 @@ The owner who opens a factory run in GitHub Actions sees only its log: which sta
 - **FR-RUNSUMMARY-010**: In the progress comment, each passed, failed or stopped stage line shows, in parentheses right after the stage name, the sum of the durations of its attempts in its section, in the duration format; running, pending and skipped lines show none.
 - **FR-RUNSUMMARY-011**: A duration that cannot be known shows `—` in the table and no duration in the progress comment.
 - **FR-RUNSUMMARY-012**: The workflow reference (`core/docs/WORKFLOW.md`) and `docs/OPERATING.md` describe the run summary table and the stage durations; `CHANGELOG.md` has an entry for the change.
+- **FR-RUNSUMMARY-013**: The time taken by a stage's before hook (`hook_before_<stage>`) is excluded from the stage duration of its first attempt, in the table row and in the progress comment's duration, and the hook's output stays inside that attempt's log group. The workflow reference's duration definition says that the hooks before and after a stage are excluded, and `CHANGELOG.md` has an entry for the fix.
 
 ## Acceptance criteria
 
@@ -87,3 +89,4 @@ The owner who opens a factory run in GitHub Actions sees only its log: which sta
 - A run stopped by questions at `spec` after 2 minutes → one row `spec · 1 · 1 · ⏸ · 2m`; the progress comment shows `⏸ spec (2m)`.
 - A stage of 45 seconds shows `45s`; one of 65 minutes shows `1h 05m`.
 - A local run → no summary table; the progress comment shows the durations the same way.
+- A project whose `hook_before_tests` takes 3 minutes, then a `tests` attempt of 4 minutes from its agent's start to the end of its gate, which passes → the row is `tests · 1 · 1 · ✅ · 4m` and the progress comment shows `✅ tests (4m)`, not `7m`; the hook's output is in the `tests` attempt 1 log group.

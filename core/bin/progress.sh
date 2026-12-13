@@ -74,6 +74,9 @@ def running($n; $a; $r):
         | .state = "running" | .attempt = $a | .round = $r | .run = $run | .url = $url | .reason = "" | .detail = ""
         | .t0 = clock
       else . end));
+def restart($n; $hold):
+  lastsec(.stages |= map(if .name == $n and .state == "running"
+    then .t0 = (if $hold then null else clock end) else . end));
 def stage_end($n):
   lastsec(.stages |= map(if .name == $n and .state == "running"
     then closet | (if $skips[$n] != null then .state = "skipped" | .reason = $skips[$n] | .run = "" | .url = "" else .state = "passed" end)
@@ -194,6 +197,12 @@ progress_refresh() { progress_apply '.'; } # the skips of the pending stages, as
 
 progress_running() { # progress_running <stage> <attempt>: called by group_open, with its numbers
   progress_apply 'running($n; $a; $r)' --arg n "$1" --argjson a "$2" --argjson r "$(stage_round "$1")"
+}
+
+# progress_restart <stage> [hold]: the running attempt of <stage> starts again now; with hold, its start is unknown
+# until the next progress_restart.
+progress_restart() {
+  progress_apply 'restart($n; $hold)' --arg n "$1" --argjson hold "$([ -n "${2:-}" ] && echo true || echo false)"
 }
 
 progress_stage_end() { progress_apply 'stage_end($n)' --arg n "$1"; } # progress_stage_end <stage>

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.1 — 2026-12-13
+
+### Changes
+
+- A stage's duration no longer includes its before hook (`hook_before_<stage>`): the first attempt's row in the run summary and the stage's duration in the progress comment start when the hook returns, so they compare with the retries. The hook's output stays in the attempt's log group. When the before hook fails, the attempt shows no duration (`—` in the run summary, none in the progress comment) instead of the hook's time.
+
 ## 0.15.0 — 2026-12-13
 
 ### Changes

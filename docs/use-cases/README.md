@@ -73,6 +73,7 @@ Specification: `docs/specifications/run-summary/functional.md`
 - [UC-RUNSUMMARY-001](run-summary/UC-RUNSUMMARY-001-read-the-stage-table-of-a-run.md): read the stage table on the summary page of a run (FR-RUNSUMMARY-001 to 005, 012)
 - [UC-RUNSUMMARY-002](run-summary/UC-RUNSUMMARY-002-crash-empty-run-and-summary-failure.md): a crashed run, an empty run, a local run and a summary that cannot be written (FR-RUNSUMMARY-006 to 009, 011)
 - [UC-RUNSUMMARY-003](run-summary/UC-RUNSUMMARY-003-see-stage-durations-in-the-progress-comment.md): see the duration of each finished stage in the progress comment (FR-RUNSUMMARY-010, 011)
+- [UC-RUNSUMMARY-004](run-summary/UC-RUNSUMMARY-004-slow-before-hook-does-not-inflate-first-attempt-duration.md): a slow before hook does not inflate the duration of a first attempt (FR-RUNSUMMARY-004, 013)
 
 ## Setup
 
