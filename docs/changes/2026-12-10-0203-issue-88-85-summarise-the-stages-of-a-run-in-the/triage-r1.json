@@ -1,0 +1,46 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Confirmed: factory.sh:1328 closes the row with `runsum_end ✅` before `run_hook after` and `progress_stage_end`. If either fails under set -e, the EXIT trap (factory.sh:132) finds no open row, so the table shows the stage as ✅ and has no ❌ error row, while the comment marks the stage `❌ error`. This breaks FR-RUNSUMMARY-003/006: the attempt at which the run stopped must show the stop reason, and the table must agree with the comment. Fix: keep RUNSUM_AT as the gate end, but close the row with ✅ only after `progress_stage_end`. runsum_end then needs an explicit end time, or keeps reading RUNSUM_AT through runsum_now. Update technical.md line 64 to match.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "True, but the implementation follows the technical spec, which starts the row in group_open (technical.md:42, 60). The main loop calls group_open before `run_hook before` (factory.sh:1324-1325), so attempt-1 durations include the before hook and retries do not. This conflicts with technical.md:32 ('hooks are not counted'). Fixing it changes where the hook's output falls relative to the log group, which goes beyond this change.",
+    "followup": "issue",
+    "consequence": "In a project with a slow `hook_before_<stage>` (for example one that starts services), every attempt-1 row and comment duration is inflated by the hook's time and cannot be compared with retries of the same stage. This contradicts FR-RUNSUMMARY-004 and technical.md:32.",
+    "title": "Exclude the before hook from a stage's first-attempt duration",
+    "todo": "**Problem:** `core/bin/factory.sh:1324-1325` calls `group_open \"$stage\" 1` (which starts the run-summary row and the comment's `t0`) before `run_hook before \"$stage\"`. Attempt-1 durations therefore include the before hook. Retries (run_stage, stage_implement) do not run it. FR-RUNSUMMARY-004 measures from the agent's start, and technical.md:32 says hooks are not counted.\n\n**Suggested work:** run `run_hook before` before `group_open` in the main loop, or reset the row's start and `t0` after the hook. Add a test with a slow `hook_before_tests`. Otherwise, document in technical.md and WORKFLOW.md that the before hook is counted."
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "Correct: no caller passes the second argument of `runsum_end` (runsummary.sh:45). Only one-argument calls exist in factory.sh, runsum_begin, runsum_stop and runsum_write. The fix for R1-01 may need an explicit end, so the developer should drop the parameter only if that fix does not use it.",
+    "followup": "note",
+    "todo": "`core/bin/runsummary.sh:42-45`: `runsum_end` takes an optional `[end]` that no caller passes. Drop it and its mention in technical.md:43 unless the R1-01 fix starts using it."
+  },
+  {
+    "id": "R1-04",
+    "blocking": false,
+    "reason": "Correct: the INT/TERM trap (factory.sh:159) calls `runsum_end \"❌ error\"` and then `runsum_write`, which closes any open row with `❌ error` itself (runsummary.sh:85). The call is redundant but harmless.",
+    "followup": "note",
+    "todo": "`core/bin/factory.sh:159`: remove the redundant `runsum_end \"❌ error\";` from the INT/TERM trap. `runsum_write` already closes the open row with that result (`core/bin/runsummary.sh:85`)."
+  },
+  {
+    "id": "R1-05",
+    "blocking": false,
+    "reason": "This is by design: technical.md:32 makes `runsum_now` return RUNSUM_AT so that both `progress_stage_end` (through progress_update) and the table take the gate's end as the stage's end. The override is limited to the window between the stage's return and `RUNSUM_AT=\"\"`. A more explicit variable would be clearer but changes no behaviour.",
+    "followup": "note",
+    "todo": "`core/bin/runsummary.sh:18-25` and `core/bin/progress.sh:159`: consider passing the gate's end explicitly (to `runsum_end` and `progress_stage_end`) instead of letting `runsum_now` return the global RUNSUM_AT, so that the clock function has no hidden mode."
+  },
+  {
+    "id": "R1-06",
+    "blocking": false,
+    "reason": "The different condition is intentional. `runsum_write` must also write the heading and the 'No stage ran' line when no row was ever written, a case that does not depend on LOG_DIR (FR-RUNSUMMARY-007). `runsum_active` guards the attempt-list file, which needs LOG_DIR. A comment explaining this would help.",
+    "followup": "note",
+    "todo": "`core/bin/runsummary.sh:83`: add a short comment explaining why `runsum_write` tests `GITHUB_ACTIONS` itself instead of `runsum_active`. The summary is written even when there is no attempt list (no LOG_DIR), as required by FR-RUNSUMMARY-007."
+  }
+]
