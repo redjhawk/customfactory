@@ -1325,9 +1325,9 @@ while :; do
   run_hook before "$stage"
   "stage_$stage"
   RUNSUM_AT=$(runsum_now) # the end of the stage's gate: the hooks after it are not part of its duration
-  runsum_end ✅
   run_hook after "$stage"
   progress_stage_end "$stage"
+  runsum_end ✅ # only now: a crash in the after hook or the comment leaves the row open, and the EXIT trap closes it ❌ error
   RUNSUM_AT=""
   group_close
   [ "$stage" != "$UNTIL" ] || { progress_refresh; log "stopped after --until $UNTIL"; break; }
