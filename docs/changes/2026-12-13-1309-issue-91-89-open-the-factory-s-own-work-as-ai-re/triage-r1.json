@@ -1,0 +1,74 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": false,
+    "reason": "Confirmed: wait_for_base_fix (core/bin/factory.sh:644-652) opens the AI request before the base bug and the only duplicate check is the open `base-bug` label, so a failed `gh issue create` for the base bug leaves an AI request without work and a rerun opens another. The technical specification (Base bug section) explicitly accepts the empty AI request on this failure path, and an AI request with no candidate is never in focus, so nothing is launched wrongly; it is a GitHub-failure corner case, not a defect of the normal path.",
+    "followup": "issue",
+    "kind": "bug",
+    "consequence": "Every rerun after a failed base-bug creation opens one more `priority:must` AI request with no work, so the owner's queue fills with empty `must` requests that they have to close by hand, against FR-AIREQ-005.",
+    "title": "Reuse the AI request of a base bug whose creation failed",
+    "todo": "**Problem:** `wait_for_base_fix` (`core/bin/factory.sh:639-656`) opens the `priority:must` AI request, then the base bug. If the base bug cannot be created, the run dies and the AI request stays open with no work; the rerun finds no open `base-bug` and opens a second AI request.\n\n**Suggested work:** before `open_ai_request must …`, reuse an open `type:ai-request` issue whose body carries `<!-- factory-priority: must -->` and no `Work: #` line, or record the AI request number in the change folder before creating the base bug (as `followups.md` does for follow-ups). Add a test that reruns after a failed base-bug creation and expects no second AI request."
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "Confirmed: `gh issue edit --add-label $FACTORY_LABEL … || die` (core/bin/factory.sh:654) runs before `finish_ai_request` (655), and on the rerun the open base bug is reused without linking. The order follows the technical specification and the path needs a GitHub failure; the base bug's body still says `Part of #<AI request>`, so it is recoverable by hand.",
+    "followup": "issue",
+    "kind": "bug",
+    "consequence": "When adding the factory label fails, the base bug is never made a sub-issue of its AI request, so the supervisor treats it as a loose issue: it is not ordered first (FR-AIREQ-011) and its AI request shows a `must` line with no work.",
+    "title": "Link a base bug to its AI request before adding the factory label",
+    "todo": "**Problem:** in `wait_for_base_fix` (`core/bin/factory.sh:654-655`), `finish_ai_request \"$ai\" \"$bug\"` runs after `gh issue edit \"$bug\" --add-label \"$FACTORY_LABEL\" … || die`. A failure there leaves the base bug unlinked forever, since the rerun reuses it and skips the creation branch.\n\n**Suggested work:** call `finish_ai_request \"$ai\" \"$bug\"` right after the base bug is created, before the label edit that may die; update the order in `docs/specifications/ai-requests/technical.md` (Base bug section). Add a test where the label edit fails and the base bug is still a sub-issue of its AI request."
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "Confirmed: `open_ai_request` (core/bin/lib.sh:528-529) retries `gh issue create` without the priority label on any failure, not only a missing label. The fallback itself is the specified behaviour for a label that cannot be created; the duplicate needs a transient failure after GitHub created the issue, which is rare.",
+    "followup": "issue",
+    "kind": "bug",
+    "consequence": "A timeout or 5xx after GitHub created the issue makes the factory open a second AI request with no priority label; its work is then gated as `no priority` and the summary says `set by the owner` although the owner did nothing.",
+    "title": "Retry an AI request without its priority label only when the label is missing",
+    "todo": "**Problem:** `core/bin/lib.sh:528-529` retries `gh issue create` without `--label priority:$priority` whenever the first call fails, for any reason.\n\n**Suggested work:** after `ensure_priority_label`, check that `priority:$priority` exists (`gh label list --search` or `gh api repos/{owner}/{repo}/labels/priority:$priority`) and call `gh issue create` once with the labels that exist. Add a test where the first create fails with the label present and expect no second create."
+  },
+  {
+    "id": "R1-04",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Confirmed in `git diff main...HEAD -- CHANGELOG.md`: this pull request adds `- The run summary and the stage durations work as in 0.15.1.` (CHANGELOG.md:11), which describes nothing the change does and suggests to projects that something about those features changed. The release entry is a requirement of the issue (Documentation) and must say what the change does; no test refers to the line, so removing it is safe.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-05",
+    "blocking": false,
+    "reason": "True that `priority_for_kind` (core/bin/lib.sh:510) and `kind_rule` (core/bin/factory.sh:1087) both branch on the kind and three branches of `kind_rule` differ only by a word, but there are three kinds and the code works; a structural nicety.",
+    "followup": "note",
+    "todo": "`kind_rule` (`core/bin/factory.sh:1087-1094`) and `priority_for_kind` (`core/bin/lib.sh:510-512`) both switch on the triage kind. Build the rule text from the kind name for the known kinds (one branch plus the fallback), or keep the kind → priority and rule mapping in one place."
+  },
+  {
+    "id": "R1-06",
+    "blocking": false,
+    "reason": "`create_followups` (core/bin/factory.sh:1015-1072) is about 60 lines with nested branches for the AI-request resume logic; readable enough and correct, so an extraction is a readability improvement only.",
+    "followup": "note",
+    "todo": "Extract from `create_followups` (`core/bin/factory.sh:1035-1052`) a helper that opens the AI request or reuses the one recorded in `followups.md` and prints it, so the loop reads as decide parent, create issue, record."
+  },
+  {
+    "id": "R1-07",
+    "blocking": false,
+    "reason": "`BASE_BUG_LABEL = 'base-bug'` (core/bin/supervisor.mjs:65) duplicates `BASE_BUG_LABEL` in core/bin/factory.sh:632 without a cross-reference; the reviewer accepts the duplication as existing practice, a comment is a small nicety.",
+    "followup": "note",
+    "todo": "Add a comment next to `BASE_BUG_LABEL` in `core/bin/supervisor.mjs:65` and `core/bin/factory.sh:632` saying the two values must match."
+  },
+  {
+    "id": "R1-08",
+    "blocking": false,
+    "reason": "`STATE_NAMES` (core/bin/supervisor.mjs:414) with `?? state` at line 426 works; the name could be clearer. Naming only.",
+    "followup": "note",
+    "todo": "Rename `STATE_NAMES` (`core/bin/supervisor.mjs:414`) to say it is the priority state shown on an `ai-request` summary line, or format the state inline at line 426."
+  },
+  {
+    "id": "R1-09",
+    "blocking": false,
+    "reason": "`requestFocus` (core/bin/supervisor.mjs:440) has six positional parameters with two optional predicates, as the technical specification designed it; the call sites are correct and tested, so this is a readability point.",
+    "followup": "note",
+    "todo": "Pass `isAi` and `isBaseBug` to `requestFocus` (`core/bin/supervisor.mjs:440`) as an options object, and name the `kinds` values (`'base-bug'`, `'ai-request'`, `'owner'`) as constants."
+  }
+]
