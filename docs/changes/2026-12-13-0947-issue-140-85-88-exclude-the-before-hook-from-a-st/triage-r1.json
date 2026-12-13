@@ -1,0 +1,23 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": false,
+    "reason": "Behaviour is correct: run_before_hook (core/bin/factory.sh:1303-1310) calls runsum_restart - and progress_restart <stage> hold, then both without the marker, and the tests (TC-001..TC-006, TC-008) prove it. The different spellings of the 'start unknown' state and the dense comment are readability only.",
+    "followup": "note",
+    "todo": "**Problem:** the 'start unknown' state is spelled `-` for `runsum_restart` (core/bin/runsummary.sh:52) and `hold` for `progress_restart` (core/bin/progress.sh:202). The comment on `run_before_hook` (core/bin/factory.sh:1300-1302) is one hard-to-parse sentence.\n\n**Suggested work:** use one spelling for both helpers (for example `unknown`), or add a comment in `run_before_hook` that links the two. Split the comment into two sentences."
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "progress_restart has one caller, run_before_hook, which passes `hold` or nothing (core/bin/factory.sh:1305,1308), so no other argument reaches it today. A loose flag check is a robustness nit, not a bug.",
+    "followup": "note",
+    "todo": "**Problem:** `progress_restart` (core/bin/progress.sh:202-205) treats any non-empty second argument as `hold`, so a typo would be accepted silently.\n\n**Suggested work:** compare the argument with the literal `hold`, or split the function into `progress_hold` and `progress_restart` with no flag."
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "TC-007 (tests/static.test.sh:338-347) only checks that the WORKFLOW.md duration sentence contains the words hook/before/after, and that a CHANGELOG line names the before hook and duration. This is the repo's usual way to check documentation (see the #76 check). The behaviour itself is proven in run-summary.test.sh, so the weak assertion does not leave a requirement unproven.",
+    "followup": "note",
+    "todo": "**Problem:** TC-007 in tests/static.test.sh:338-347 matches the words `hook`, `before` and `after` anywhere in WORKFLOW.md's first \"A stage's duration is ...\" sentence. A sentence that says the hooks are *included* would also pass.\n\n**Suggested work:** match the exclusion wording more tightly (for example `not .*hook` or `excluding .*hook`), or accept this as the project's usual check for documentation wording."
+  }
+]
