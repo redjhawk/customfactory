@@ -1,0 +1,109 @@
+# AI requests: technical specification
+
+Functional specification: [functional.md](functional.md). Issue #91 (part of #89). Builds on `supervisor-queue-priority` (#90, on the base branch).
+
+## Tiers
+
+- **Bash scripts (`core/bin/lib.sh`, `core/bin/factory.sh`, `core/bin/gates.sh`)**: affected, the factory opens the issues. See Design, shell side.
+- **Supervisor (`core/bin/supervisor.mjs`)**: affected, the queue order and the summary. See Design, supervisor side.
+- **Prompts (`core/prompts/triage.md`)**: affected, the triage judges the kind of a follow-up.
+- **`core/bin/tickets.sh` (split sub-issues)**: not affected. It already opens sub-issues of the split issue, with `type:use-case` and no priority label (FR-AIREQ-004); a test proves it.
+- **Workflow templates, skills, installer**: not affected.
+- **Persistence, migrations, API contract, components**: not affected. The only state is labels and issue bodies on GitHub, read at every pass; `followups.md` gains one line per record. One component, no contract file. Nothing is hard to undo: an AI request is an issue the owner can close or relabel.
+- **Documentation**: `core/docs/WORKFLOW.md`, `docs/OPERATING.md`, `docs/GLOSSARY.md`, `CHANGELOG.md`, `core/VERSION` (release `0.16.0`, minor: new behaviour, no action needed).
+
+## Design
+
+### The factory priority is written in the AI request body
+
+The supervisor must tell `set by the factory` from `set by the owner` without state. The factory writes `<!-- factory-priority: must|should|could -->` in the AI request's body at creation. The supervisor reports `set by the factory` when the request has exactly one `priority:*` label and it equals that marker, `set by the owner` otherwise (changed, removed, doubled, or no marker). The body is never edited by the factory afterwards, except once, right after opening, to add the work issue (below).
+
+### Shell side (`core/bin/lib.sh`)
+
+- Constants `TYPE_AI_REQUEST="type:ai-request"`; `ensure_type_label` gets a case for it (colour `FBCA04`, description "Work the factory opened for itself; the owner may change its priority"). No `--force`: existing labels stay (FR-AIREQ-008).
+- `ensure_priority_label <must|should|could>`: `gh label create priority:<x>` without `--force`, failure ignored (label exists or cannot be created: the AI request is then opened with the labels that exist).
+- `in_open_request <issue>`: walks `parent_issue` upward (at most 10 levels). Returns 0 when an ancestor's labels (`gh issue view <n> --json labels,state`) contain `type:request` or `type:ai-request` and its state is `OPEN`. A failed read of an ancestor stops the walk and returns 1 (no open request, FR-AIREQ-002). The issue itself is not tested.
+- `open_ai_request <priority> <rule> <why> <work title>`: prints the new AI request's URL, returns 1 on failure. Ensures `type:ai-request` and the priority label, then `gh issue create --title "<work title>" --label type:ai-request --label priority:<priority> --body <body>`. The body says that the factory opened it, `<why>`, the priority and `<rule>`, that the owner may change the priority label (the factory never does), and carries the marker. Opened before its work, so the work's body can say `Part of #<AI request>`.
+- `finish_ai_request <ai request> <work>`: `gh issue comment` is not used; the body is edited once (`gh issue edit --body`) to add the line `Work: #<work>`, and `link_sub_issue <ai request> <work>` makes the work a sub-issue. Both failures are logged only, as for every sub-issue link (the work's body says `Part of #<AI request>`). The edit rewrites the body the factory wrote itself, never an owner's text.
+- `priority_for_kind <kind>`: `bug` → `should`; anything else (`improvement`, `documentation`, empty, unknown) → `could`. Base bugs pass `must` directly.
+
+### Follow-ups (`create_followups` in `core/bin/factory.sh`)
+
+For a `followup: issue` finding:
+
+1. `in_open_request "$ISSUE"` true: unchanged, a `type:technical` sub-issue of `$ISSUE`, no priority label (FR-AIREQ-001).
+2. Otherwise: `open_ai_request "$(priority_for_kind "$kind")" … "$title"` where `kind` is the triage's `kind`, then the work is created as today with `Part of #<AI request>` in its body, then `finish_ai_request`. One AI request per follow-up (FR-AIREQ-002, 006, 007).
+
+The work's title keeps its `origin_prefix`; the AI request's title equals it.
+
+Records and resuming (FR-AIREQ-005): the section `## <id> <title>` of `followups.md` is the record. For case 2 the section is written right after the AI request is created, with the line `AI request: <url>`; the line `Issue: <url>` is added once the work exists. On a rerun, a section that holds `Issue:` or `Issue creation failed:` is done (as today); a section with `AI request:` and neither is resumed: the work is created under that AI request, no second one. A failure to open the AI request writes `Issue creation failed: …` as today and goes on; a failure to open the work does the same and leaves the AI request open with no work.
+
+`core/bin/gates.sh` `validate_triage`: accepts an optional `kind` string on a finding (no new constraint: a missing or unknown kind means `could`). `core/prompts/triage.md`: for `followup: "issue"`, the triage writes `"kind": "bug|improvement|documentation"` (bug: behaviour that will go wrong; improvement; documentation), and the JSON line of the prompt lists it.
+
+### Base bug (`wait_for_base_fix` in `core/bin/factory.sh`)
+
+The existing check stays first: an open `base-bug` issue is reused (a legacy one, or the work of an earlier AI request), and nothing is created (FR-AIREQ-005). When none is open: `open_ai_request must "a base bug blocks #$ISSUE in the factory" …` (failure: `die "could not open the AI request for the base bug: …"`), then the base bug is created as today with `Part of #<AI request>` added to its body and the labels `base-bug`, `type:technical`, then the factory label, then `finish_ai_request`. The AI request carries neither `base-bug` nor the factory label (FR-AIREQ-003). If the base bug cannot be opened, the run dies and the empty AI request stays open, never in focus.
+
+### Supervisor side (`core/bin/supervisor.mjs`)
+
+All rules stay pure exported functions.
+
+- `AI_REQUEST_LABEL = 'type:ai-request'`, added to `EXCLUDED_LABELS` (never launched itself, FR-AIREQ-010); `BASE_BUG_LABEL = 'base-bug'` (not excluded).
+- `requestLookup`: `isRequest` is true for `type:request` or `type:ai-request`; `requestOf` is otherwise unchanged (parent or grandparent), so every rule of #90 applies to an AI request. Open or closed state of the request is not read by the supervisor, as in #90: a closed AI request is not a candidate source, since its work is closed with it or is handled by the owner; the shell side (`in_open_request`) is the only place that tests the state.
+- `isAiRequest(labels)`: `labels.includes(AI_REQUEST_LABEL)`.
+- `gateByPriority` is unchanged. `planQueue` adds `kinds: Map<number, 'base-bug' | 'ai-request' | 'owner'>` to its result for the surviving candidates: `'base-bug'` when the candidate has the `base-bug` label and its request is an AI request, else `'ai-request'` when its request is an AI request, else `'owner'` (loose issues are `'owner'`; they have no rank and come last anyway).
+- `requestFocus(candidates, inFactory, requestOf, rankOfRequest, isAi, isBaseBug)`: issues that are base bugs under an AI request are ignored when computing `started` and `waiting` and are always ready (FR-AIREQ-011). `first` orders by `(rank, isAi(r) ? 1 : 0, number)` (FR-AIREQ-012).
+- `launchQueue(candidates, ranking, order, ranks, kinds)`: sort key becomes `kinds.get(n) === 'base-bug' ? 0 : 1`, then `ranks.get(n) ?? 3`, then `kinds.get(n) === 'ai-request' ? 1 : 0`, then place, agent order, age, number (FR-AIREQ-011, 013). A base bug's own rank (its AI request's priority) only gates it; it does not order it.
+- `formatQueue(queue, ranks, kinds)`: `#N (base bug)`, `#N (<priority>, ai-request)`, otherwise as today (FR-AIREQ-015).
+- `aiRequestLines(open)`: for each open issue with `type:ai-request`, sorted by number: `ai-request #N: <state>, set by the factory|the owner`, where state is `must|should|could|wont`, `no priority` or `conflicting priority labels` from `priorityOf`, and the setter follows the marker rule above (FR-AIREQ-014). `main()` prints these lines after the queue line, in the same block as the queue (printed when a place is free, in `--dry-run` too, FR-AIREQ-016). `--dry-run` already performs no write.
+- `launchQueue` ordering is applied before the ranking agent's output, so the agent never moves a candidate ahead of one that comes before by these rules.
+- No supervisor code adds, removes or edits a priority label (FR-AIREQ-009); a test records the `gh` calls of a pass.
+
+### Errors, concurrency, compatibility
+
+- GitHub failures while reading a request: the issue is loose (as #90). Failures while opening: see Design, shell side.
+- A base bug is a single issue at a time (existing check); passes and runs are serialized as today.
+- Compatibility: owner requests and loose issues behave as in #90. Open `base-bug` issues that predate this change have no AI request: they are reused as today and ordered as loose issues (#94 converts them).
+
+## Refactoring
+
+Not needed beyond the new parameters of `requestFocus`, `launchQueue` and `formatQueue`, which gain optional trailing arguments with defaults, so the #90 callers and tests keep working. Risk: low.
+
+## Files to change
+
+- `core/bin/lib.sh`: `TYPE_AI_REQUEST`, `ensure_type_label`, `ensure_priority_label`, `in_open_request`, `open_ai_request`, `finish_ai_request`, `priority_for_kind`.
+- `core/bin/factory.sh`: `create_followups`, `wait_for_base_fix`, `base_bug_body` (`Part of #<AI request>`).
+- `core/bin/gates.sh`: `validate_triage` (optional `kind`).
+- `core/prompts/triage.md`: the `kind` field.
+- `core/bin/supervisor.mjs`: as above; the header comment.
+- `core/docs/WORKFLOW.md`, `docs/OPERATING.md`, `docs/GLOSSARY.md` (`AI request`, `base bug`), `CHANGELOG.md`, `core/VERSION`.
+- Tests: `tests/supervisor.test.mjs` (unit), `tests/ai-requests.test.sh` (new, integration and docs).
+
+## Test files per test case
+
+Bash integration tests source `core/bin/lib.sh` with a fake `gh` that scripts issues, labels, parents and states, and logs every call; `factory supervise --dry-run` and the supervisor passes use a fake `gh` and `claude` on `PATH` as in `tests/supervisor-priority.test.sh`.
+
+| TC | File |
+|---|---|
+| TC-001 to TC-010 | `tests/ai-requests.test.sh` (follow-up and base bug code of `factory.sh`/`lib.sh`, fake `gh`) |
+| TC-011 to TC-016 | `tests/supervisor.test.mjs` (unit, node --test) |
+| TC-017 to TC-019 | `tests/ai-requests.test.sh` (supervisor passes and a full run with fake agents) |
+| TC-020 | `tests/ai-requests.test.sh` (doc checks with `grep`) |
+
+## Technical IDs
+
+- **TS-AIREQ-001** (`in_open_request`, follow-up placement in `create_followups`): FR-AIREQ-001, 002.
+- **TS-AIREQ-002** (base bug under an AI request in `wait_for_base_fix`): FR-AIREQ-003, 005.
+- **TS-AIREQ-003** (split sub-issues unchanged, proven by test): FR-AIREQ-004.
+- **TS-AIREQ-004** (`followups.md` records, resume without duplicates): FR-AIREQ-005.
+- **TS-AIREQ-005** (`open_ai_request`: labels, title, body, marker, `priority_for_kind`, triage `kind`): FR-AIREQ-006, 007.
+- **TS-AIREQ-006** (`ensure_type_label`, `ensure_priority_label`: create only, never edit): FR-AIREQ-008.
+- **TS-AIREQ-007** (no priority write after creation, supervisor and factory): FR-AIREQ-009.
+- **TS-AIREQ-008** (`AI_REQUEST_LABEL` excluded, `requestLookup` accepts it): FR-AIREQ-010.
+- **TS-AIREQ-009** (`requestFocus` and `launchQueue` with kinds): FR-AIREQ-011, 012, 013.
+- **TS-AIREQ-010** (`aiRequestLines`, `formatQueue`, dry run): FR-AIREQ-014, 015, 016.
+- **TS-AIREQ-011** (documentation, changelog, version): FR-AIREQ-017.
+
+## Manual follow-ups
+
+None. Existing factory issues are converted by #94; `ai-dev` is removed by #92.
