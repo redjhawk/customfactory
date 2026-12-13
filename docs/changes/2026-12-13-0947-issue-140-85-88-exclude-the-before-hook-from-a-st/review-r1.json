@@ -1,0 +1,26 @@
+[
+  {
+    "file": "core/bin/factory.sh",
+    "line": 1305,
+    "category": "readability",
+    "body": "Smell (mysterious/inconsistent convention): the same 'start unknown' state is spelled `-` for runsum_restart and `hold` for progress_restart, and each helper turns it into a different mechanism. Suggest naming it the same way in both (e.g. both take `unknown`), or a short comment at the call sites tying the two together. The run_before_hook comment is also hard to parse in one sentence; split it in two.",
+    "axis": "standards",
+    "id": "R1-01"
+  },
+  {
+    "file": "core/bin/progress.sh",
+    "line": 202,
+    "category": "nit",
+    "body": "progress_restart derives a JSON boolean with `$([ -n \"${2:-}\" ] && echo true || echo false)`. Any non-empty second argument means hold, so a typo is silently accepted. Check it against the literal `hold`, or make it a distinct function (progress_hold / progress_restart) and drop the flag argument.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "tests/static.test.sh",
+    "line": 345,
+    "category": "test",
+    "body": "TC-007 checks documentation by regex over the wording of WORKFLOW.md and CHANGELOG.md (`hook`, `before`, `after` in the first 'A stage's duration is...' sentence). It passes on any sentence that has those words, so it does not check that the hooks are excluded. The repo already does this for changelog notes (see the #76 check above it), so this is only a weak-assertion nit. Behaviour is covered by run-summary.test.sh.",
+    "axis": "standards",
+    "id": "R1-03"
+  }
+]
