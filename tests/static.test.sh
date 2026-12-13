@@ -335,6 +335,17 @@ grep -F -e 'MONOREPOS.md' <<<"$top" | grep -qF -e 'factory setup' ||
   p="the 0.11.2 section of CHANGELOG.md has no line saying MONOREPOS.md now tells that factory setup runs every component's project_setup"
 expect "#76 the 0.11.2 CHANGELOG.md section notes the monorepo guide's factory setup wording" "$p"
 
+# The before hook is no part of a stage's duration (#140, FR-RUNSUMMARY-013). The changelog entry is found by what it
+# says, in any section, so that later releases do not break the check.
+p=""
+definition=$(grep -oE "A stage's duration is[^.]*\." core/docs/WORKFLOW.md | head -1)
+[ -n "$definition" ] || p+="core/docs/WORKFLOW.md has no sentence \"A stage's duration is ...\""$'\n'
+grep -qiE 'hook' <<<"$definition" && grep -qiE 'before' <<<"$definition" && grep -qiE 'after' <<<"$definition" ||
+  p+="WORKFLOW.md's duration definition does not say that the hooks before and after a stage are excluded: '$definition'"$'\n'
+grep -iE 'before hook|hook_before' CHANGELOG.md | grep -qi 'duration' ||
+  p+="CHANGELOG.md has no entry naming the before hook and the stage duration"$'\n'
+expect "TC-007 (#140) WORKFLOW.md excludes the hooks before and after a stage from its duration; CHANGELOG.md has the entry" "$p"
+
 echo "evaluation fixtures (no agent)"
 out=$(evals/run.sh --setup-only 2>&1); rc=$?
 expect "every scenario's fixture builds" "$( [ $rc = 0 ] || grep -E '^  (fail|infra)' <<<"$out")"

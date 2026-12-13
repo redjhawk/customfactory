@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# The stages of a run in the GitHub Actions job summary, and their durations in the progress comment (#88).
+# The stages of a run in the GitHub Actions job summary, and their durations in the progress comment (#88); the before
+# hook kept out of a stage's first-attempt duration (#140, cases TC-001 to TC-006 and TC-008 of its catalogue).
 # Offline: stub `gh` (it keeps each issue's comments) and `claude`, a bare repository as the origin, `factory run` for
 # real. The clock is a file (FACTORY_CLOCK) that the stubs advance by fixed times, so every expected duration is a
 # literal. "Summary" is the file GITHUB_STEP_SUMMARY names; "comment" is the issue's progress comment.
@@ -229,7 +230,14 @@ EOF
 mkdir -p .factory/local
 cat >.factory/local/hooks.sh <<'EOF'
 # RS_HOOKFAIL: a command of the factory's own process fails inside the tests stage (set -e ends the run).
-hook_before_tests() { [ -z "${RS_HOOKFAIL:-}" ] || false; }
+# RS_HOOKSECS=<s>: the hook prints BEFORE-HOOK-OUTPUT and takes <s> seconds on the clock (#140).
+# RS_NOHOOK: the project declares no hook_before_tests at all.
+if [ -z "${RS_NOHOOK:-}" ]; then
+  hook_before_tests() {
+    if [ -n "${RS_HOOKSECS:-}" ]; then echo BEFORE-HOOK-OUTPUT; tick "$RS_HOOKSECS"; fi
+    [ -z "${RS_HOOKFAIL:-}" ] || false
+  }
+fi
 EOF
 G add -A; G commit -q -m factory; G push -q origin main
 
@@ -454,7 +462,9 @@ prepare 313 tests
 MODE=""; SECS=""; EXTRA_ENV=(RS_HOOKFAIL=1)
 run_factory 313 true; S=$SUMMARY
 check "TC-012 the run fails" test "$RC" != 0
-check "TC-012 the attempt in progress has a row with ❌ error" rows_are "$S" 'tests · 1 · 1 · ❌ error · 0s'
+# The command that fails is the before hook, whose time is no part of the attempt (#140): its start is unknown.
+check "TC-012 the attempt in progress has a row with ❌ error" rows_are "$S" 'tests · 1 · 1 · ❌ error · —'
+RC313=$RC; STOP313=$(stop_body 313 | normalized 313)
 EXTRA_ENV=()
 
 echo "a run that stops before any stage (an unknown stage in state.json)"
@@ -529,6 +539,72 @@ check "TC-020 the running line has no duration" no_duration_on "$M" '^🔄'
 check "TC-020 the running line reads 🔄 **testcases** attempt 1 · round 1" line_is "$M" testcases '🔄 **testcases** attempt 1 · round 1'
 check "TC-020 the pending lines have none" no_duration_on "$M" '^⬜'
 check "TC-020 the skipped lines have none" no_duration_on "$M" '^~~'
+
+# ---- the before hook is not part of the first attempt (#140) ----
+# hook_in_group <log>: the line BEFORE-HOOK-OUTPUT is inside the group tests · attempt 1 · round 1
+hook_in_group() {
+  awk '$0 == "::group::tests · attempt 1 · round 1" {g = 1; next} g && $0 == "::endgroup::" {exit}
+    g && $0 == "BEFORE-HOOK-OUTPUT" {f = 1} END {exit !f}' "$1"
+}
+hook_runs() { grep -cx 'BEFORE-HOOK-OUTPUT' "$1" || true; }
+# no_body_holds <issue> <text>: there are comment bodies sent for the issue, and none holds the text
+no_body_holds() {
+  local s n=0
+  for s in $(events "$1" | awk '$2 == "create" || $2 == "edit" || $2 == "comment" {print $1}'); do
+    n=$((n + 1)); ! grep -qF -- "$2" "$PCDIR/body-$s" || return 1
+  done
+  [ "$n" -gt 0 ]
+}
+# no_duration_for <body> <stage>: the stage has a line, and it shows no duration
+no_duration_for() { local l; l=$(line_of "$1" "$2") && [ -n "$l" ] && ! grep -q '(' <<<"$l"; }
+
+echo "hook_before_tests takes 3 min, then tests takes 4 min and passes"
+prepare 330 tests
+MODE=""; SECS="tests=240"; EXTRA_ENV=(RS_HOOKSECS=180)
+run_factory 330 true --until tests; S=$SUMMARY; L=$LOG; B=$(progress 330)
+check "TC-001 the row is tests · 1 · 1 · ✅ · 4m" rows_are "$S" 'tests · 1 · 1 · ✅ · 4m'
+check "TC-001 no row shows 7m (the hook's time added)" nope grep -qE '\| *7m *\|' "$S"
+check "TC-002 the comment reads ✅ tests (4m)" line_is "$B" tests '✅ tests (4m)'
+check "TC-002 no comment body sent during the run holds (7m)" no_body_holds 330 '(7m)'
+check "TC-003 the hook's output is inside the group tests · attempt 1 · round 1" hook_in_group "$L"
+
+echo "with the slow hook, tests fails its gate once (3 min), then passes (5 min)"
+prepare 331 tests
+MODE=testsretry; SECS="tests.1=180 tests.2=300"; EXTRA_ENV=(RS_HOOKSECS=180)
+run_factory 331 true --until tests; S=$SUMMARY; L=$LOG
+check "TC-004 two rows: tests 1 ❌ gate failed 3m, tests 2 ✅ 5m" rows_are "$S" \
+  'tests · 1 · 1 · ❌ gate failed · 3m' 'tests · 2 · 1 · ✅ · 5m'
+check "TC-004 the hook ran once, before the first attempt only" same "$(hook_runs "$L")" 1
+check "TC-004 the comment sums both attempts: ✅ tests (8m)" line_is "$(progress 331)" tests '✅ tests (8m)'
+
+echo "no hook_before_tests, tests takes 4 min"
+prepare 332 tests
+MODE=""; SECS="tests=240"; EXTRA_ENV=(RS_NOHOOK=1)
+run_factory 332 true --until tests
+check "TC-005 the row is tests · 1 · 1 · ✅ · 4m, as before this change" rows_are "$SUMMARY" 'tests · 1 · 1 · ✅ · 4m'
+
+echo "hook_before_tests prints, takes 3 min and fails"
+prepare 333 tests
+MODE=""; SECS=""; EXTRA_ENV=(RS_HOOKSECS=180 RS_HOOKFAIL=1)
+run_factory 333 true; S=$SUMMARY; L=$LOG; B=$(progress 333)
+check "TC-006 the exit status is that of a run whose failing hook is instant" same "$RC" "$RC313"
+check "TC-006 the run fails" test "$RC" != 0
+check "TC-006 the stop comment is that of a run whose failing hook is instant" same "$(stop_body 333 | normalized 333)" "$STOP313"
+check "TC-006 the hook's output is inside the group tests · attempt 1 · round 1" hook_in_group "$L"
+check "TC-006 the row shows no duration: tests · 1 · 1 · ❌ error · —" rows_are "$S" 'tests · 1 · 1 · ❌ error · —'
+check "TC-006 the comment's tests line shows no duration" no_duration_for "$B" tests
+EXTRA_ENV=()
+
+echo "run 1 passes spec to techspec, run 2 resumes at tests with the slow hook"
+MODE=""; SECS="spec=60 usecases=120 testcases=180 techspec=300 tests=240"; EXTRA_ENV=()
+run_factory 334 true --until techspec
+EXTRA_ENV=(RS_HOOKSECS=180)
+run_factory 334 true --until tests; S=$SUMMARY; B=$(progress 334)
+check "TC-008 run 2's summary is the one row tests · 1 · 1 · ✅ · 4m" rows_are "$S" 'tests · 1 · 1 · ✅ · 4m'
+check "TC-008 the comment reads ✅ tests (4m)" line_is "$B" tests '✅ tests (4m)'
+check "TC-008 the earlier stages keep their durations" same "$(stage_lines "$B" | head -4)" \
+  "$(printf '%s\n' '✅ spec (1m)' '✅ usecases (2m)' '✅ testcases (3m)' '✅ techspec (5m)')"
+EXTRA_ENV=()
 
 # ---- documentation ----
 echo "documentation and changelog"
