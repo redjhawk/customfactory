@@ -2,7 +2,7 @@
 # factory tickets: splits a request into use cases published with the owner's token. Offline: stub gh and claude.
 set -euo pipefail
 # The tests build their own repositories: a FACTORY_HOME exported by a factory run (its own config.sh) must not leak into them.
-unset -v FACTORY_HOME
+unset -v FACTORY_HOME FACTORY_LABEL
 
 ROOT=$(cd -- "$(dirname -- "$0")/.." && pwd)
 WORK=$(mktemp -d); [ -n "${KEEP:-}" ] || trap 'rm -rf "$WORK"' EXIT
@@ -60,6 +60,17 @@ check "the request gets the list" grep -q '#22 Show the position (blocked by #21
 check "the agent has no GitHub write tool" bash -c "! grep -q 'Bash(gh' '$WORK/logs/tickets.json' 2>/dev/null"
 check "the agent prompt is the ticket writer's" grep -q '## Ticket writer' "$GHLOG.prompt"
 
+# #92: the use cases wait for the supervisor's queue, a dispatch or factory run <n>; nothing labels them to start.
+uc_list() { awk '/^## Use cases of this request/ {on = 1} on' "$GHLOG"; } # the comment on the request and what follows
+check "TC-018 no use case is created or labelled with ai-dev or a factory: label" \
+  bash -c "! grep -E '^gh issue (create|edit) ' '$GHLOG' | grep -qE -- '(--label|--add-label) ([^ ]*,)?(ai-dev|factory:)'"
+check "TC-018 the comment on the request says the use cases are launched by the supervisor's queue" \
+  bash -c "grep -qiE \"supervisor.{0,2}s queue\" <<<\"\$1\"" _ "$(uc_list)"
+check "TC-018 or one by one by dispatch or factory run <n>" \
+  bash -c "grep -qi dispatch <<<\"\$1\" && grep -qE 'factory run <n>' <<<\"\$1\"" _ "$(uc_list)"
+check "TC-018 and does not tell the owner to add a label" \
+  bash -c "! grep -qiE 'ai-dev|(add|put|apply)[^.]{0,30}label' <<<\"\$1\"" _ "$(uc_list)"
+
 echo "the workflow's own token"
 fails() { ! run "$1"; }
 check "the run fails" fails bot
@@ -70,6 +81,7 @@ echo "open questions"
 check "the run succeeds" run questions
 check "nothing is created" bash -c "! grep -q 'issue create' '$GHLOG'"
 check "the questions go to the request" grep -q 'Which map' "$GHLOG"
+check "TC-018 with no use case produced, nothing tells the owner to add a label" bash -c "! grep -qiE 'ai-dev|(add|put|apply)[^.]{0,30}label' '$GHLOG'"
 
 echo "a request already split"
 check "the run succeeds" run split

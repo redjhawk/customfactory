@@ -246,6 +246,11 @@ export function classifyProbe({ stdout = '', stderr = '', error } = {}, nonce, e
   return { ok: false, limit: limitRe(env).test(out), detail };
 }
 
+/** The open issues in the factory: a stage label (factory:<stage>, not the owner's factory:small or factory:tickets) and no factory-hold. */
+export function inFactoryIssues(open) { // not implemented yet (#92)
+  return [];
+}
+
 // ---- launching new issues ----
 
 /** Places left for new issues: maxActive minus the issues the factory goes on with by itself. */

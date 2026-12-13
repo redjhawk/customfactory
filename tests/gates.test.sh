@@ -2,7 +2,7 @@
 # Tests of lib.sh and gates.sh on a throw-away repository with an origin. Offline: no GitHub, no Claude.
 set -euo pipefail
 # The tests build their own repositories: a FACTORY_HOME exported by a factory run (its own config.sh) must not leak into them.
-unset -v FACTORY_HOME
+unset -v FACTORY_HOME FACTORY_LABEL
 
 ROOT=$(cd -- "$(dirname -- "$0")/.." && pwd)
 WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
@@ -48,7 +48,8 @@ source "$FACTORY_BIN/gates.sh"
 ISSUE=7 CHANGE_DIR=docs/changes/2026-11-27-1200-issue-7-x; mkdir -p "$CHANGE_DIR"
 
 echo "configuration"
-eq "defaults fill what config.sh leaves out" "$FACTORY_DOCS $FACTORY_LABEL" "docs ai-dev"
+eq "defaults fill what config.sh leaves out" "$FACTORY_DOCS $FACTORY_SMALL_LABEL" "docs factory:small"
+eq "TC-021 load_config gives FACTORY_LABEL no default" "${FACTORY_LABEL-unset}" "unset"
 check "verify is disabled without project_start" nope verify_enabled
 
 echo "project skills"
