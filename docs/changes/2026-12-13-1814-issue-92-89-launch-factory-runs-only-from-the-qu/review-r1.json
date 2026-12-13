@@ -1,0 +1,42 @@
+[
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 813,
+    "category": "bug",
+    "body": "FR-LAUNCH-003 says the supervisor launches a candidate by dispatch, and FR-LAUNCH-014 says 'An issue the supervisor launched is not launched again while its run is waiting to start or running'. Both rely on FR-QUEUEPRIO's limit of FACTORY_MAX_ACTIVE issues in development, which this change must keep ('as today'). Problem: a launched issue only gets a stage label once its run reaches `set_stage_label`. Until then, `inFactoryIssues` leaves it out of `issues`, so it is never in `decisions`. That means `freeSlots(decisions, max)` (line 801) still counts its place as free. `recentlyLaunched` only drops the issue itself from the candidates, so the next candidate is launched into that place. Before this change, the `ai-dev` label put the issue in `issues`, and `decide` returned 'launched, waiting for the run to start' with busy=true. This happens whenever a dispatched run stays queued past the next pass: for example, the only self-hosted FACTORY_RUNNER is busy, GitHub runners are backed up, or the setup steps before the first stage label are slow. With maxActive=1, two or more issues then run at once and each costs 5-15 USD. Suggested fix: count as busy every candidate that `recentlyLaunched` skips because of a run that is not completed or because of its grace window, and compute those before `free`. For example, build the in-factory decisions, then subtract from `free` the open issues that have no stage label and a non-completed or recent factory run. Then add a test with maxActive=1, a launched #120 whose run is still `queued` and has no stage label, and a second ready candidate #121. The second pass must not dispatch #121.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "core/bin/factory.sh",
+    "line": 860,
+    "category": "simplify",
+    "body": "Duplicated magic string: the literal `ai-dev` PR title prefix now appears here and at line 363, where it used to come from one setting (FACTORY_LABEL). Name it once (for example a `PR_TITLE_PREFIX` constant in lib.sh) and use it in both places.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 53,
+    "category": "simplify",
+    "body": "The stage-label rule is written twice, in jq in lib.sh `in_factory` and in JS here (`isStageLabel`), and the two copies read the same env defaults. Any change to the label vocabulary now needs both edited (shotgun surgery). The duplication is hard to avoid across bash and node, so at least cross-reference the two in comments and cover them with one shared test case.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 674,
+    "category": "readability",
+    "body": "`launchIssue` calls `execFileSync` directly with its own stdio and encoding options instead of the file's `gh()` helper, and `ensureLabel` (removed in this diff) did the same. Add a `gh` option or a small `tryGh` helper so the error handling lives in one place. The return value (null or an error string) is also a mixed-purpose result that main() stores on the launch as `l.failed`. Returning `{ ok, error }`, or keeping `failed` out of the launch object, would be clearer.",
+    "axis": "standards",
+    "id": "R1-04"
+  },
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 862,
+    "category": "readability",
+    "body": "`l.failed = launchIssue(...)` mutates the launch plan object to carry the outcome through to the report lines. Keep results in a separate list (a Map or an array of outcomes) so the plan stays a plain value.",
+    "axis": "standards",
+    "id": "R1-05"
+  }
+]
