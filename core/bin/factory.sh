@@ -1297,6 +1297,18 @@ close_split_parent() {
 
 # ---- main loop ----
 
+# run_before_hook <stage>: the project's hook before a stage, inside the first attempt's group but not part of its
+# duration: the attempt's start is unknown while the hook runs (a failing hook ends the run with no duration) and is
+# the time the hook returns.
+run_before_hook() {
+  declare -F "hook_before_$1" >/dev/null || return 0
+  runsum_restart -
+  progress_restart "$1" hold
+  run_hook before "$1"
+  runsum_restart
+  progress_restart "$1"
+}
+
 # A stage this version does not know (renamed by an update, or edited by hand) stops the run before it changes
 # anything, with what to do.
 stage=$(state_get stage)
@@ -1322,7 +1334,7 @@ while :; do
   esac
   set_stage_label "$stage"
   group_open "$stage" 1 # its retries open their own groups (run_stage, stage_implement); each marks it running
-  run_hook before "$stage"
+  run_before_hook "$stage"
   "stage_$stage"
   RUNSUM_AT=$(runsum_now) # the end of the stage's gate: the hooks after it are not part of its duration
   run_hook after "$stage"
