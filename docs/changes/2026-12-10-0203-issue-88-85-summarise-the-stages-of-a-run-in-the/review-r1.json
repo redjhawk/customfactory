@@ -1,0 +1,50 @@
+[
+  {
+    "file": "core/bin/factory.sh",
+    "line": 1328,
+    "category": "bug",
+    "body": "FR-RUNSUMMARY-003 (\"for the attempt at which the run stopped, the state and failure reason of FR-PROGRESS-009\") and FR-RUNSUMMARY-006 (\"the attempt in progress shows ❌ error\"). The main loop closes the row with `runsum_end ✅` before `run_hook after \"$stage\"` and `progress_stage_end`. If the after hook (a project's `hook_after_<stage>`) or `progress_stage_end` fails under `set -e`, the EXIT trap's `runsum_stop_reason error` finds no open row. The table then shows the stage as `✅` and has no `❌ error` row, while `progress_stop error` in the same trap still finds the stage `running` in the comment and marks it `❌ <stage> error`. The table and the comment disagree, and the table hides the step where the run failed. Fix: record the gate's end in RUNSUM_AT as now, but close the row only after `progress_stage_end` (move `runsum_end ✅` there and pass it RUNSUM_AT's time). A crash in the after hook then closes the still-open row as `❌ error`, with the gate's end as its time or the crash time. Add a case to tests/run-summary.test.sh next to TC-012 with a failing `hook_after_tests`.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "core/bin/lib.sh",
+    "line": 54,
+    "category": "spec",
+    "body": "FR-RUNSUMMARY-004 and the issue's decision rule 1 say \"Duration is wall-clock time from the start of the stage's agent to the end of its gate\". The technical spec (line 32) also says \"hooks are not counted\". But the attempt's start is taken in `group_open`, and for attempt 1 the main loop calls `group_open \"$stage\" 1` before `run_hook before \"$stage\"` (factory.sh:1324-1325). Every attempt-1 row and comment duration therefore includes the project's before hook and all of the stage function's work before its agent starts. Retries (run_stage, stage_implement) do not run the before hook, so attempts of the same stage are measured differently. A project with a slow `hook_before_<stage>` (for example one that starts services) sees inflated durations. Fix: in the main loop, call `run_hook before` before `group_open`, or start the row after the hook. If the hook must stay inside the group, state that in the technical spec and in WORKFLOW.md, which today says the duration runs \"from the start of its agent (its log group)\".",
+    "axis": "spec",
+    "id": "R1-02"
+  },
+  {
+    "file": "core/bin/runsummary.sh",
+    "line": 45,
+    "category": "simplify",
+    "body": "Speculative generality: runsum_end takes an optional `[end]` argument (`${2-$(runsum_time)}`) that no caller passes (only one-argument calls in factory.sh and runsum_stop). Drop the parameter and its doc mention; use `$(runsum_time)` directly.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "core/bin/factory.sh",
+    "line": 159,
+    "category": "simplify",
+    "body": "Duplicated code: the INT/TERM trap calls `runsum_end \"❌ error\"` and then `runsum_write`, which itself starts with `runsum_end \"❌ error\"` (runsummary.sh:85). The explicit call in the trap is redundant; remove it.",
+    "axis": "standards",
+    "id": "R1-04"
+  },
+  {
+    "file": "core/bin/runsummary.sh",
+    "line": 14,
+    "category": "readability",
+    "body": "Mysterious coupling: `runsum_now` returns the global RUNSUM_AT whenever it is set, and progress.sh's progress_update also reads the clock through runsum_now. The ‘gate end’ override therefore silently changes every clock reading, including those of the progress comment. Consider a separate explicit argument/variable for the stage end instead of overloading the clock function.",
+    "axis": "standards",
+    "id": "R1-05"
+  },
+  {
+    "file": "core/bin/runsummary.sh",
+    "line": 83,
+    "category": "nit",
+    "body": "The `GITHUB_ACTIONS=true` test is repeated here instead of reusing `runsum_active` (which additionally needs LOG_DIR). Two slightly different activity conditions are easy to let drift; a single predicate (or a short comment on why runsum_write differs) would help.",
+    "axis": "standards",
+    "id": "R1-06"
+  }
+]

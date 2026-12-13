@@ -25,7 +25,7 @@ Today an issue in the factory shows only its `factory:<stage>` label, and a stop
   | stopped waiting for the owner | `⏸ <stage>` |
   | skipped | `~~<stage>~~` followed by its skip reason |
 
-  `<stage>` is the stage's name as in the stage table of the workflow; `<a>` and `<r>` are the attempt and round of its stage group name (FR-LOGGROUP-002).
+  `<stage>` is the stage's name as in the stage table of the workflow; `<a>` and `<r>` are the attempt and round of its stage group name (FR-LOGGROUP-002). A passed, failed or stopped line also shows the stage's duration in parentheses right after `<stage>`, for example `❌ implement (12m) gate failed` (FR-RUNSUMMARY-010, `docs/specifications/run-summary/functional.md`).
 
 ## Scope
 

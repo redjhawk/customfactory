@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.15.0 — 2026-12-13
+
+### Changes
+
+- Every factory run in GitHub Actions writes a run summary on its summary page when it ends, also when it stops, fails or crashes: the table `Stages of #<issue>` with one row per stage attempt the run executed (Stage, Attempt, Round, Result, Duration, Log). Results: ✅, `❌ gate failed`, `❌ blocked`, `❌ usage limit`, `❌ error`, ⏸. The Log cell links to the run's page, where the `Factory` step holds that attempt's group. A run that ends before any stage writes `No stage ran in this run.` Local runs write no summary; a summary that cannot be written is logged on one line and never changes the run's outcome.
+- The progress comment shows each finished stage's duration: `✅ tests (4m)`, `❌ implement (12m) gate failed`, `⏸ spec (3m)`. A duration runs from the start of the stage's agent to the end of its gate, summed over its attempts and across runs; it reads `45s`, `12m` or `1h 05m`. A stage whose duration is unknown (a comment written by an earlier version, a run killed without a trap) shows none.
+
 ## 0.14.0 — 2026-12-12
 
 ### Changes

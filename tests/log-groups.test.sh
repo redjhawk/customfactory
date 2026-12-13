@@ -5,7 +5,7 @@ set -euo pipefail
 # The tests build their own repositories: a FACTORY_HOME exported by a factory run (its own config.sh) must not leak into them.
 unset -v FACTORY_HOME
 # These tests choose GitHub Actions or not per run; the runner of the tests may be GitHub Actions itself.
-unset -v GITHUB_ACTIONS
+unset -v GITHUB_ACTIONS GITHUB_STEP_SUMMARY
 
 ROOT=$(cd -- "$(dirname -- "$0")/.." && pwd)
 WORK=${LG_WORK:-$(mktemp -d)}; [ -n "${LG_WORK:-}" ] || trap 'rm -rf "$WORK"' EXIT; mkdir -p "$WORK"
