@@ -45,3 +45,7 @@ The cause is fixed on main: docs/*.md is now in FACTORY_CODE_PATHS (PR #131). Re
 
 Resolved the merge conflict with main on ai-dev/issue-88 (release renumbered 0.15.0). Resume the implementation: the only failing checks left are the two TC-025 lines in docs/OPERATING.md, which the developer can now edit.
 
+### redjhawk at 2026-12-13T08:41:27Z
+
+Restored the test files merged from main and relocked them in a commit with the factory's merge subject (c38e371), so the test reference now includes main's tests. Resume the implementation: the docs change is already on the branch.
+
