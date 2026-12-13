@@ -25,3 +25,15 @@ Non-blocking review findings. Issues were opened only for those with a named con
 **Problem:** `core/bin/supervisor.mjs:862` mutates each launch plan with `l.failed = launchIssue(...)`.
 
 **Suggested work:** collect the outcomes in a separate Map (issue number → error) and read that Map when building the report lines (line 867). Do this together with the `{ ok, error }` change from R1-04.
+
+## R2-02 Problem:** `freeSlots(decisions, maxActive)` in `core/bin/supervisor.mjs:280` is no longer
+
+**Problem:** `freeSlots(decisions, maxActive)` in `core/bin/supervisor.mjs:280` is no longer called. main() computes `Math.max(0, max - busy)` inline at line 807, and the function's doc comment no longer describes the count.
+
+**Suggested work:** make `freeSlots` take the busy count (decisions plus recently launched issues) and call it from main(), or remove it and its test in `tests/supervisor.test.mjs:208`.
+
+## R2-03 Problem:** in `core/bin/supervisor.mjs:809`, when no place is free, the report's `left` ho
+
+**Problem:** in `core/bin/supervisor.mjs:809`, when no place is free, the report's `left` holds only `fresh.skipped`. When a place is free (line 828), it also holds `listed.skipped` (hold and label skips) and is sorted.
+
+**Suggested work:** build `left` the same way in both branches, for example `[...listed.skipped, ...fresh.skipped]` sorted by number, adding `plan.left` only when a plan was made.
