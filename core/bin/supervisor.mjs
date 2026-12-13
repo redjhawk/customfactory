@@ -23,7 +23,9 @@
 // :could or :wont; use cases of a request without a launchable priority are not launched. The queue goes by the
 // request's priority, then the request's sub-issue order, then a Claude agent that orders the candidates (bugs that
 // block, dependencies, size, age). One request at a time: use cases of another request wait until the request in
-// focus has no issue left in the factory (FACTORY_QUEUE_BY_REQUEST=off: no).
+// focus has no issue left in the factory (FACTORY_QUEUE_BY_REQUEST=off: no). The factory's own work belongs to an AI
+// request (type:ai-request), a request with the priority the factory gave it at creation, which the owner may change:
+// a base bug goes ahead of everything, and at the same priority owner requests go before AI requests.
 // Before it relaunches anything, a probe agent checks that the runner can run agents with Bash. When it
 // cannot, one factory-infra issue says so and nothing is relaunched; the issue is closed once the probe
 // passes. The supervisor itself never edits code: it comments, labels, and opens or closes the infra issue.
@@ -57,7 +59,11 @@ export const REPAIRED = new Set(['gate', 'blocked-env']);
 // Open issues with one of these labels, or with a factory:* label (it has been in the factory), are not launched.
 // type:request is the owner's request, a parent: the factory develops its use cases (its sub-issues), not it.
 export const REQUEST_LABEL = 'type:request';
-export const EXCLUDED_LABELS = [LABEL, HOLD_LABEL, INFRA_LABEL, UPDATE_LABEL, REQUEST_LABEL, 'question', 'wontfix', 'duplicate', 'invalid'];
+// type:ai-request is a request the factory opened for its own work (a base bug, a follow-up of no open request): the
+// owner may change its priority, the factory never does. Like an owner request, it is a parent and never launched.
+export const AI_REQUEST_LABEL = 'type:ai-request';
+export const BASE_BUG_LABEL = 'base-bug';
+export const EXCLUDED_LABELS = [LABEL, HOLD_LABEL, INFRA_LABEL, UPDATE_LABEL, REQUEST_LABEL, AI_REQUEST_LABEL, 'question', 'wontfix', 'duplicate', 'invalid'];
 // Triage labels that say an issue is not ready for an agent (the vocabulary of mattpocock/skills' triage).
 // FACTORY_QUEUE_SKIP_LABELS adds more; FACTORY_QUEUE_LABEL, when set, is required (e.g. ready-for-agent).
 export const TRIAGE_SKIP_LABELS = ['ready-for-human', 'needs-info', 'needs-triage'];
@@ -355,63 +361,95 @@ export function gateByPriority(candidates, requestOf, requestLabels) {
 export function planQueue({ candidates, requestOf, requestLabels, inFactory, blockers, byRequest }) {
   const gate = gateByPriority(candidates, requestOf, requestLabels);
   const deps = unblocked(gate.candidates, blockers);
+  const isAi = (r) => r != null && requestLabels(r).includes(AI_REQUEST_LABEL);
+  // A base bug is the work of an AI request labelled base-bug; requestLabels gives the labels of an issue in the factory.
+  const candidateLabels = new Map(candidates.map((i) => [i.number, i.labels]));
+  const isBaseBug = (n) => (candidateLabels.get(n) ?? requestLabels(n)).includes(BASE_BUG_LABEL) && isAi(requestOf(n));
   let ready = deps.ready;
   let held = [];
   let focus = null;
   if (byRequest) {
     const rankOfRequest = (r) => priorityOf(requestLabels(r)).rank;
-    ({ ready, held, focus } = requestFocus(ready, inFactory, requestOf, rankOfRequest));
+    ({ ready, held, focus } = requestFocus(ready, inFactory, requestOf, rankOfRequest, isAi, isBaseBug));
   }
+  const kinds = new Map(ready.map((i) => [i.number,
+    isBaseBug(i.number) ? 'base-bug' : isAi(requestOf(i.number)) ? 'ai-request' : 'owner']));
   const left = [...gate.excluded, ...deps.blocked, ...held].sort((a, b) => a.number - b.number);
-  return { candidates: ready, left, notes: gate.notes, ranks: gate.ranks, focus };
+  return { candidates: ready, left, notes: gate.notes, ranks: gate.ranks, focus, kinds };
 }
 
 /**
- * Launch order: the priority of the candidate's request (ranks; issues of no request last), then its place in its
- * request's sub-issue list, then the agent's ranking (numbers that are not candidates are ignored), then age.
+ * Launch order: base bugs first; then the priority of the candidate's request (ranks; issues of no request last), then
+ * owner requests' candidates before AI requests', then its place in its request's sub-issue list, then the agent's
+ * ranking (numbers that are not candidates are ignored), then age. kinds: planQueue's 'base-bug'|'ai-request'|'owner'.
  */
-export function launchQueue(candidates, ranking = [], order = new Map(), ranks = new Map()) {
+export function launchQueue(candidates, ranking = [], order = new Map(), ranks = new Map(), kinds = new Map()) {
   const rank = new Map();
   for (const n of ranking ?? []) if (!rank.has(n)) rank.set(n, rank.size);
+  const base = (i) => (kinds.get(i.number) === 'base-bug' ? 0 : 1);
   const prio = (i) => ranks.get(i.number) ?? 3;
+  const ai = (i) => (kinds.get(i.number) === 'ai-request' ? 1 : 0);
   const pos = (i) => rank.get(i.number) ?? Infinity;
   const place = (i) => order.get(i.number) ?? Infinity;
-  return [...candidates].sort((a, b) => prio(a) - prio(b) || place(a) - place(b) || pos(a) - pos(b) ||
-    a.createdAt.localeCompare(b.createdAt) || a.number - b.number);
+  return [...candidates].sort((a, b) => base(a) - base(b) || prio(a) - prio(b) || ai(a) - ai(b) || place(a) - place(b) ||
+    pos(a) - pos(b) || a.createdAt.localeCompare(b.createdAt) || a.number - b.number);
 }
 
-/** The summary lines of the open AI requests: `ai-request #N: <priority>, set by the factory|owner`. */
-export function aiRequestLines(issues) { // eslint-disable-line no-unused-vars
-  return []; // not implemented
-}
-
-/** The queue for the summary: `#N (must)`,`#N (should)`, `#N (could)`, or `#N` for an issue of no request. */
-export function formatQueue(queue, ranks) {
+/**
+ * The queue for the summary: `#N (must)`, `#N (should)`, `#N (could)`, `#N (should, ai-request)` for the work of an
+ * AI request, `#N (base bug)`, or `#N` for an issue of no request.
+ */
+export function formatQueue(queue, ranks, kinds = new Map()) {
   const names = Object.keys(PRIORITY_RANKS);
-  return queue.map((i) => (ranks.has(i.number) ? `#${i.number} (${names[ranks.get(i.number)]})` : `#${i.number}`)).join(', ');
+  return queue.map((i) => {
+    if (kinds.get(i.number) === 'base-bug') return `#${i.number} (base bug)`;
+    if (!ranks.has(i.number)) return `#${i.number}`;
+    const ai = kinds.get(i.number) === 'ai-request' ? ', ai-request' : '';
+    return `#${i.number} (${names[ranks.get(i.number)]}${ai})`;
+  }).join(', ');
+}
+
+// The priority the factory gave an AI request, written in its body when it opened it (core/bin/lib.sh).
+const FACTORY_PRIORITY_RE = /<!-- factory-priority: (\w+) -->/;
+const STATE_NAMES = { none: WHY.none, conflict: WHY.conflict };
+
+/**
+ * One summary line per open AI request, by number: `ai-request #N: <priority>, set by the factory|the owner`. The
+ * factory set it when its only priority label is the one its body's marker records; any other case is the owner's.
+ */
+export function aiRequestLines(open) {
+  return open.filter((i) => i.labels.includes(AI_REQUEST_LABEL)).sort((a, b) => a.number - b.number).map((i) => {
+    const { state } = priorityOf(i.labels);
+    const given = FACTORY_PRIORITY_RE.exec(i.body ?? '')?.[1];
+    const labels = i.labels.filter(isPriorityLabel);
+    const byFactory = given != null && labels.length === 1 && labels[0] === `priority:${given}`;
+    return `ai-request #${i.number}: ${STATE_NAMES[state] ?? state}, set by ${byFactory ? 'the factory' : 'the owner'}`;
+  });
 }
 
 /**
  * One request at a time: the factory finishes a request's use cases before it starts another request's. The request
  * in focus is, among the requests with an issue in the factory (open, factory label, no factory-hold) and a launchable
  * priority, the one with the highest priority, then the lowest number; else the same among the candidates' requests.
- * Candidates of other requests wait; candidates that belong to no request (base bugs, loose issues) are never held.
- * requestOf(number) gives the request an issue belongs to (its parent, or its parent's parent for a technical task),
- * or null; rankOfRequest(r) its rank (0 must, 1 should, 2 could) or null. inFactory: numbers of the open issues in
- * the factory. Returns { ready, held: [{number, why}], focus }.
+ * At the same priority an owner request goes before an AI request (isAi(r)). Candidates of other requests wait;
+ * candidates that belong to no request (loose issues) and base bugs (isBaseBug(number)) are never held, and a base bug
+ * never puts its AI request in focus. requestOf(number) gives the request an issue belongs to (its parent, or its
+ * parent's parent for a technical task), or null; rankOfRequest(r) its rank (0 must, 1 should, 2 could) or null.
+ * inFactory: numbers of the open issues in the factory. Returns { ready, held: [{number, why}], focus }.
  */
-export function requestFocus(candidates, inFactory, requestOf, rankOfRequest) {
-  const ranked = (rs) => rs.filter((r) => r != null && rankOfRequest(r) != null);
-  const first = (rs) => rs.reduce((best, r) => (best == null || rankOfRequest(r) < rankOfRequest(best) ||
-    (rankOfRequest(r) === rankOfRequest(best) && r < best) ? r : best), null);
-  const started = ranked(inFactory.map(requestOf));
-  const waiting = ranked(candidates.map((i) => requestOf(i.number)));
+export function requestFocus(candidates, inFactory, requestOf, rankOfRequest, isAi = () => false, isBaseBug = () => false) {
+  const ranked = (ns) => ns.filter((n) => !isBaseBug(n)).map(requestOf).filter((r) => r != null && rankOfRequest(r) != null);
+  const key = (r) => [rankOfRequest(r), isAi(r) ? 1 : 0, r];
+  const before = (a, b) => { const [x, y] = [key(a), key(b)]; return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; };
+  const first = (rs) => rs.reduce((best, r) => (best == null || before(r, best) < 0 ? r : best), null);
+  const started = ranked(inFactory);
+  const waiting = ranked(candidates.map((i) => i.number));
   const focus = started.length ? first(started) : first(waiting);
   const ready = [];
   const held = [];
   for (const i of candidates) {
     const r = requestOf(i.number);
-    if (r == null || r === focus) ready.push(i);
+    if (r == null || r === focus || isBaseBug(i.number)) ready.push(i);
     else held.push({ number: i.number, why: `request #${focus} comes first (this is #${r}'s)` });
   }
   return { ready, held, focus };
@@ -651,7 +689,8 @@ function openIssues(repo) {
 }
 
 /**
- * requestOf(number) for planQueue: the parent when it is a type:request, else the parent's parent when that is one.
+ * requestOf(number) for planQueue: the parent when it is a request (type:request or type:ai-request), else the
+ * parent's parent when that is one.
  * requestOf.labels(r) gives an issue's labels ([] when they cannot be read).
  */
 export function requestLookup(repo, open) {
@@ -674,7 +713,7 @@ export function requestLookup(repo, open) {
     }
     return labels.get(n);
   };
-  const isRequest = (n) => labelsOf(n).includes(REQUEST_LABEL);
+  const isRequest = (n) => labelsOf(n).some((l) => l === REQUEST_LABEL || l === AI_REQUEST_LABEL);
   const requestOf = (n) => {
     const p = parentOf(n);
     if (p == null) return null;
@@ -747,9 +786,12 @@ function main() {
   let left = [];
   let notes = [];
   let ranks = new Map();
+  let kinds = new Map();
+  let aiLines = [];
   const requestOrder = new Map();
   if (free > 0) {
     const open = openIssues(repo);
+    aiLines = aiRequestLines(open);
     const listed = launchCandidates(open, trusted);
     const requestOf = requestLookup(repo, open);
     const inFactory = issues.filter((i) => !i.labels.some((l) => l.name === HOLD_LABEL)).map((i) => i.number);
@@ -757,6 +799,7 @@ function main() {
       blockers: blockersOf(repo, open), byRequest: (process.env.FACTORY_QUEUE_BY_REQUEST ?? '').trim() !== 'off' });
     candidates = plan.candidates;
     ranks = plan.ranks;
+    kinds = plan.kinds;
     notes = plan.notes;
     // Issue numbers are unique, so the places of every request's sub-issues fit in one map.
     const requests = new Set(candidates.map((i) => requestOf(i.number)).filter((r) => r != null));
@@ -783,12 +826,12 @@ function main() {
   let launches = [];
   if (candidates.length > 0) {
     const ranking = candidates.length > 1 ? rank(candidates, process.env.FACTORY_RANK_MODEL || 'claude-sonnet-5-5') : null;
-    const queue = launchQueue(candidates, ranking?.order, requestOrder, ranks);
+    const queue = launchQueue(candidates, ranking?.order, requestOrder, ranks, kinds);
     launches = queue.slice(0, free).map((i) => ({ issue: i.number, labels: i.labels,
       why: ranking?.reasons.get(i.number) ?? (candidates.length === 1 ? 'it is the only candidate'
         : ranking ? 'it is next in the queue' : 'the ranking failed, so the queue goes by age'),
       next: queue.slice(free).map((x) => x.number) }));
-    queueLine += `; order ${formatQueue(queue, ranks)}${ranking || candidates.length === 1 ? '' : ' (by age)'}`;
+    queueLine += `; order ${formatQueue(queue, ranks, kinds)}${ranking || candidates.length === 1 ? '' : ' (by age)'}`;
   }
 
   for (const d of decisions) {
@@ -801,7 +844,7 @@ function main() {
 
   const lines = [`supervisor ${now}${dryRun ? ' (dry run)' : ''}, ${probeLine}`,
     ...decisions.map((d) => `#${d.issue}\t${d.action}\t${d.busy ? 'busy' : 'free'}\t${d.reason ?? ''}\t${d.why}`),
-    queueLine, ...launches.map((l) => `#${l.issue}\tlaunch\t${l.why}`),
+    queueLine, ...aiLines, ...launches.map((l) => `#${l.issue}\tlaunch\t${l.why}`),
     ...left.map((l) => `#${l.number}\tnot launched\t${l.why}`), ...notes.map((l) => `#${l.number}\tnote\t${l.why}`)];
   console.log(lines.join('\n'));
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\`\`\`\n${lines.join('\n')}\n\`\`\`\n`);
