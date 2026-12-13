@@ -1,0 +1,113 @@
+# The factory's own work opened as AI requests in the owner's priority queue
+
+## Purpose
+
+The factory opens issues of its own: base bugs, review follow-ups and split sub-issues. Since #90 the supervisor launches only the use cases of a request with a priority, but a follow-up can outlive the request it came from (follow-up #76 of the closed loose bug #67): nothing places it in the queue. Every piece of work the factory opens must belong to a request: the owner's, or an **AI request** the factory opens itself with a priority the owner can change, behind the owner's own requests of the same priority. Use case 2 of #89 (issue #91).
+
+## Actors
+
+- **Owner**: reads and relabels the priority of AI requests, reads the supervisor's summary or runs `factory supervise --dry-run`.
+- **Factory**: during a run, opens base bugs, review follow-ups (triage) and split sub-issues.
+- **Supervisor**: on each pass, chooses the request in focus and orders the candidates, as specified in `supervisor-queue-priority` (FR-QUEUEPRIO), with the rules below.
+
+## Definitions
+
+- **AI request**: an issue labelled `type:ai-request`, opened by the factory to hold one piece of its own work. Its **work** is its sub-issue, labelled `type:technical`. The factory never develops the AI request itself.
+- **Owner request**: an issue labelled `type:request` and not `type:ai-request`.
+- **Request**: an owner request or an AI request. Every rule of FR-QUEUEPRIO about requests (candidates, `no priority`, `priority won't`, conflicting priority labels, the request in focus, the queue order, the summary reasons) applies to AI requests as to owner requests, except where this specification says otherwise.
+- **The request of an issue**: the open request the issue is a sub-issue of, directly or through any number of parent issues (a use case, a technical task, a split sub-issue). An issue under no open request **belongs to no open request**.
+- **Base bug**: the issue the factory opens when the tests fail on the base branch, labelled `base-bug`; the change that found it waits for it to be closed, as today.
+- **Factory priority**: the priority label the factory gave an AI request when it opened it.
+
+## Scope
+
+- Where the factory places each issue it opens (as the sub-issue of an existing issue, or as the work of a new AI request), and the labels it gives them.
+- The priority the factory gives an AI request when it opens it.
+- The order of the supervisor queue and the choice of the request in focus between owner requests, AI requests and base bugs.
+- The summary lines (and `--dry-run`) about AI requests.
+- The documentation of these rules and a `CHANGELOG.md` entry.
+
+## Exclusions
+
+- Removing the factory label `ai-dev` from the process (#92).
+- Converting issues the factory opened before this change (#94): an open `base-bug` issue that is not the work of an AI request is still waited for and reused as today.
+- Closing AI requests: like owner requests, the factory leaves them open; the owner closes them.
+- Issues the owner opens outside a request (loose issues): unchanged from FR-QUEUEPRIO.
+- The work of an AI request is opened by the factory only; an AI request is never split into use cases.
+
+## Behaviour
+
+### Where the factory opens its work
+
+- **Follow-up of an issue that belongs to an open request**: when the triage opens a follow-up of the issue in development and that issue belongs to an open request, the follow-up is opened as today: a `type:technical` sub-issue of the issue in development, with no priority label. It counts for that request and follows its priority. No AI request is opened.
+- **Follow-up of an issue that belongs to no open request** (a loose issue, an issue whose request is closed, or whose request cannot be read): the factory opens a new AI request for it, and the follow-up as a `type:technical` sub-issue of that AI request. One AI request per follow-up.
+- **Base bug**: when the factory opens a base bug, it opens an AI request for it, and the base bug as a `type:technical` sub-issue of that AI request. The base bug keeps the `base-bug` label and gets the factory label at once, as today; the AI request carries neither. While a base bug is open, another change that finds the base branch failing waits for that base bug, and no second AI request is opened.
+- **Split sub-issue**: opened as today, as a sub-issue of the issue it splits, with no priority label. It belongs to the request of that issue. No AI request is opened for it.
+- A resumed or repeated run never opens a second AI request for the same follow-up or the same base bug.
+
+### What an AI request looks like
+
+- Labels: `type:ai-request` and exactly one priority label, its factory priority. No other label of the factory (not the factory label, not `base-bug`, not `type:technical`).
+- Title: the title of its work.
+- Body: that the factory opened it, why (base bug, or the review finding with its pull request and the issue it came from), its work issue, the factory priority given and the rule that gave it, and that the owner may change the priority label.
+- The factory creates the labels `type:ai-request`, `priority:must`, `priority:should` and `priority:could` when they are missing, and leaves existing labels as they are.
+
+### The factory priority
+
+- `priority:must` for an AI request whose work blocks an issue in the factory: a base bug.
+- `priority:should` for a follow-up the triage judges to be a bug (behaviour that will go wrong).
+- `priority:could` for a follow-up the triage judges to be an improvement or documentation, and for a follow-up the triage does not judge.
+- The factory adds the priority label only when it opens the AI request. It never adds, removes or changes a priority label afterwards, on any issue: an AI request whose label the owner changed or removed keeps the owner's choice at every later pass.
+- Use cases, technical tasks, base bugs, follow-ups and split sub-issues never get a priority label from the factory.
+
+### Queue order and focus
+
+- **Base bugs first**: a base bug that is a candidate comes before every other candidate, whatever the priority of its AI request (`must`, `should` or `could`). It is never held by the request in focus, and its AI request never becomes the request in focus. A base bug whose AI request has the priority `wont`, no priority or conflicting priority labels is not launched, with the reason of FR-QUEUEPRIO.
+- **The request in focus**: chosen as in FR-QUEUEPRIO-008 and 009 (highest priority first), and at the same priority an owner request before an AI request, then the lowest number.
+- **The queue**: after base bugs, candidates are ordered by their request's priority (must, should, could), then owner requests' candidates before AI requests' candidates, then the place in the request's sub-issue list, then the ranking agent's order, then age. The ranking agent never moves a candidate ahead of one that comes before it by these rules.
+- Candidates of no request still come after every candidate of a request (FR-QUEUEPRIO-012).
+
+### The summary
+
+- For each open AI request, the summary has one line with its number, its priority (`must`, `should`, `could`, `wont`, `no priority` or `conflicting priority labels`) and who set it: `set by the factory` when its only priority label is its factory priority, `set by the owner` otherwise. For example `ai-request #131: should, set by the factory`.
+- The queue line shows a candidate of an AI request with its priority and `ai-request`, for example `#132 (should, ai-request)`, and a base bug as `base bug`, for example `#133 (base bug)`.
+- The work of an AI request that is not launched is listed on a `not launched` line with its reason, as in FR-QUEUEPRIO (for example `priority won't`).
+- These lines appear when the queue lines appear (FR-QUEUEPRIO), including with `factory supervise --dry-run`, which opens, labels and comments nothing.
+
+## Failure flows
+
+- The AI request cannot be opened (GitHub refuses, network): for a base bug, the run stops as today when the base bug cannot be opened, saying the AI request could not be opened; for a follow-up, the failure is recorded in the change's follow-ups file as today for a follow-up issue that could not be opened, and the run goes on.
+- The AI request is opened but its work cannot be opened: the failure is reported as above; the AI request stays open with no work and is never in focus (FR-QUEUEPRIO-010).
+- The work cannot be linked as a sub-issue of its AI request: logged, as today for any sub-issue link; the work's body says `Part of #<AI request>`.
+- A label cannot be created: the issue is opened with the labels that exist; the summary then shows its AI request as `no priority` if the priority label is missing.
+
+## Requirements
+
+- **FR-AIREQ-001**: When the triage opens a follow-up of an issue that belongs to an open request, the follow-up is a `type:technical` sub-issue of the issue in development, carries no priority label, and no AI request is opened.
+- **FR-AIREQ-002**: When the triage opens a follow-up of an issue that belongs to no open request, the factory opens one new issue labelled `type:ai-request` for it, and the follow-up as a `type:technical` sub-issue of that AI request.
+- **FR-AIREQ-003**: When the factory opens a base bug, it opens an AI request for it, and the base bug, labelled `base-bug`, `type:technical` and the factory label, as a sub-issue of that AI request; the AI request carries neither `base-bug` nor the factory label.
+- **FR-AIREQ-004**: A split sub-issue is opened as a sub-issue of the issue it splits, carries no priority label, and no AI request is opened for it; it belongs to the request of the issue it splits.
+- **FR-AIREQ-005**: Resuming or repeating a run never opens a second AI request for the same follow-up or base bug; while a base bug is open, no other base bug or AI request for a base bug is opened.
+- **FR-AIREQ-006**: An AI request opened by the factory carries `type:ai-request` and exactly one priority label: `priority:must` for a base bug, `priority:should` for a follow-up the triage judges a bug, `priority:could` for a follow-up judged an improvement or documentation or not judged.
+- **FR-AIREQ-007**: An AI request's title is its work's title, and its body says that the factory opened it, why, its work issue, the priority given with its rule, and that the owner may change the priority label.
+- **FR-AIREQ-008**: The factory creates the labels `type:ai-request`, `priority:must`, `priority:should` and `priority:could` when missing, and does not modify existing labels.
+- **FR-AIREQ-009**: The factory adds a priority label only to an AI request, only when opening it, and never adds, removes or changes a priority label on any issue afterwards.
+- **FR-AIREQ-010**: An AI request is never launched itself, and FR-QUEUEPRIO-001 to 016 apply to it and its work as to an owner request and its use cases, except as FR-AIREQ-011 to 013 say.
+- **FR-AIREQ-011**: A base bug that is a candidate, whose AI request has the priority `must`, `should` or `could`, comes before every other candidate in the queue, is never held by the request in focus, and its AI request is never the request in focus.
+- **FR-AIREQ-012**: Between requests of the same priority, an owner request is chosen as the request in focus before an AI request, whatever their numbers.
+- **FR-AIREQ-013**: Among candidates whose requests have the same priority, those of owner requests come before those of AI requests, before the sub-issue place, the ranking agent's order and age are applied.
+- **FR-AIREQ-014**: The summary has one line per open AI request with its number, its priority (or `no priority`, `conflicting priority labels`) and `set by the factory` when its only priority label is the one the factory gave it, `set by the owner` otherwise.
+- **FR-AIREQ-015**: The summary's queue line shows a candidate of an AI request as `#N (<priority>, ai-request)` and a base bug as `#N (base bug)`.
+- **FR-AIREQ-016**: `factory supervise --dry-run` prints the AI request lines and the queue line of FR-AIREQ-014 and 015, and opens, labels and comments nothing.
+- **FR-AIREQ-017**: `core/docs/WORKFLOW.md`, `docs/OPERATING.md` and `docs/GLOSSARY.md` describe the `type:ai-request` type, when the factory opens one, the priority it gives, that the owner may change it and the factory never does, and the order against owner requests and base bugs; `CHANGELOG.md` has an entry for the change.
+
+## Acceptance criteria
+
+- Owner request #118 `priority:must` with a ready use case, and base bug #133 (work of AI request #131, `priority:must`) a candidate → #133 comes first in the queue.
+- Owner request #118 `priority:should` and AI request #131 `priority:should`, both with a ready candidate and nothing in the factory → #118 is in focus; #131's work is listed `request #118 comes first`.
+- AI request #131 opened `priority:should`; the owner relabels it `priority:could` → its work waits behind every `should` request's candidates; the next supervisor pass leaves the label `priority:could`, and the summary shows `ai-request #131: could, set by the owner`.
+- The owner relabels AI request #131 `priority:wont` → `factory supervise --dry-run` lists its work as not launched with `priority won't`.
+- The triage opens a follow-up of a use case of open request #89 → the follow-up is a `type:technical` sub-issue of that use case, with no priority label; no AI request is opened.
+- The triage opens a follow-up, judged an improvement, of the loose bug #67 after it is closed → a new AI request labelled `type:ai-request` and `priority:could`, holding the follow-up as its `type:technical` sub-issue.
+- The tests fail on the base branch during the run of #140 → an AI request labelled `type:ai-request` and `priority:must` is opened, holding the base bug labelled `base-bug`, `type:technical` and the factory label; #140 waits for the base bug; the summary shows `ai-request #N: must, set by the factory`.
+- A repository without the `type:ai-request` label → the factory creates it when it opens its first AI request.
