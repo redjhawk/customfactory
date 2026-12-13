@@ -18,7 +18,7 @@ gh secret set CLAUDE_CODE_OAUTH_TOKEN -R <owner>/<repo>   # paste the token when
 | Contents | Read and write | pushing the work branches, merging pull requests |
 | Pull requests | Read and write | opening the pull request, posting the review, merging |
 | Issues | Read and write | comments, stage labels, follow-up and base-bug issues, reading issue dependencies; the use cases of `factory tickets` (factory-tickets.yml), created as the owner so that the factory follows their bodies, and their sub-issue links |
-| Actions | Read and write | the supervisor reads the factory's runs and dispatches its own next run; a repair downloads the agents' logs |
+| Actions | Read and write | the supervisor reads the factory's runs, launches an issue by a dispatch of the factory workflow and dispatches its own next run; a repair downloads the agents' logs |
 | Commit statuses | Read | waiting for the pull request's CI before merging (check runs are read with Contents and Pull requests; fine-grained tokens have no Checks permission) |
 | Workflows | Read and write | only for update pull requests that change `.github/workflows/` (see [UPDATING.md](../core/docs/UPDATING.md)) |
 | Metadata | Read | always granted |
@@ -27,7 +27,7 @@ gh secret set CLAUDE_CODE_OAUTH_TOKEN -R <owner>/<repo>   # paste the token when
 gh secret set FACTORY_TOKEN -R <owner>/<repo>
 ```
 
-Why not the workflow's own `GITHUB_TOKEN`: issues created with it are authored by `github-actions`, and the factory never takes instructions from them (factory-tickets.yml fails without `FACTORY_TOKEN` rather than create such issues). Also, comments and labels made with it do not start other workflows, and the factory relies on that (the supervisor relaunches a run with a comment, launches an issue with a label). Runs dispatched with it also ended in `startup_failure` in practice.
+Why not the workflow's own `GITHUB_TOKEN`: issues created with it are authored by `github-actions`, and the factory never takes instructions from them (factory-tickets.yml fails without `FACTORY_TOKEN` rather than create such issues). Also, comments and labels made with it do not start other workflows, and the factory relies on that (the supervisor relaunches a run with a comment). Runs dispatched with it also ended in `startup_failure` in practice.
 
 ## Repository variables
 
@@ -35,7 +35,6 @@ All optional (Settings → Secrets and variables → Actions → Variables):
 
 | Variable | Default | Effect |
 |---|---|---|
-| `FACTORY_LABEL` | `ai-dev` | the label that starts the factory on an issue |
 | `FACTORY_BASE_BRANCH` | `main` | the branch the workflows check out and the factory merges into (keep it equal to `.factory/config.sh`) |
 | `FACTORY_RUNNER` | `ubuntu-latest` | the runner label of the factory's jobs |
 | `FACTORY_MAX_ACTIVE` | `1` | issues in development at a time; `0` stops new launches, keeps relaunches |
@@ -57,7 +56,7 @@ All optional (Settings → Secrets and variables → Actions → Variables):
 
 ## Labels
 
-The factory creates the labels it sets itself: its stage labels (`factory:<stage>`), `type:request`, `type:use-case`, `type:technical`, `base-bug`, and `ai-dev` (`FACTORY_LABEL`, at the supervisor's first launch). Two labels are yours to put on issues, and nothing creates them. Create them once:
+The factory creates the labels it sets itself: its stage labels (`factory:<stage>`), `type:request`, `type:use-case`, `type:technical`, `type:ai-request`, `base-bug`. No label starts a run. Two labels are yours to put on issues, and nothing creates them. Create them once:
 
 ```sh
 gh label create factory:small   --color C2E0C6 --description "Agent factory: no use cases or technical specification"
@@ -86,5 +85,5 @@ gh label create factory:tickets --color 5319E7 --description "Agent factory: spl
 
 1. Run `.factory/core/bin/factory doctor` and fix its errors.
 2. Write an issue with `/factory-request` (or by hand: intention, behaviour, rules, acceptance criteria, feature path).
-3. Add the label `ai-dev` to a use case (`type:use-case`), not to the request that groups them. The `factory` workflow starts; the issue's `factory:<stage>` label shows where it is, and every stop is a comment that says why and what to do.
-4. Answer questions in a comment on the issue: any owner comment resumes the run.
+3. Launch a use case (`type:use-case`), not the request that groups them: give its request a priority and let the supervisor's queue launch it, or dispatch the factory workflow with its number (`gh workflow run factory.yml -f issue=<n>`, or Actions → factory → Run workflow), or run `.factory/core/bin/factory run <n>` locally. No label starts a run. The issue's `factory:<stage>` label shows where it is, and every stop is a comment that says why and what to do.
+4. Answer questions in a comment on the issue: an owner comment on an issue in the factory (a `factory:<stage>` label, no `factory-hold`) resumes the run.
