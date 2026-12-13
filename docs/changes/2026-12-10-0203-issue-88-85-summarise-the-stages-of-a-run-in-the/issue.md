@@ -37,3 +37,7 @@ The owner who opens a factory run in Actions sees on its summary page every stag
 
 ## Comments by trusted authors
 
+### redjhawk at 2026-12-13T07:18:19Z
+
+The cause is fixed on main: docs/*.md is now in FACTORY_CODE_PATHS (PR #131). Resume from implement on the updated base branch.
+
