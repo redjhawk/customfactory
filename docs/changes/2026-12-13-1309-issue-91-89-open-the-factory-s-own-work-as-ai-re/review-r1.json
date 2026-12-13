@@ -1,0 +1,74 @@
+[
+  {
+    "file": "core/bin/factory.sh",
+    "line": 652,
+    "category": "bug",
+    "body": "FR-AIREQ-005: \"Resuming or repeating a run never opens a second AI request for the same follow-up or base bug\" (TC-006 corner case: \"re-run of the same base bug check\"). In `wait_for_base_fix` the AI request is opened first, then the base bug; when `gh issue create` for the base bug fails, the run dies here and the AI request stays open with no work. The only duplicate check is `gh issue list --label base-bug`, so the rerun of the same change finds no base bug and opens a second `priority:must` AI request, and one more on every later rerun. The TC-006 test only reruns after a successful base bug, so it does not cover this. Suggested fix: before opening a new AI request, look for an open `type:ai-request` issue that carries `<!-- factory-priority: must -->` and has no `Work: #` line (or no sub-issue), and reuse it. Another option is to record the AI request number in the change folder before the base bug is created, as `followups.md` does for follow-ups.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "core/bin/factory.sh",
+    "line": 654,
+    "category": "bug",
+    "body": "FR-AIREQ-003: the base bug must be \"a sub-issue of that AI request\". `finish_ai_request \"$ai\" \"$bug\"` runs after `gh issue edit --add-label $FACTORY_LABEL ... || die`. When adding the factory label fails, the run dies before the base bug is linked and before the AI request's body names its work. On the rerun the open base bug is reused and `finish_ai_request` never runs. The supervisor's `requestOf` then finds no parent, so the base bug counts as a loose issue (not `base bug`, not first in the queue, FR-AIREQ-011). Its AI request has no work and shows a `must` line that leads nowhere. Suggested fix: call `finish_ai_request \"$ai\" \"$bug\"` right after the base bug is created and before adding the factory label, which may die.",
+    "axis": "spec",
+    "id": "R1-02"
+  },
+  {
+    "file": "core/bin/lib.sh",
+    "line": 529,
+    "category": "bug",
+    "body": "Failure flows: \"A label cannot be created: the issue is opened with the labels that exist\", and FR-AIREQ-005 (no second AI request). `open_ai_request` retries `gh issue create` without the priority label whenever the first call fails, for any reason, not only for a missing label. A transient failure (a timeout or a 5xx after GitHub has created the issue) therefore opens a second AI request, and that one has no priority label. Its work is then gated as `no priority` and the summary says `set by the owner` although the owner did nothing. Suggested fix: retry without the label only when `priority:$priority` does not exist. Check it with `gh label list --search` or `gh api repos/{owner}/{repo}/labels/priority:$priority` after `ensure_priority_label`, then call `gh issue create` once with the labels that exist.",
+    "axis": "spec",
+    "id": "R1-03"
+  },
+  {
+    "file": "CHANGELOG.md",
+    "line": 11,
+    "category": "spec",
+    "body": "FR-AIREQ-017 and the project rule that the entry \"says what the change does for a project\": the bullet \"The run summary and the stage durations work as in 0.15.1.\" describes nothing this change does and has nothing to do with AI requests. Suggested fix: remove the line. The version step (minor, 0.15.1 → 0.16.0) matches docs/RELEASING.md: this is new behaviour, and no project or change in flight has to act, because labels are created automatically and a missing triage `kind` falls back to `could`. No `### Upgrade notes` section is needed.",
+    "axis": "spec",
+    "id": "R1-04"
+  },
+  {
+    "file": "core/bin/factory.sh",
+    "line": 1087,
+    "category": "simplify",
+    "body": "Repeated switch on the triage kind: priority_for_kind (lib.sh) and kind_rule both branch on the kind, so a new kind needs two edits (shotgun surgery). The three non-bug branches of kind_rule differ only by the kind word. Keep one place that maps kind to priority and rule, or build the rule text from the kind name.",
+    "axis": "standards",
+    "id": "R1-05"
+  },
+  {
+    "file": "core/bin/factory.sh",
+    "line": 1015,
+    "category": "readability",
+    "body": "create_followups grew to about 60 lines with nested branches: the placed=request|ai flag, the section/AI-request resume logic, and an if/else with one-line `{ ...; }` forms on the failure path. Extract the 'open the AI request or reuse the recorded one' step into a helper that prints the parent and AI request, so the loop reads as decide parent, create issue, record.",
+    "axis": "standards",
+    "id": "R1-06"
+  },
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 65,
+    "category": "simplify",
+    "body": "BASE_BUG_LABEL = 'base-bug' repeats the literal that lives in core/bin/factory.sh (BASE_BUG_LABEL) and the same constant pair TYPE_AI_REQUEST / AI_REQUEST_LABEL repeats across shell and Node. This is existing practice for type:request, so leave the AI label as is. The base-bug label has no cross-reference comment, so add one saying the two must match.",
+    "axis": "standards",
+    "id": "R1-07"
+  },
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 414,
+    "category": "readability",
+    "body": "STATE_NAMES = { none: WHY.none, conflict: WHY.conflict } is a mysterious lookup with a fallback `?? state` at the use site. Name it for what it does (the priority state shown in the summary) or format the state directly where it is used.",
+    "axis": "standards",
+    "id": "R1-08"
+  },
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 440,
+    "category": "readability",
+    "body": "requestFocus now takes six positional parameters, two of them optional predicates (isAi, isBaseBug) that planQueue builds from the same closures. Related predicates passed together (a data clump) are easy to swap by mistake. Pass an options object, or one `classify` helper. The kinds map of bare strings ('base-bug'|'ai-request'|'owner') is primitive obsession; name the values as constants.",
+    "axis": "standards",
+    "id": "R1-09"
+  }
+]
