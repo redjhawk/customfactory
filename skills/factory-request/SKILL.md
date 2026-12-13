@@ -78,4 +78,4 @@ id=$(gh api repos/{owner}/{repo}/issues/<use case> -q .id)
 gh api -X POST repos/{owner}/{repo}/issues/<request>/sub_issues -F sub_issue_id="$id"
 ```
 
-When that call fails, say so and go on: the `Part of` line keeps the link readable. No label starts the factory. The supervisor's queue launches the use cases when it is enabled (it never launches a `type:request`); to start one by hand, dispatch the factory workflow with its number or run `factory run <n>`. Report the issue links as the tree.
+When that call fails, say so and go on: the `Part of` line keeps the link readable. The factory label (`FACTORY_LABEL` in `.factory/config.sh`, `ai-dev` by default) starts the factory: add it only to use cases and only when the owner asks; otherwise the supervisor's queue picks the use cases up when it is enabled (it never launches a `type:request`). Report the issue links as the tree.

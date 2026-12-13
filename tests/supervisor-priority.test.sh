@@ -367,6 +367,18 @@ add exit_ok
 add launched_is ''
 expect "TC-006 #120 with its dispatched run in progress, still without a stage label, is not dispatched again" "$p"
 
+# #120's queued run holds the only place (FACTORY_MAX_ACTIVE=1), though #120 has no stage label yet: #121 waits.
+new_fixture
+issues "$(iss 119 type:request,priority:must)" "$(iss 120 type:use-case)" "$(iss 121 type:use-case)"
+subs '{"119": [120, 121]}'
+run_of 120 queued null 2
+pass
+p=""
+add exit_ok
+add launched_is ''
+add queue_has 'queue: 1 of 1 in development'
+expect "TC-006 with MAX=1 and #120's dispatched run queued, a second ready use case #121 is not launched and the queue shows 1 of 1 in development" "$p"
+
 one_use_case
 run_of 120 completed '"failure"' 5
 pass

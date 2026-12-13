@@ -1,6 +1,7 @@
 # Example .factory/config.sh for a Go + SQLite backend with a React frontend, tested with go test and
 # Playwright: the layout of the pricetracker project, whose factory this one generalises.
 FACTORY_BASE_BRANCH=master
+FACTORY_LABEL=ai-dev
 FACTORY_DOCS=doc
 FACTORY_API_CONTRACT=API_SPECIFICATION.md
 

@@ -1,6 +1,6 @@
 # Agent factory
 
-An autonomous software factory for a GitHub repository: agents take an issue from functional specification to a merged pull request (tests first, verification on the running system, two-axis review, triage), stopping to ask only when a functional decision is missing. The supervisor's queue launches the next issue; you can launch one yourself with a dispatch of the factory workflow or `factory run <n>`. No label starts a run. A supervisor resumes interrupted runs and repairs technical stops; your comment on an issue in the factory (one with a `factory:<stage>` label) resumes it after a question.
+An autonomous software factory for a GitHub repository: label an issue, and agents take it from functional specification to a merged pull request (tests first, verification on the running system, two-axis review, triage), stopping to ask only when a functional decision is missing. A supervisor resumes interrupted runs, repairs technical stops and feeds the next issue.
 
 It installs into an existing repository **without removing or rewriting anything that is already there**: your skills, `AGENTS.md`, `CLAUDE.md` and rules stay as they are, and every agent reads them.
 
@@ -50,9 +50,9 @@ Then:
 1. Edit `.factory/config.sh`: the stack, the test command (`project_tests`), the paths and commands the agents may use, and `project_start` if you want the verify stage. [examples/go-react/config.sh](examples/go-react/config.sh) is a complete one. A repository with several independently built parts declares them as components instead: [docs/MONOREPOS.md](docs/MONOREPOS.md), [examples/monorepo/config.sh](examples/monorepo/config.sh).
 2. Run `.factory/core/bin/factory doctor`: it checks tools, configuration, workflows, and lists the project skills the agents will read.
 3. Commit the result: everything the installer did is one reviewable diff.
-4. For GitHub Actions: secrets `FACTORY_TOKEN` (contents, pull requests, issues, and Actions write for the supervisor's dispatches) and `CLAUDE_CODE_OAUTH_TOKEN`; optional variables such as `FACTORY_RUNNER`, `FACTORY_BASE_BRANCH`, `FACTORY_MAX_ACTIVE`, `FACTORY_SUPERVISOR`, and the agents' model and effort (`FACTORY_MODEL_<AGENT>`, `FACTORY_EFFORT_<AGENT>`). All of them: [docs/GITHUB.md](docs/GITHUB.md).
+4. For GitHub Actions: secrets `FACTORY_TOKEN` (contents, pull requests, issues) and `CLAUDE_CODE_OAUTH_TOKEN`; optional variables such as `FACTORY_RUNNER`, `FACTORY_BASE_BRANCH`, `FACTORY_LABEL`, `FACTORY_MAX_ACTIVE`, `FACTORY_SUPERVISOR`, and the agents' model and effort (`FACTORY_MODEL_<AGENT>`, `FACTORY_EFFORT_<AGENT>`). All of them: [docs/GITHUB.md](docs/GITHUB.md).
 5. Create the optional labels once, `factory:small` (a small change: no use cases or technical specification) and `factory:tickets` (split a request into use cases): [docs/COSTS.md](docs/COSTS.md#what-to-turn-on-in-a-new-project) says what else is worth turning on, and `factory doctor` warns about what is missing.
-6. Prepare issues with the owner using `/factory-request`: it creates a `type:request` issue for the need and its use cases as `type:use-case` sub-issues. The supervisor's queue launches the use cases; to start one by hand, dispatch the factory workflow with its number or run `factory run <n>`. The request itself is never developed, and the technical tasks the factory opens are `type:technical` sub-issues of their use case ([docs/OPERATING.md](docs/OPERATING.md)).
+6. Prepare issues with the owner using `/factory-request`: it creates a `type:request` issue for the need and its use cases as `type:use-case` sub-issues. Label the use cases `ai-dev` (or let the supervisor's queue pick them up); the request itself is never developed, and the technical tasks the factory opens are `type:technical` sub-issues of their use case ([docs/OPERATING.md](docs/OPERATING.md)).
 
 ## What the installer writes
 

@@ -30,8 +30,7 @@ while [ $# -gt 0 ]; do
     --no-push) export FACTORY_PUSH=0 ;;
     --until) UNTIL=$2; shift ;;
     -h|--help) usage ;;
-    -?*) usage ;;
-    *) [[ "$1" =~ ^[0-9]+$ ]] || { echo "factory: issue must be a number, not '$1'" >&2; exit 2; }; ISSUE=$1 ;;
+    *) [[ "$1" =~ ^[0-9]+$ ]] || usage; ISSUE=$1 ;;
   esac
   shift
 done
@@ -63,12 +62,6 @@ REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
 TRUSTED_ACTORS=${FACTORY_TRUSTED_ACTORS:-${REPO%%/*}}
 LOG_DIR=${FACTORY_LOG_DIR:-$(mktemp -d)}; mkdir -p "$LOG_DIR"
 BRANCH="ai-dev/issue-$ISSUE"
-# A comment resumes only an issue in the factory; a dispatch or a local run starts any issue (FACTORY_EVENT is the
-# event of the factory workflow, unset locally).
-if [ "${FACTORY_EVENT:-}" = issue_comment ] && ! in_factory "$ISSUE"; then
-  log "#$ISSUE is not in the factory: the comment starts no run"
-  exit 0
-fi
 STAGES=(spec usecases testcases techspec split tests implement verify pr review triage merge)
 
 # ---- branch and change folder ----
@@ -360,7 +353,7 @@ stage_split() {
   if [ -z "$pr" ]; then
     pr=$(gh pr list --head "$BRANCH" --state all --json number -q '.[0].number')
     [ -n "$pr" ] || pr=$(gh pr create --base "$FACTORY_BASE_BRANCH" --head "$BRANCH" \
-      --title "ai-dev #$ISSUE: specification and contract" --body "$(split_pr_body "$contracts")" | grep -oE '[0-9]+$')
+      --title "$FACTORY_LABEL #$ISSUE: specification and contract" --body "$(split_pr_body "$contracts")" | grep -oE '[0-9]+$')
     state_set pr "$pr"; checkpoint "chore(factory): pull request #$pr (specification and contract)"
   fi
   if [ "$(gh pr view "$pr" --json state -q .state)" != MERGED ]; then
@@ -389,6 +382,7 @@ Fix the cause, or merge it by hand, then run the factory again."
     state_set subs "$(jq -c --arg c "$c" --argjson n "$n" '(.subs // {}) + {($c): $n}' "$STATE")"
     checkpoint "chore(factory): sub-issue #$n for component $c"
     link_sub_issue "$ISSUE" "$n" || log "could not make #$n a sub-issue of #$ISSUE"
+    gh issue edit "$n" --add-label "$FACTORY_LABEL" >/dev/null || log "could not add the $FACTORY_LABEL label to #$n"
   done
   subs=$(jq -r '.subs | to_entries[] | "- #\(.value): component `\(.key)`"' "$STATE")
   state_set stage "done"
@@ -399,9 +393,7 @@ Fix the cause, or merge it by hand, then run the factory again."
 
 $subs
 
-This issue is closed when they all are merged. A sub-issue that finds the contract wrong stops and reports it here.
-
-The sub-issues are launched by the supervisor's queue, or one by one by a dispatch of the factory workflow with the issue number or \`factory run <n>\`." | issue_comment
+This issue is closed when they all are merged. A sub-issue that finds the contract wrong stops and reports it here." | issue_comment
 }
 
 split_pr_body() { # split_pr_body <contract files>
@@ -659,6 +651,7 @@ wait_for_base_fix() {
 
 Part of #$ai.") || die "could not open the base-bug issue: $url"
     bug=${url##*/}
+    gh issue edit "$bug" --add-label "$FACTORY_LABEL" >/dev/null || die "could not add the $FACTORY_LABEL label to #$bug"
     finish_ai_request "$ai" "$bug"
   fi
   stop_for_user waiting base-bug "The developer reports tests that fail outside this change, and the factory confirmed that the whole suite fails on \`$FACTORY_BASE_BRANCH\` too ($(git rev-parse --short "origin/$FACTORY_BASE_BRANCH")). The fix goes to \`$FACTORY_BASE_BRANCH\` first, in #$bug.
@@ -857,7 +850,7 @@ stage_pr() {
   local pr title
   pr=$(gh pr list --head "$BRANCH" --state open --json number -q '.[0].number')
   if [ -z "$pr" ]; then
-    title="ai-dev #$ISSUE: $(gh issue view "$ISSUE" --json title -q .title)"
+    title="$FACTORY_LABEL #$ISSUE: $(gh issue view "$ISSUE" --json title -q .title)"
     pr=$(gh pr create --base "$FACTORY_BASE_BRANCH" --head "$BRANCH" --title "$title" --body "$(pr_body)" | grep -oE '[0-9]+$')
   fi
   state_set pr "$pr"

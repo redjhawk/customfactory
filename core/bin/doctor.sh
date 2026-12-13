@@ -102,6 +102,8 @@ section "Repository"
 if git var GIT_COMMITTER_IDENT >/dev/null 2>&1; then ok "git identity: $(git var GIT_COMMITTER_IDENT | sed 's/>.*/>/')"; else err "git has no identity: the factory cannot commit (set user.name and user.email)"; fi
 git ls-remote --exit-code --heads origin "$FACTORY_BASE_BRANCH" >/dev/null 2>&1 && ok "origin/$FACTORY_BASE_BRANCH exists" || err "origin/$FACTORY_BASE_BRANCH not found (FACTORY_BASE_BRANCH)"
 if gh auth status >/dev/null 2>&1; then
+  if gh label list --limit 1000 --json name -q '.[].name' 2>/dev/null | grep -qxF "$FACTORY_LABEL"; then ok "label $FACTORY_LABEL exists"
+  else warn "label $FACTORY_LABEL not found on GitHub: the supervisor creates it at its first launch (or: gh label create $FACTORY_LABEL)"; fi
   labels=$(gh label list --limit 1000 --json name -q '.[].name' 2>/dev/null || true)
   grep -qxF "$FACTORY_SMALL_LABEL" <<<"$labels" && ok "label $FACTORY_SMALL_LABEL exists (small changes)" ||
     warn "label $FACTORY_SMALL_LABEL not found: small changes cannot be marked (gh label create $FACTORY_SMALL_LABEL; see docs/COSTS.md of the factory)"
