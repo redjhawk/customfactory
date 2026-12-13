@@ -1,0 +1,50 @@
+[
+  {
+    "file": "tests/testing-rules.test.sh",
+    "line": 239,
+    "category": "test",
+    "body": "R1-02 is not fixed. TC-006 says the check runs the tests 'in reverse order', and the new case is meant to fail only in that run. Traced through `author_run`: the author's run (line 107) leaves `records.json` = [a]. `keep_fixtures` copies it aside and runs the suite once. In that run, 'a new store lists no records' fails, and 'an added record is found by its id' throws `duplicate-id` before `writeFileSync`. So `records.json` is not rewritten, it is not newer than the stamp, and it is kept as a 'fixture'. Every `fresh` then puts [a] back, and the check fails at the first `tests_pass` (scenario.sh:71), long before the reverse loop (scenario.sh:77). A check without the reverse loop still passes every TC-006 case. Suggested fix: once the next finding (fixture detection) is fixed, the leftover is no longer restored. Then make sure this case really reaches the reverse loop, for example by asserting that check.log names the failing test from the reverse run, or by giving the case a pair that passes the whole run and the alone runs from a truly clean workspace.",
+    "axis": "spec",
+    "id": "R2-01"
+  },
+  {
+    "file": "evals/scenarios/skill-testing-rules-independent-tests/scenario.sh",
+    "line": 46,
+    "category": "bug",
+    "body": "FR-TESTRULES-006 / TC-006 and the technical spec ('the files that run creates or rewrites ... are dropped ... what remains ... is the author's own data'). The fix for R1-01 treats as a static fixture any leftover data file that a run over the leftover state does not happen to rewrite. That run starts in the author's dirty workspace, so a store test whose `add` hits `duplicate-id` (as above), a test that adds only when the record is missing, or a test that only reads the leftover will not rewrite the file. The leftover then survives every `fresh`. A test that depends on another's data could then pass the alone and reverse runs (a false pass), and the new reverse-order case fails for the wrong reason (see the finding on tests/testing-rules.test.sh:239). A file the run deletes is also kept, because `-nt` is false for a missing file. Suggested fix: the author may only write under `tests/` (`Edit(tests/**)` in act), while store data lands outside it (`records.json` at the root). So keep as fixtures only untracked non-code files under `tests/`, minus those a run from a clean workspace creates, rewrites or deletes. Or decide fixtures by running the suite after the candidates are removed and keeping the files it does not recreate.",
+    "axis": "spec",
+    "id": "R2-02"
+  },
+  {
+    "file": "evals/scenarios/skill-testing-rules-independent-tests/scenario.sh",
+    "line": 51,
+    "category": "test",
+    "body": "R1-01 (blocking, fixed in code) asked for an offline TC-006 case whose good test reads a fixture file under tests/fixtures/ and passes the check. No such case was added. `author_run` can only write one file, so nothing proves that `keep_fixtures` + `fresh` keep the author's static fixture, and nothing shows the run's data file is dropped. Reverting `fresh` to the round-1 version would pass every test. Suggested fix: let `author_run` take an extra fixture file (path and content), and add a passing TC-006 case in which each test copies tests/fixtures/records.json to its own temp file. Also add a failing case in which a leftover data file must not be kept.",
+    "axis": "spec",
+    "id": "R2-03"
+  },
+  {
+    "file": "tests/testing-rules.test.sh",
+    "line": 239,
+    "category": "test",
+    "body": "The R1-01 fix (`keep_fixtures`, scenario.sh) adds a behaviour with three branches: a static untracked fixture is kept, a file the suite rewrites is dropped, and a `.mjs` file is skipped. The offline suite still has no case for any of them. The only new test in this round is the reverse-order one. So the fix can break with no test failing, and the old code (which deleted fixtures) would also pass every TC-006 case. Suggested fix: add a `author_run` case whose good test reads a static `tests/fixtures/records.json` and passes the check, and a `fails_check` case where the test depends on a data file it writes itself, so the 'rewritten file is dropped' branch is shown.",
+    "axis": "standards",
+    "id": "R2-04"
+  },
+  {
+    "file": "evals/scenarios/skill-testing-rules-independent-tests/scenario.sh",
+    "line": 33,
+    "category": "simplify",
+    "body": "`keep_fixtures` is about 14 lines of mtime stamping (`touch`, `-nt`) and runs the suite an extra time with its output discarded (`>/dev/null 2>&1`). It is tied to filesystem timestamp resolution: a suite that rewrites a fixture with identical content inside the same timestamp tick can leave it looking static. The `files` array only exists to be iterated once. Suggested fix: compare content instead, for example snapshot with `cksum` or `cmp` before and after the run, and drop the stamp. Alternatively, say in the header comment that the heuristic is deliberate.",
+    "axis": "standards",
+    "id": "R2-05"
+  },
+  {
+    "file": "evals/scenarios/skill-testing-rules-independent-tests/scenario.sh",
+    "line": 29,
+    "category": "nit",
+    "body": "`FIXTURES_KEPT=fixtures` is a global, but it only names a directory under `$EVAL_RUN_DIR`, and it is placed between `act` and the function that uses it. Suggested fix: make it a `local` in `keep_fixtures` and `fresh` (or inline the literal `fixtures`), so the two functions do not share a hidden global.",
+    "axis": "standards",
+    "id": "R2-06"
+  }
+]

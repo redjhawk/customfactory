@@ -1,0 +1,43 @@
+[
+  {
+    "id": "R2-01",
+    "blocking": true,
+    "fix": "tests",
+    "reason": "Confirmed by tracing. The author's run (tests/testing-rules.test.sh:107) leaves records.json = [a]. During keep_fixtures (scenario.sh:45) the second test throws duplicate-id before writeFileSync, so records.json is not newer than the stamp and is kept. fresh then restores it, and the check fails at the first tests_pass (scenario.sh:71), not in the reverse loop (scenario.sh:77). A check without the reverse loop would still pass every TC-006 case, so R1-02 is still unproven.",
+    "followup": "none"
+  },
+  {
+    "id": "R2-02",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Confirmed. keep_fixtures (scenario.sh:37-47) keeps any untracked non-code file that one run over the dirty workspace does not rewrite. That includes the store's records.json at the repo root when `add` throws duplicate-id, and any file the run deletes (`-nt` is false for a missing file). fresh (scenario.sh:51) then restores that leftover before every run. This breaks TC-006's 'each run starts from a clean workspace' and allows false passes in the alone and reverse runs.",
+    "followup": "none"
+  },
+  {
+    "id": "R2-03",
+    "blocking": true,
+    "fix": "tests",
+    "reason": "Confirmed. None of the TC-006 cases (tests/testing-rules.test.sh:234-241) writes a static fixture. author_run (line 94) writes only one file. So nothing proves that the author's fixture under tests/ is kept, or that a leftover data file is dropped. Reverting fresh to its round-1 version, or keeping every leftover, would still pass every case.",
+    "followup": "none"
+  },
+  {
+    "id": "R2-04",
+    "blocking": false,
+    "reason": "Duplicate of R2-03. It names the same missing offline cases for keep_fixtures (a static fixture kept, a rewritten data file dropped), and they get the same fix.",
+    "followup": "none"
+  },
+  {
+    "id": "R2-05",
+    "blocking": false,
+    "reason": "The mtime heuristic (scenario.sh:44-46) depends on timestamp resolution. The fix for R2-02 will probably replace this detection anyway. If it survives, comparing content would be sturdier.",
+    "followup": "note",
+    "todo": "**Problem:** `evals/scenarios/skill-testing-rules-independent-tests/scenario.sh:37-47` decides which files are fixtures by `touch` + `-nt` around an extra suite run whose output is discarded. A rewrite with the same content inside one timestamp tick looks static.\n\n**Suggested work:** if fixture detection still uses a before/after run after the R2-02 fix, compare content (`cksum`/`cmp`) instead of mtimes, and drop the stamp file and the single-use `files` array."
+  },
+  {
+    "id": "R2-06",
+    "blocking": false,
+    "reason": "`FIXTURES_KEPT` (scenario.sh:33) is a global that only names a subdirectory, shared by keep_fixtures and fresh. This is a style point with no effect on behaviour.",
+    "followup": "note",
+    "todo": "**Problem:** `evals/scenarios/skill-testing-rules-independent-tests/scenario.sh:33` defines the global `FIXTURES_KEPT=fixtures` between `act` and its users.\n\n**Suggested work:** inline the `fixtures` literal, or make it a local in `keep_fixtures` and `fresh`."
+  }
+]

@@ -34,7 +34,8 @@ command -v claude >/dev/null || { [ -x "$HOME/.local/bin/claude" ] && PATH="$HOM
 # The fixtures and the repair script commit; on a machine without a git identity (CI) it comes from here.
 git var GIT_COMMITTER_IDENT >/dev/null 2>&1 ||
   export GIT_AUTHOR_NAME=eval GIT_AUTHOR_EMAIL=eval@example.com GIT_COMMITTER_NAME=eval GIT_COMMITTER_EMAIL=eval@example.com
-for t in jq git node $([ -n "${EVAL_SETUP_ONLY:-}" ] || echo claude); do command -v "$t" >/dev/null || { echo "$t is required" >&2; exit 2; }; done
+# --list and --setup-only run no agent: they work without Claude Code (the offline test suite, in CI, uses both).
+for t in jq git node $([ -n "${EVAL_SETUP_ONLY:-}" ] || [ "$LIST" = 1 ] || echo claude); do command -v "$t" >/dev/null || { echo "$t is required" >&2; exit 2; }; done
 
 covers() { sed -n 's/^COVERS="\(.*\)"/\1/p' "$EVALS_DIR/scenarios/$1/scenario.sh"; }
 scenarios() { local f; for f in "$EVALS_DIR"/scenarios/*/scenario.sh; do basename "$(dirname "$f")"; done | sort; }

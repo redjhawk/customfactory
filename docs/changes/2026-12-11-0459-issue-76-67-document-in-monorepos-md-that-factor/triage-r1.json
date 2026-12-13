@@ -1,0 +1,29 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": false,
+    "reason": "Correct: `after_per` (tests/static.test.sh:271) is line 37 of docs/MONOREPOS.md, the new `project_setup` bullet, not the Per component list at line 36, so TC-032 partly repeats TC-033 and its name overstates what it checks. The guide still says what the issue asks: the bullet sits directly under the list and TC-033 checks it, and TC-032 also checks the toolchain step. No behaviour is left unchecked, so this is about the test's name and precision, not a missing guarantee.",
+    "followup": "note",
+    "todo": "**Problem:** TC-032 (`tests/static.test.sh:271`, `:284`, `:287`) says it checks the \"component function list\" for `factory setup`, but it reads the line after `**Per component**`, which is the `project_setup` bullet that TC-033 already checks. It also relies on the two lines staying next to each other.\n\n**Suggested work:** rename TC-032 and its `lacks` label so they say \"the bullet under Per component\", or drop the `after_per` part and keep only the toolchain-step check."
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "Correct: the `lacks` call on tests/static.test.sh:307 already requires '`factory setup` runs for every component' in step 6, so the `which runs` without `every component` clause on :308-309 can only fire when the first check has already failed. The clause is redundant but harmless, and the case is still proved.",
+    "followup": "note",
+    "todo": "**Problem:** in TC-037, the clause at `tests/static.test.sh:308-309` (`which runs` without `every component`) is dead code, because the `lacks` check on :307 already requires `every component`.\n\n**Suggested work:** remove the redundant `grep … && ! grep …` clause."
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "Catalogue case TC-030 (testcases.md:15) explicitly asks that TC-022 and TC-023 still pass as part of this regression case, so capturing `tc022`/`tc023` (tests/static.test.sh:144, :154) does what the specification asks. A regression would be reported twice, which is cosmetic, and the same pattern (`tc026`) is already used at :343.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-04",
+    "blocking": false,
+    "reason": "Correct: the CHANGELOG check at tests/static.test.sh:335 is the only new `expect` without a TC ID. It comes from the technical specification, not the test-case catalogue, so no requirement is left unmet. Giving it an ID only makes it easier to cite.",
+    "followup": "note",
+    "todo": "**Problem:** the CHANGELOG check of #76 (`tests/static.test.sh:335`) is named \"#76 …\" with no TC ID, unlike its neighbours.\n\n**Suggested work:** give it the next free number (TC-040) in the name and in the catalogue's traceability."
+  }
+]

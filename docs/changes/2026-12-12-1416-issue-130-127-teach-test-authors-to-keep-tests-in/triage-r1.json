@@ -1,0 +1,38 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Confirmed. `fresh` (evals/scenarios/skill-testing-rules-independent-tests/scenario.sh:34) runs `git clean -fdxq` and keeps only *.mjs/*.js/*.cjs, and evals/run.sh:108-111 commits nothing between act and check. A static fixture the author writes under tests/ (for example tests/fixtures/records.json, which Edit(tests/**) allows and the new rule recommends) is deleted before the first run, so a correct, independent suite fails TC-006.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-02",
+    "blocking": true,
+    "fix": "tests",
+    "reason": "TC-006 requires the check to run the tests in reverse order, and to fail a test that depends on another's data in the alone or reverse run. Its negative cases (DEPENDENT_STORE_TEST, SINGLE_STORE_TEST) fail earlier, in the run-alone loop or the count check. A check without the reverse loop (scenario.sh:54-56) would pass every TC-006 case in tests/testing-rules.test.sh, so that part of the case is unproven.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "TC-008 asks that this change leave the scenario file unchanged, and the cmp against a pasted copy does prove that today. But the copy lives on in a locked test file after the merge, so any later legitimate edit of the kill-mutants scenario fails tests/testing-rules.test.sh.",
+    "followup": "issue",
+    "consequence": "The next change that edits evals/scenarios/skill-testing-rules-kill-mutants/scenario.sh fails tests/testing-rules.test.sh for no behavioural reason. That change then also has to edit an unrelated test file, which is locked for its developer.",
+    "title": "Drop the pasted kill-mutants scenario copy from tests/testing-rules.test.sh",
+    "todo": "**Problem:** `tests/testing-rules.test.sh:223-255` (KILL_MUTANTS + TC-008 `cmp`) pastes the whole kill-mutants scenario and compares it byte for byte. That freezes the scenario for every future change.\n\n**Suggested work:** remove the pasted copy and the `cmp` test. Keep the `--setup-only` TC-008 check, which asserts the property that lasts (the scenario still builds with the updated skill)."
+  },
+  {
+    "id": "R1-04",
+    "blocking": false,
+    "reason": "OLD_SKILL stands for a fixed past version of the skill for the update test (TC-011), so it is meant not to follow the current file. The suggested `git show origin/main:...` would return the new rules once this change merges, and TC-011 would then no longer test an older install.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-05",
+    "blocking": false,
+    "reason": "independent_rules and entry_rules (tests/testing-rules.test.sh:41-48) chain four to seven keyword greps per rule. The tests are correct, but they will break on a harmless rewording of the skill.",
+    "followup": "note",
+    "todo": "**Problem:** `tests/testing-rules.test.sh:41-48` picks each new rule by a chain of keyword greps (own, fixtures, another test, order; changelog, history, version, latest, first, topmost, never). A reasonable rewording of the skill breaks TC-001/TC-002/TC-010/TC-011 without any change in behaviour.\n\n**Suggested work:** match each rule on one or two distinctive terms instead (for example `another test` for the independence rule and `topmost|latest` together with `changelog|history` for the entry rule)."
+  }
+]

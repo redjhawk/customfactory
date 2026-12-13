@@ -1,0 +1,24 @@
+[
+  {
+    "id": "R4-01",
+    "blocking": false,
+    "fix": "code",
+    "reason": "Placement only: bash resolves `clear_limit_stops` when `checks_gate` runs, so defining it after its caller works (core/bin/factory.sh:1224). It is called three times, not five. The follow-up file already has this as R1-04.",
+    "followup": "none"
+  },
+  {
+    "id": "R4-02",
+    "blocking": false,
+    "fix": "code",
+    "reason": "`file` is only a placeholder in `read` and is never used afterwards (core/bin/factory.sh:1101-1103), so behaviour is unaffected. The repeated closing sentence is already in the follow-up file as R2-02, so only the unused variable is new.",
+    "followup": "note",
+    "todo": "**Problem:** `rerun_checks` reads the record's third field into `file` and never uses it (core/bin/factory.sh:1101-1103).\n\n**Suggested work:** read that field into `_` and remove `file` from the `local` list. The repeated stop sentence is covered by R2-02."
+  },
+  {
+    "id": "R4-03",
+    "blocking": false,
+    "fix": "code",
+    "reason": "The reviewer calls it a judgement call, and it changes only structure: `checks_gate` behaves as specified (core/bin/factory.sh:1194-1222). The same refactor is already in the follow-up file as R1-03.",
+    "followup": "none"
+  }
+]
