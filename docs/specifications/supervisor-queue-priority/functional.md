@@ -14,7 +14,7 @@ Today the supervisor orders its queue by the optional `priority:high`/`priority:
 - **Request**: an open issue labelled `type:request`. Its **use cases** are its sub-issues; a technical task (a sub-issue of a use case) counts for the request of its use case, as today.
 - **Priority label**: any label that starts with `priority:`. The four **priorities** are `priority:must`, `priority:should`, `priority:could` and `priority:wont`, ranked must > should > could; `wont` is never launched.
 - **A request's priority**: the one priority label it carries. A request with no priority label, or whose only priority label is none of the four, has **no priority**. A request with two or more priority labels has **conflicting priority labels**.
-- **Issue in the factory**: an open issue with the factory label (`ai-dev`) and without `factory-hold`, as today.
+- **Issue in the factory**: an open issue with a stage label (`factory:<stage>`) and without `factory-hold` (FR-LAUNCH-005; before #92, the factory label `ai-dev`).
 - **Request in focus**: the one request whose use cases the supervisor launches in a pass.
 - **Summary**: the lines the supervisor prints and appends to the Actions job summary on each pass, also printed by `factory supervise --dry-run`.
 
