@@ -795,12 +795,18 @@ function main() {
   });
   decisions = applyGlobalLimit(decisions, now);
 
+  // A launched issue has no stage label until its run starts: its run keeps it from being launched again, and it
+  // holds a place in development like the issues in the factory.
+  const listed = launchCandidates(open, trusted);
+  const fresh = recentlyLaunched(listed.candidates, byIssue, now);
+  const busy = decisions.filter((d) => d.busy).length + fresh.skipped.length;
+
   // New issues only when there is a free place and no issue waits for the usage limit.
   const max = maxActive();
   const limited = decisions.some((d) => d.limitUntil > Date.parse(now));
-  const free = limited ? 0 : freeSlots(decisions, max);
+  const free = limited ? 0 : Math.max(0, max - busy);
   let candidates = [];
-  let left = [];
+  let left = [...fresh.skipped];
   let notes = [];
   let ranks = new Map();
   let kinds = new Map();
@@ -808,9 +814,6 @@ function main() {
   const requestOrder = new Map();
   if (free > 0) {
     aiLines = aiRequestLines(open);
-    const listed = launchCandidates(open, trusted);
-    // A launched issue has no stage label until its run starts: its run keeps it from being launched again.
-    const fresh = recentlyLaunched(listed.candidates, byIssue, now);
     const requestOf = requestLookup(repo, open);
     const inFactory = issues.map((i) => i.number);
     const plan = planQueue({ candidates: fresh.candidates, requestOf, requestLabels: requestOf.labels, inFactory,
@@ -824,7 +827,7 @@ function main() {
     for (const r of requests) for (const [n, place] of subIssueOrder(repo, r)) requestOrder.set(n, place);
     left = [...listed.skipped, ...fresh.skipped, ...plan.left].sort((a, b) => a.number - b.number);
   }
-  let queueLine = `queue: ${decisions.filter((d) => d.busy).length} of ${max} in development` +
+  let queueLine = `queue: ${busy} of ${max} in development` +
     (limited ? ', waiting for the usage limit' : '');
 
   const relaunches = decisions.filter((d) => ['relaunch', 'repair'].includes(d.action));
