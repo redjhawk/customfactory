@@ -386,6 +386,11 @@ export function formatQueue(queue, ranks) {
   return queue.map((i) => (ranks.has(i.number) ? `#${i.number} (${names[ranks.get(i.number)]})` : `#${i.number}`)).join(', ');
 }
 
+/** The summary lines of the open AI requests (#91). Not implemented yet. */
+export function aiRequestLines() {
+  return [];
+}
+
 /**
  * One request at a time: the factory finishes a request's use cases before it starts another request's. The request
  * in focus is, among the requests with an issue in the factory (open, factory label, no factory-hold) and a launchable

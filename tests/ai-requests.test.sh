@@ -1,0 +1,831 @@
+#!/usr/bin/env bash
+# The factory's own work opened as AI requests in the owner's priority queue (#91). The factory code that opens issues
+# (create_followups, wait_for_base_fix, stage_split of core/bin/factory.sh, with core/bin/lib.sh) runs against a fake
+# GitHub that keeps issues, labels, sub-issue links and comments, and logs every call; supervisor passes and a full
+# factory run use the same fake GitHub. Then the documentation checks. Offline: no GitHub, no Claude.
+set -uo pipefail
+unset -v FACTORY_HOME
+unset -v GITHUB_ACTIONS GITHUB_RUN_ID GITHUB_SERVER_URL GITHUB_REPOSITORY GITHUB_STEP_SUMMARY
+
+ROOT=$(cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$ROOT" || exit 1
+PASS=0 FAILS=0
+ok() { PASS=$((PASS + 1)); printf '  ok   %s\n' "$1"; }
+ko() { FAILS=$((FAILS + 1)); printf '  FAIL %s\n' "$1"; }
+expect() { local name=$1 problems=$2; if [ -z "$problems" ]; then ok "$name"; else ko "$name"; sed 's/^/       /' <<<"$problems"; fi; }
+p=""
+add() { local o; o=$("$@"); [ -z "$o" ] || p+="$o"$'\n'; }
+
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+BIN=$TMP/bin
+mkdir -p "$BIN"
+TAB=$'\t'
+G() { git -c user.name=t -c user.email=t@t "$@"; }
+
+# ---- the fake GitHub ----
+# State in $FAKE_GH: issues.json ([{number, title, body, labels: [names], state, parent, linked, author, createdAt,
+# comments: [{author, body, createdAt}]}]), labels.json ([{name, color, description}]), next (the next issue number,
+# 200 at first), runs.json (factory runs). Every call is logged, one line, to calls. Like GitHub, creating or editing
+# an issue with a label that does not exist fails. Files refuse-<what> make calls fail: refuse-create-ai (creating an
+# issue labelled type:ai-request), refuse-create-work (creating any other issue), refuse-view-<n> (reading issue n),
+# refuse-label-create, refuse-link (sub-issue links).
+cat >"$BIN/gh" <<'EOF'
+#!/usr/bin/env bash
+S=$FAKE_GH
+I=$S/issues.json L=$S/labels.json
+all="$*"
+printf '%s\n' "${all//$'\n'/\\n}" >>"$S/calls"
+fail() { echo "$1" >&2; exit 1; }
+refused() { [ -e "$S/refuse-$1" ]; }
+put() { jq "$@" "$I" >"$I.tmp" && mv "$I.tmp" "$I"; }
+exists() { jq -e --argjson n "$1" 'any(.[]; .number == $n)' "$I" >/dev/null 2>&1; }
+label_exists() { jq -e --arg n "$1" 'any(.[]; .name == $n)' "$L" >/dev/null; }
+now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+# An issue as gh shows it.
+VIEW='{number, title, body, state, createdAt, labels: (.labels | map({name: .})), author: {login: .author},
+  comments: (.comments // [] | map({author: {login: .author}, body, createdAt}))}'
+pick() { # pick <fields, comma-separated> <filter>: selects fields of each object, then applies the -q filter
+  local f=$1 q=$2 out
+  out=$(cat)
+  [ -z "$f" ] || out=$(jq --arg f "$f" 'def keep: with_entries(select(.key as $k | $f | split(",") | index($k))); if type == "array" then map(keep) else keep end' <<<"$out")
+  if [ -n "$q" ]; then jq -r "$q" <<<"$out"; else printf '%s\n' "$out"; fi
+}
+
+if [ "$1" = api ]; then
+  shift
+  method="" path="" body="" has_body=0 filter="" fields=()
+  while [ $# -gt 0 ]; do
+    case $1 in
+      -X|--method) method=$2; shift ;;
+      -F|-f|--field|--raw-field)
+        case $2 in
+          body=@-) body=$(cat); has_body=1 ;;
+          body=*) body=${2#body=}; has_body=1 ;;
+          *) fields+=("$2") ;;
+        esac
+        shift ;;
+      --input) if [ "$2" = - ]; then body=$(jq -r '.body // ""'); else body=$(jq -r '.body // ""' "$2"); fi; has_body=1; shift ;;
+      -q|--jq) filter=$2; shift ;;
+      -H|--header|--hostname) shift ;;
+      -*) ;;
+      *) [ -n "$path" ] || path=${1#/} ;;
+    esac
+    shift
+  done
+  [ -n "$method" ] || { if [ "$has_body" = 1 ] || [ ${#fields[@]} -gt 0 ]; then method=POST; else method=GET; fi; }
+  out='{}'
+  path=${path%%\?*}
+  if [ "$path" = user ]; then out='{"login": "owner"}'
+  elif [[ $path =~ issues/([0-9]+)/parent$ ]]; then
+    n=${BASH_REMATCH[1]}
+    par=$(jq --argjson n "$n" '[.[] | select(.number == $n) | .parent][0] // empty' "$I")
+    [ -n "$par" ] || fail 'gh: Not Found (HTTP 404)'
+    out="{\"number\": $par}"
+  elif [[ $path =~ issues/([0-9]+)/sub_issues$ ]]; then
+    n=${BASH_REMATCH[1]}
+    if [ "$method" = GET ]; then
+      out=$(jq -c --argjson n "$n" '[.[] | select(.parent == $n)] | sort_by(.linked // .number) | map({number, id: (1000000 + .number)})' "$I")
+    else
+      refused link && fail 'gh: Resource not accessible by integration (HTTP 403)'
+      id=""
+      for f in "${fields[@]}"; do [[ $f != sub_issue_id=* ]] || id=${f#sub_issue_id=}; done
+      child=$((id - 1000000))
+      exists "$child" || fail 'gh: Not Found (HTTP 404)'
+      seq=$(( $(cat "$S/linkseq" 2>/dev/null || echo 100000) + 1 )); echo "$seq" >"$S/linkseq"
+      put --argjson c "$child" --argjson p "$n" --argjson s "$seq" 'map(if .number == $c then .parent = $p | .linked = $s else . end)'
+    fi
+  elif [[ $path =~ issues/([0-9]+)/comments$ ]]; then
+    n=${BASH_REMATCH[1]}
+    if [ "$method" = GET ]; then
+      out=$(jq -c --argjson n "$n" '[.[] | select(.number == $n) | .comments // [] | to_entries[] |
+        {id: (.key + 1 + $n * 1000), user: {login: .value.author}, body: .value.body, created_at: .value.createdAt}]' "$I")
+    else
+      put --argjson n "$n" --arg b "$body" --arg t "$(now)" 'map(if .number == $n then .comments += [{author: "owner", body: $b, createdAt: $t}] else . end)'
+      out=$(jq -cn --argjson n "$n" '{id: ($n * 1000 + 999)}')
+    fi
+  elif [[ $path =~ issues/comments/[0-9]+$ ]]; then out='{}'
+  elif [[ $path =~ issues/[0-9]+/events$ ]]; then out='[]'
+  elif [[ $path =~ issues/[0-9]+/dependencies/blocked_by$ ]]; then out='[]'
+  elif [[ $path =~ issues/([0-9]+)$ ]]; then
+    n=${BASH_REMATCH[1]}
+    refused "view-$n" && fail 'gh: error connecting to api.github.com'
+    exists "$n" || fail 'gh: Not Found (HTTP 404)'
+    out=$(jq -c --argjson n "$n" '.[] | select(.number == $n) | {id: (1000000 + .number), number, state: (.state | ascii_downcase)}' "$I")
+  fi
+  if [ -n "$filter" ]; then jq -r "$filter" <<<"$out"; else printf '%s\n' "$out"; fi
+  exit 0
+fi
+
+sub="$1 $2"
+shift 2
+num=""
+if [[ ${1:-} =~ ^[0-9]+$ ]]; then num=$1; shift; fi
+title="" body="" has_body=0 jsonf="" filter="" state=open labels=() removes=() name="${num:-}" color="" desc="" force=0
+if [ "$sub" = "label create" ]; then name=$1; shift; fi
+while [ $# -gt 0 ]; do
+  case $1 in
+    -t|--title) title=$2; shift ;;
+    -b|--body) body=$2; has_body=1; shift ;;
+    -F|--body-file) if [ "$2" = - ]; then body=$(cat); else body=$(cat "$2"); fi; has_body=1; shift ;;
+    -l|--label|--add-label) IFS=, read -ra ls <<<"$2"; labels+=("${ls[@]}"); shift ;;
+    --remove-label) IFS=, read -ra ls <<<"$2"; removes+=("${ls[@]}"); shift ;;
+    --json) jsonf=$2; shift ;;
+    -q|--jq) filter=$2; shift ;;
+    -s|--state) state=$2; shift ;;
+    -c|--color) color=$2; shift ;;
+    -d|--description) desc=$2; shift ;;
+    -f|--force) force=1 ;;
+    -R|--repo|-L|--limit|--comment|--workflow|--head|--base|--match-head-commit) shift ;;
+  esac
+  shift
+done
+labels_json() { if [ $# -gt 0 ]; then printf '%s\n' "$@" | jq -R . | jq -sc .; else echo '[]'; fi; }
+check_labels() { local l; for l in "$@"; do label_exists "$l" || fail "could not add label: '$l' not found"; done; }
+
+case $sub in
+  "repo view") if [ -n "$filter" ]; then echo o/r; else echo '{"nameWithOwner": "o/r"}'; fi ;;
+  "label create")
+    refused label-create && fail 'gh: Resource not accessible by integration (HTTP 403)'
+    if label_exists "$name"; then
+      [ "$force" = 1 ] || fail "label with name \"$name\" already exists; use \`--force\` to update its color and description"
+      jq --arg n "$name" --arg c "$color" --arg d "$desc" 'map(if .name == $n then .color = $c | .description = $d else . end)' "$L" >"$L.tmp" && mv "$L.tmp" "$L"
+    else
+      jq --arg n "$name" --arg c "$color" --arg d "$desc" '. + [{name: $n, color: $c, description: $d}]' "$L" >"$L.tmp" && mv "$L.tmp" "$L"
+    fi ;;
+  "issue create")
+    if printf '%s\n' "${labels[@]}" | grep -qx 'type:ai-request'; then refused create-ai && fail 'gh: HTTP 502 (refused by the test)'
+    else refused create-work && fail 'gh: HTTP 502 (refused by the test)'; fi
+    check_labels "${labels[@]}"
+    n=$(cat "$S/next" 2>/dev/null || echo 200); echo $((n + 1)) >"$S/next"
+    put --argjson n "$n" --arg t "$title" --arg b "$body" --argjson l "$(labels_json "${labels[@]}")" --arg at "$(now)" \
+      '. + [{number: $n, title: $t, body: $b, labels: $l, state: "OPEN", parent: null, author: "owner", createdAt: $at, comments: []}]'
+    echo "https://github.com/o/r/issues/$n" ;;
+  "issue edit")
+    exists "$num" || fail "could not resolve to an issue with the number of $num"
+    check_labels "${labels[@]}"
+    put --argjson n "$num" --argjson a "$(labels_json "${labels[@]}")" --argjson r "$(labels_json "${removes[@]}")" \
+      'map(if .number == $n then .labels = ((.labels + $a | unique) - $r) else . end)'
+    [ -z "$title" ] || put --argjson n "$num" --arg t "$title" 'map(if .number == $n then .title = $t else . end)'
+    [ "$has_body" = 0 ] || put --argjson n "$num" --arg b "$body" 'map(if .number == $n then .body = $b else . end)' ;;
+  "issue view")
+    refused "view-$num" && fail 'gh: error connecting to api.github.com'
+    exists "$num" || fail "could not resolve to an issue with the number of $num"
+    jq -c --argjson n "$num" ".[] | select(.number == \$n) | $VIEW" "$I" | pick "$jsonf" "$filter" ;;
+  "issue list")
+    jq -c --arg s "$state" --argjson l "$(labels_json "${labels[@]}")" \
+      "[.[] | select(\$s == \"all\" or (.state | ascii_downcase) == \$s) | select(. as \$i | all(\$l[]; . as \$x | \$i.labels | index(\$x))) | $VIEW]" "$I" |
+      pick "$jsonf" "$filter" ;;
+  "issue comment")
+    exists "$num" || fail "could not resolve to an issue with the number of $num"
+    put --argjson n "$num" --arg b "$body" --arg t "$(now)" 'map(if .number == $n then .comments += [{author: "owner", body: $b, createdAt: $t}] else . end)' ;;
+  "issue close") put --argjson n "$num" 'map(if .number == $n then .state = "CLOSED" else . end)' ;;
+  "run list") cat "$S/runs.json" 2>/dev/null || echo '[]' ;;
+  "run view") echo '{"jobs": []}' ;;
+  "pr list") echo '[]' ;;
+  "pr view") echo MERGED ;;
+esac
+exit 0
+EOF
+# The fake claude for the supervisor: the ranking agent answers $FAKE_GH/ranking.json, or fails when there is none; the
+# probe prints the nonce it reads, as on a working runner. In a factory run, the functional specifier reports that tests
+# fail outside the change (a base-branch block).
+cat >"$BIN/claude" <<'EOF'
+#!/usr/bin/env bash
+for a in "$@"; do
+  if [ "$a" = --json-schema ]; then
+    cat >/dev/null
+    [ -f "$FAKE_GH/ranking.json" ] || { echo 'ranking agent down' >&2; exit 1; }
+    cat "$FAKE_GH/ranking.json"
+    exit 0
+  fi
+done
+prompt=${2:-}
+case "$prompt" in
+  *"## Functional specifier"*)
+    change=$(sed -n 's/^- Change folder: \([^ ]*\).*/\1/p' <<<"$prompt" | head -1)
+    printf 'Category: base-branch\nTests outside this change fail.\n' >"$change/blocked.md"
+    echo '{"result":"blocked","permission_denials":[]}'
+    exit 0 ;;
+esac
+cat .factory-probe
+EOF
+for t in bwrap socat; do printf '#!/bin/sh\nexit 0\n' >"$BIN/$t"; done
+chmod +x "$BIN"/*
+
+GH=""
+new_github() { # a fresh fake GitHub with the factory label only
+  GH=$(mktemp -d "$TMP/gh.XXXXXX")
+  echo '[]' >"$GH/issues.json"
+  echo '[{"name": "ai-dev", "color": "0E8A16", "description": ""}]' >"$GH/labels.json"
+  : >"$GH/calls"
+  mkdir -p "$GH/change"
+}
+# gh_issue <number> <labels, comma-separated> [OPEN|CLOSED] [parent] [title] [body]: one issue of the owner
+gh_issue() {
+  local par=${4:-null}
+  jq --argjson n "$1" --arg l "$2" --arg s "${3:-OPEN}" --argjson p "$par" --arg t "${5:-Issue $1}" --arg b "${6:-}" \
+    '. + [{number: $n, title: $t, body: $b, labels: ($l | split(",") | map(select(length > 0))), state: $s, parent: $p,
+      author: "owner", createdAt: "2026-11-01T00:00:00Z", comments: []}]' "$GH/issues.json" >"$GH/i.json" && mv "$GH/i.json" "$GH/issues.json"
+}
+gh_labels() { # gh_labels <name>...: labels that exist, with the owner's own colour and description
+  local l
+  for l in "$@"; do
+    jq --arg n "$l" '. + [{name: $n, color: "000000", description: "the owner'"'"'s"}]' "$GH/labels.json" >"$GH/l.json" && mv "$GH/l.json" "$GH/labels.json"
+  done
+}
+relabel() { # relabel <issue> <labels, comma-separated>: the owner changes the labels
+  jq --argjson n "$1" --arg l "$2" 'map(if .number == $n then .labels = ($l | split(",") | map(select(length > 0))) else . end)' \
+    "$GH/issues.json" >"$GH/i.json" && mv "$GH/i.json" "$GH/issues.json"
+}
+close_issue() { jq --argjson n "$1" 'map(if .number == $n then .state = "CLOSED" else . end)' "$GH/issues.json" >"$GH/i.json" && mv "$GH/i.json" "$GH/issues.json"; }
+created() { jq -r '[.[] | select(.number >= 200)] | length' "$GH/issues.json"; } # issues the code opened
+labels_of() { jq -r --argjson n "$1" '.[] | select(.number == $n) | .labels | sort | join(",")' "$GH/issues.json"; }
+parent_of() { jq -r --argjson n "$1" '.[] | select(.number == $n) | .parent // "-"' "$GH/issues.json"; }
+body_of() { jq -r --argjson n "$1" '.[] | select(.number == $n) | .body' "$GH/issues.json"; }
+title_of() { jq -r --argjson n "$1" '.[] | select(.number == $n) | .title' "$GH/issues.json"; }
+ai_requests() { jq -r '.[] | select(.labels | index("type:ai-request")) | .number' "$GH/issues.json" | tr '\n' ' ' | sed 's/ $//'; }
+opened() { # each issue the code opened: "<number> <labels> <parent>"
+  jq -r '.[] | select(.number >= 200) | "\(.number) \(.labels | sort | join(",")) \(.parent // "-")"' "$GH/issues.json"
+}
+is() { [ "$2" = "$3" ] || printf '%s: %s, expected %s\n' "$1" "${2:-(nothing)}" "${3:-(nothing)}"; }
+has() { grep -qiE -- "$3" <<<"$2" || printf '%s does not match /%s/:\n%s\n' "$1" "$3" "$2"; }
+hasnt() { ! grep -qiE -- "$3" <<<"$2" || printf '%s matches /%s/:\n%s\n' "$1" "$3" "$2"; }
+
+# ---- the factory's code, run against the fake GitHub ----
+# Every function and every literal setting of core/bin/factory.sh, without its top-level run. Two boundaries of a run
+# are replaced: the stop for the owner (it comments, commits and pushes) records its kind and marker in $GH/stop and
+# ends the run; checkpoint (a commit and a push) does nothing.
+FUNCS=$TMP/factory-functions.sh
+FN_RE='^[a-z_][a-z0-9_]*\(\) *\{'
+ASSIGN_RE='^[A-Z_][A-Z0-9_]*=("[^"$`]*"|'"'"'[^'"'"']*'"'"')[[:space:]]*(#.*)?$'
+extract_functions() { # extract_functions <script>: its functions (a function ends where bash can parse it) and literal settings
+  local line chunk="" infn=0
+  while IFS= read -r line || [ -n "$line" ]; do
+    if [ "$infn" = 1 ]; then
+      chunk+=$line$'\n'
+      if [[ $line == '}'* ]] && bash -n <<<"$chunk" 2>/dev/null; then printf '%s' "$chunk"; chunk="" infn=0; fi
+    elif [[ $line =~ $FN_RE ]]; then
+      if bash -n <<<"$line" 2>/dev/null; then printf '%s\n' "$line"; else chunk=$line$'\n' infn=1; fi
+    elif [[ $line =~ $ASSIGN_RE ]]; then
+      printf '%s\n' "$line"
+    fi
+  done <"$1"
+}
+extract_functions core/bin/factory.sh >"$FUNCS"
+bash -n "$FUNCS" || { echo "the functions of core/bin/factory.sh could not be extracted"; exit 1; }
+REPO_DIR=$TMP/repo
+mkdir -p "$REPO_DIR/server" "$REPO_DIR/app" "$TMP/home"
+(cd "$REPO_DIR" && G init -q -b main && echo base >README.md && G add -A && G commit -q -m init && git update-ref refs/remotes/origin/main HEAD)
+printf 'FACTORY_BASE_BRANCH=main\nproject_tests() { :; }\n' >"$TMP/home/config.sh"
+fx() { # fx <issue> <command> [args]: runs factory code while developing <issue>; output in $GH/out, exit status in $GH/rc
+  local issue=$1
+  shift
+  rm -f "$GH/stop"
+  (
+    cd "$REPO_DIR" || exit 99
+    export PATH="$BIN:$PATH" FAKE_GH="$GH"
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source "$ROOT/core/bin/lib.sh"
+    # shellcheck source=/dev/null
+    source "$ROOT/core/bin/gates.sh"
+    # shellcheck source=/dev/null
+    source "$FUNCS"
+    # shellcheck disable=SC2034 # read by load_config
+    FACTORY_BIN=$ROOT/core/bin FACTORY_HOME=$TMP/home
+    load_config
+    # shellcheck disable=SC2034 # read by the factory's functions
+    ISSUE=$issue CHANGE_DIR=$GH/change STATE=$GH/state.json REPO=o/r BRANCH="ai-dev/issue-$issue" FACTORY_PUSH=1 FACTORY_CHECKS=0
+    stop_for_user() { printf '%s\t%s\t%s\n' "$1" "$2" "${4:-}" >"$FAKE_GH/stop"; exit 0; }
+    checkpoint() { :; }
+    "$@"
+  ) >"$GH/out" 2>&1
+  echo $? >"$GH/rc"
+}
+triage() { # triage <finding>...: a triage file of non-blocking findings that ask for an issue; prints its path
+  local f=$GH/triage.json
+  printf '%s\n' "$@" | jq -s 'map({blocking: false, reason: "r", followup: "issue", consequence: "it will go wrong", todo: "do it"} + .)' >"$f"
+  echo "$f"
+}
+followup() { # followup <issue> <finding>...: the triage of PR #50 of <issue> opens the follow-ups
+  local issue=$1
+  shift
+  fx "$issue" create_followups 50 "$(triage "$@")"
+}
+ran_ok() { [ "$(cat "$GH/rc")" = 0 ] || { echo "the factory code exited with $(cat "$GH/rc"):"; tail -8 "$GH/out"; }; }
+stopped_waiting_on() { # the run stopped for the base bug, waiting for issue <n>
+  local s
+  s=$(cat "$GH/stop" 2>/dev/null)
+  [ "$(cut -f2 <<<"$s")" = base-bug ] && [ "$(cut -f3 <<<"$s" | jq -r .waiting_on 2>/dev/null)" = "$1" ] ||
+    printf 'the run did not stop waiting for #%s (stop: %s); output:\n%s\n' "$1" "${s:-none}" "$(tail -5 "$GH/out")"
+}
+base_bug() { fx "$1" wait_for_base_fix "The suite fails outside this change." "FAILED tests/cart.test.sh"; }
+
+# ---- supervisor passes ----
+pass() { # pass [--dry-run]: one supervisor pass with MAX places (1 by default); stdout in $GH/sout, exit status in $GH/src
+  (cd "$REPO_DIR" && env -u FACTORY_LABEL -u FACTORY_WORKFLOW -u FACTORY_BASE_BRANCH -u FACTORY_QUEUE_LABEL -u FACTORY_QUEUE_SKIP_LABELS \
+    -u FACTORY_QUEUE_BY_REQUEST -u FACTORY_LIMIT_PATTERN -u GH_TOKEN -u GITHUB_TOKEN \
+    PATH="$BIN:$PATH" FAKE_GH="$GH" GITHUB_REPOSITORY=o/r FACTORY_TRUSTED_ACTORS=owner FACTORY_MAX_ACTIVE="${MAX:-1}" \
+    "$ROOT/core/bin/factory" supervise "$@" >"$GH/sout" 2>"$GH/serr")
+  echo $? >"$GH/src"
+}
+pass_ok() { [ "$(cat "$GH/src")" = 0 ] || { echo "the supervisor exited with $(cat "$GH/src"):"; tail -5 "$GH/serr"; }; }
+says() { grep -qxF -- "$1" "$GH/sout" || printf 'the summary has no line "%s":\n%s\n' "$1" "$(cat "$GH/sout")"; }
+queue_is() { # the order on the queue line
+  local q
+  q=$(sed -nE 's/^queue:.*; order (.*)$/\1/p' "$GH/sout" | sed 's/ (by age)$//')
+  [ "$q" = "$1" ] || printf 'queue order "%s", expected "%s":\n%s\n' "$q" "$1" "$(cat "$GH/sout")"
+}
+line_of() { grep -E "^#$1${TAB}" "$GH/sout"; }
+not_launched() { line_of "$1" | grep -F "not launched" | grep -qF -- "$2" || printf 'no "not launched" line of #%s with "%s":\n%s\n' "$1" "$2" "$(cat "$GH/sout")"; }
+launched() { sed -nE 's/^issue edit ([0-9]+) .*--add-label ai-dev.*/\1/p' "$GH/calls" | tr '\n' ' ' | sed 's/ $//'; }
+writes() { grep -E '^(issue (comment|edit|close|create)|label (create|edit|delete))( |$)' "$GH/calls"; }
+no_writes() { local w; w=$(writes); [ -z "$w" ] || printf 'write calls to GitHub:\n%s\n' "$w"; }
+priority_writes() { # calls that add, remove or change a priority label after the issue exists
+  grep -E '^(issue edit .*(--add-label|--remove-label) [^ ]*priority:|label (edit|delete) priority:|label create priority:.* (--force|-f)( |$))' "$GH/calls" |
+    sed 's/^/priority write: /'
+}
+
+echo "follow-ups of an issue of an open request"
+new_github
+gh_issue 89 type:request,priority:should
+gh_issue 120 type:use-case OPEN 89
+followup 120 '{"id": "R1-01", "title": "Fix X", "kind": "bug"}'
+p=""
+add ran_ok
+add is "issues opened (number, labels, parent)" "$(opened)" "200 type:technical 120"
+expect "TC-001 a follow-up of use case #120 of open request #89 is one type:technical sub-issue of #120, without priority, no AI request" "$p"
+
+new_github
+gh_issue 89 type:request,priority:should
+gh_issue 120 type:use-case OPEN 89
+gh_issue 121 type:technical OPEN 120
+followup 121 '{"id": "R1-01", "title": "Fix X", "kind": "bug"}' '{"id": "R1-02", "title": "Fix Y", "kind": "improvement"}'
+p=""
+add ran_ok
+add is "issues opened (number, labels, parent)" "$(opened | tr '\n' ' ')" "200 type:technical 121 201 type:technical 121 "
+expect "TC-001 follow-ups of a technical task two levels below an open request stay its sub-issues, none opens an AI request" "$p"
+
+echo "follow-ups of an issue of no open request"
+new_github
+gh_issue 67 bug
+followup 67 '{"id": "R1-01", "title": "Fix X", "kind": "improvement"}'
+p=""
+add ran_ok
+add is "issues opened (number, labels, parent)" "$(opened | tr '\n' ' ')" "200 priority:could,type:ai-request - 201 type:technical 200 "
+expect "TC-002 a follow-up of loose issue #67 is the type:technical sub-issue of a new AI request labelled type:ai-request and priority:could" "$p"
+
+new_github
+gh_issue 89 type:request,priority:should CLOSED
+gh_issue 120 type:use-case OPEN 89
+followup 120 '{"id": "R1-01", "title": "Fix X", "kind": "improvement"}'
+p=""
+add ran_ok
+add is "issues opened (number, labels, parent)" "$(opened | tr '\n' ' ')" "200 priority:could,type:ai-request - 201 type:technical 200 "
+expect "TC-002 a follow-up of a use case whose request is closed goes to a new AI request" "$p"
+
+new_github
+gh_issue 89 type:request,priority:should
+gh_issue 120 type:use-case OPEN 89
+touch "$GH/refuse-view-89"
+followup 120 '{"id": "R1-01", "title": "Fix X", "kind": "improvement"}'
+p=""
+add ran_ok
+add is "issues opened (number, labels, parent)" "$(opened | tr '\n' ' ')" "200 priority:could,type:ai-request - 201 type:technical 200 "
+expect "TC-002 a follow-up of a use case whose request cannot be read goes to a new AI request" "$p"
+
+new_github
+gh_issue 67 bug
+followup 67 '{"id": "R1-01", "title": "Fix X", "kind": "improvement"}' '{"id": "R1-02", "title": "Fix Y", "kind": "documentation"}'
+p=""
+add ran_ok
+add is "issues opened (number, labels, parent)" "$(opened | tr '\n' ' ')" \
+  "200 priority:could,type:ai-request - 201 type:technical 200 202 priority:could,type:ai-request - 203 type:technical 202 "
+expect "TC-002 two follow-ups of a loose issue open two AI requests, one each" "$p"
+
+new_github
+gh_issue 67 bug
+followup 67 '{"id": "R1-01", "title": "A bug", "kind": "bug"}' '{"id": "R1-02", "title": "An improvement", "kind": "improvement"}' \
+  '{"id": "R1-03", "title": "Some documentation", "kind": "documentation"}' '{"id": "R1-04", "title": "Not judged"}' \
+  '{"id": "R1-05", "title": "Judged oddly", "kind": "urgent"}' '{"id": "R1-06", "title": "Judged a number", "kind": 5}'
+priorities() { jq -r '.[] | select(.labels | index("type:ai-request")) | "\(.title): \([.labels[] | select(startswith("priority:"))] | join(","))"' "$GH/issues.json"; }
+p=""
+add ran_ok
+add is "priority labels of the AI requests" "$(priorities | tr '\n' ';')" \
+  "[#67] A bug: priority:should;[#67] An improvement: priority:could;[#67] Some documentation: priority:could;[#67] Not judged: priority:could;[#67] Judged oddly: priority:could;[#67] Judged a number: priority:could;"
+expect "TC-003 an AI request gets priority:should for a bug, priority:could for an improvement, documentation, no or an unknown judgement" "$p"
+
+echo "the base bug"
+new_github
+gh_issue 140 type:use-case,ai-dev
+base_bug 140
+p=""
+add ran_ok
+add is "labels of AI request #200" "$(labels_of 200)" "priority:must,type:ai-request"
+expect "TC-004 the factory opens an AI request labelled exactly type:ai-request and priority:must for the base bug" "$p"
+p=""
+add is "labels of the base bug #201" "$(labels_of 201)" "ai-dev,base-bug,type:technical"
+add is "parent of the base bug #201" "$(parent_of 201)" "200"
+expect "TC-004 the base bug is labelled base-bug, type:technical and the factory label, as a sub-issue of the AI request" "$p"
+p=""
+add stopped_waiting_on 201
+expect "TC-004 the run of #140 stops waiting for the base bug #201" "$p"
+
+new_github
+gh_issue 140 type:use-case,ai-dev
+touch "$GH/refuse-link"
+base_bug 140
+p=""
+add ran_ok
+add has "the body of the base bug" "$(body_of 201)" 'Part of #200'
+add stopped_waiting_on 201
+expect "TC-004 when the sub-issue link is refused, the base bug's body says Part of #200 and the run still waits for it" "$p"
+
+new_github
+gh_issue 149 type:ai-request,priority:must
+gh_issue 150 base-bug,type:technical,ai-dev OPEN 149
+gh_issue 141 type:use-case,ai-dev
+base_bug 141
+p=""
+add ran_ok
+add is "issues opened" "$(created)" 0
+add stopped_waiting_on 150
+expect "TC-005 with base bug #150 of an AI request open, another change opens nothing and waits for #150" "$p"
+
+new_github
+gh_issue 150 base-bug,type:technical,ai-dev
+gh_issue 141 type:use-case,ai-dev
+base_bug 141
+p=""
+add ran_ok
+add is "issues opened" "$(created)" 0
+add stopped_waiting_on 150
+expect "TC-005 a legacy open base-bug issue, under no AI request, is reused: no AI request is opened" "$p"
+
+echo "resuming"
+new_github
+gh_issue 67 bug
+F1='{"id": "R1-01", "title": "Fix X", "kind": "bug"}'
+followup 67 "$F1"
+followup 67 "$F1"
+p=""
+add ran_ok
+add is "issues opened (number, labels, parent)" "$(opened | tr '\n' ' ')" "200 priority:should,type:ai-request - 201 type:technical 200 "
+expect "TC-006 the triage run again opens no second AI request and no second follow-up" "$p"
+
+new_github
+gh_issue 67 bug
+gh_issue 200 type:ai-request,priority:should OPEN null '[#67] Fix X' $'The agent factory opened this AI request.\n<!-- factory-priority: should -->'
+echo 201 >"$GH/next"
+printf '# Follow-ups of #67\n\nNon-blocking review findings.\n\n## R1-01 Fix X\n\nAI request: https://github.com/o/r/issues/200\n\ndo it\n' >"$GH/change/followups.md"
+followup 67 "$F1"
+p=""
+add ran_ok
+add is "issues opened (number, labels, parent)" "$(opened | tr '\n' ' ')" "200 priority:should,type:ai-request - 201 type:technical 200 "
+expect "TC-006 after a crash between the AI request and its work, the rerun opens the work under that AI request and no second one" "$p"
+
+new_github
+gh_issue 140 type:use-case,ai-dev
+base_bug 140
+base_bug 140
+p=""
+add ran_ok
+add is "issues opened (number, labels, parent)" "$(opened | tr '\n' ' ')" "200 priority:must,type:ai-request - 201 ai-dev,base-bug,type:technical 200 "
+add stopped_waiting_on 201
+expect "TC-006 the base bug check run again opens no second AI request and no second base bug" "$p"
+
+echo "split sub-issues"
+split_state() { jq -n '{issue: 120, stage: "split", round: 0, pr: "60", components: ["server", "app"], contract: "docs/specifications/cart/contract.md"}' >"$GH/state.json"; }
+split() { # the split stage of #120 in a project of two components, its specification pull request #60 merged
+  # shellcheck disable=SC2034 # read by stage_split
+  FACTORY_COMPONENTS=("server=server/" "app=app/")
+  stage_split
+}
+new_github
+gh_issue 89 type:request,priority:should
+gh_issue 120 type:use-case OPEN 89 'Show the position'
+split_state
+fx 120 split
+split_problems() {
+  local n
+  [ "$(created)" = 2 ] || echo "issues opened: $(created), expected 2"
+  for n in 200 201; do
+    [ "$(parent_of "$n")" = 120 ] || echo "#$n is not a sub-issue of #120 (parent $(parent_of "$n"))"
+    ! grep -q 'priority:' <<<"$(labels_of "$n")" || echo "#$n has a priority label: $(labels_of "$n")"
+  done
+  [ -z "$(ai_requests)" ] || echo "AI requests opened: $(ai_requests)"
+}
+p=""
+add ran_ok
+add split_problems
+expect "TC-007 the split of #120 of open request #89 opens two sub-issues of #120, without priority, and no AI request" "$p"
+
+new_github
+gh_issue 120 type:use-case OPEN null 'Show the position'
+split_state
+fx 120 split
+p=""
+add ran_ok
+add split_problems
+expect "TC-007 the split of a loose use case opens no AI request either" "$p"
+
+echo "what an AI request says"
+new_github
+gh_issue 67 bug
+followup 67 '{"id": "R1-01", "title": "Fix X", "kind": "improvement"}'
+p=""
+add ran_ok
+add is "title of AI request #200" "$(title_of 200)" "$(title_of 201)"
+add is "title of the follow-up #201" "$(title_of 201)" "[#67] Fix X"
+expect "TC-008 the AI request of a follow-up has its work's title, [#67] Fix X" "$p"
+B=$(body_of 200)
+p=""
+add has "the AI request's body" "$B" 'factory'
+add has "the AI request's body" "$B" '#50([^0-9]|$)'
+add has "the AI request's body" "$B" '#67([^0-9]|$)'
+add has "the AI request's body" "$B" '#201([^0-9]|$)'
+add has "the AI request's body" "$B" 'could'
+add has "the AI request's body" "$B" 'improvement'
+add has "the AI request's body" "$B" 'owner.*(change|relabel)|(change|relabel).*owner'
+expect "TC-008 the AI request's body says the factory opened it, from PR #50 and #67, its work #201, priority could for an improvement, and the owner may change it" "$p"
+
+new_github
+gh_issue 140 type:use-case,ai-dev
+base_bug 140
+B=$(body_of 200)
+p=""
+add ran_ok
+add is "title of AI request #200" "$(title_of 200)" "Tests fail on main (blocks #140)"
+add has "the AI request's body" "$B" 'factory'
+add has "the AI request's body" "$B" 'base[ -]bug|tests fail on'
+add has "the AI request's body" "$B" '#201([^0-9]|$)'
+add has "the AI request's body" "$B" 'must'
+add has "the AI request's body" "$B" 'owner.*(change|relabel)|(change|relabel).*owner'
+add hasnt "the AI request's body" "$B" 'pull request|PR #'
+expect "TC-008 the AI request of a base bug has its title, says why, its work #201, priority must, that the owner may change it, and names no PR" "$p"
+
+echo "labels"
+label_problems() { # label_problems <name>...: those that do not exist
+  local l
+  for l in "$@"; do jq -e --arg n "$l" 'any(.[]; .name == $n)' "$GH/labels.json" >/dev/null || echo "label $l does not exist"; done
+}
+new_github
+gh_issue 67 bug
+gh_issue 140 type:use-case,ai-dev
+followup 67 '{"id": "R1-01", "title": "A bug", "kind": "bug"}' '{"id": "R1-02", "title": "An improvement", "kind": "improvement"}'
+base_bug 140
+p=""
+add ran_ok
+add label_problems type:ai-request priority:must priority:should priority:could
+expect "TC-009 in a repository without them, opening AI requests creates type:ai-request, priority:must, priority:should and priority:could" "$p"
+
+new_github
+gh_labels type:ai-request priority:must priority:should priority:could type:technical base-bug
+cp "$GH/labels.json" "$TMP/labels-before.json"
+gh_issue 67 bug
+gh_issue 140 type:use-case,ai-dev
+followup 67 '{"id": "R1-01", "title": "A bug", "kind": "bug"}' '{"id": "R1-02", "title": "An improvement", "kind": "improvement"}'
+base_bug 140
+mine() { jq -c '[.[] | select(.name | test("^(type:ai-request|priority:.*)$"))] | sort_by(.name)' "$1"; }
+p=""
+add ran_ok
+add is "the four labels" "$(mine "$GH/labels.json")" "$(mine "$TMP/labels-before.json")"
+expect "TC-009 existing labels keep the colour and description their owner gave them" "$p"
+
+new_github
+gh_labels type:ai-request priority:must priority:could
+gh_issue 67 bug
+followup 67 '{"id": "R1-01", "title": "A bug", "kind": "bug"}'
+p=""
+add ran_ok
+add label_problems priority:should
+add is "labels of AI request #200" "$(labels_of 200)" "priority:should,type:ai-request"
+expect "TC-009 the one label missing among the four, priority:should, is created when an AI request needs it" "$p"
+
+new_github
+gh_labels type:ai-request type:technical
+gh_issue 67 bug
+touch "$GH/refuse-label-create"
+followup 67 '{"id": "R1-01", "title": "An improvement", "kind": "improvement"}'
+MAX=1 pass --dry-run
+p=""
+add ran_ok
+add is "labels of AI request #200" "$(labels_of 200)" "type:ai-request"
+add is "parent of the follow-up #201" "$(parent_of 201)" "200"
+add pass_ok
+add has "the summary" "$(cat "$GH/sout")" '^ai-request #200: no priority'
+expect "TC-009 when priority:could cannot be created, the AI request is opened with type:ai-request and the summary shows no priority" "$p"
+
+echo "the owner's priority stays"
+owner_relabels() { # an AI request opened should by the factory, its work, an owner request without priority, a use case
+  new_github
+  gh_issue 67 bug
+  gh_issue 300 type:request
+  gh_issue 3001 type:use-case OPEN 300
+  followup 67 '{"id": "R1-01", "title": "A bug", "kind": "bug"}'
+}
+owner_relabels
+relabel 200 type:ai-request,priority:could
+: >"$GH/calls"
+pass
+gh_issue 68 bug
+followup 68 '{"id": "R2-01", "title": "Another one", "kind": "improvement"}'
+gh_issue 141 type:use-case,ai-dev
+base_bug 141
+pass
+p=""
+add pass_ok
+add is "labels of AI request #200" "$(labels_of 200)" "priority:could,type:ai-request"
+add priority_writes
+expect "TC-010 an AI request relabelled could by the owner keeps exactly type:ai-request and priority:could after later passes and runs" "$p"
+no_priority() { # issues that carry a priority label but are no AI request
+  jq -r '.[] | select((.labels | index("type:ai-request")) | not) | select(any(.labels[]; startswith("priority:"))) | "#\(.number) has \(.labels | join(","))"' "$GH/issues.json"
+}
+p=""
+add no_priority
+expect "TC-010 the owner request without priority, use cases, base bugs and follow-ups never get a priority label" "$p"
+
+owner_relabels
+relabel 200 type:ai-request
+: >"$GH/calls"
+pass
+pass
+p=""
+add pass_ok
+add is "labels of AI request #200" "$(labels_of 200)" "type:ai-request"
+add priority_writes
+expect "TC-010 an AI request whose priority label the owner removed stays without priority" "$p"
+
+echo "factory supervise --dry-run"
+dry_fixture() { # owner request #118 must with #1181 ready; base bug #133 of AI request #130 (must); AI request #131 wont, work #132
+  new_github
+  gh_issue 118 type:request,priority:must
+  gh_issue 1181 type:use-case OPEN 118
+  gh_issue 130 type:ai-request,priority:must OPEN null 'Tests fail on main (blocks #99)' $'Opened by the agent factory.\n<!-- factory-priority: must -->'
+  gh_issue 133 base-bug,type:technical OPEN 130 'Tests fail on main (blocks #99)'
+  gh_issue 131 type:ai-request,priority:wont OPEN null '[#67] Fix X' $'Opened by the agent factory.\n<!-- factory-priority: should -->'
+  gh_issue 132 type:technical OPEN 131 '[#67] Fix X'
+}
+dry_fixture
+pass --dry-run
+p=""
+add pass_ok
+add says 'ai-request #131: wont, set by the owner'
+add queue_is '#133 (base bug), #1181 (must)'
+add not_launched 132 "priority won't"
+add no_writes
+add is "issues launched" "$(launched)" ""
+expect "TC-017 --dry-run shows the owner's wont on #131, the base bug first, #132 not launched with priority won't, and writes nothing" "$p"
+
+new_github
+gh_issue 118 type:request,priority:must
+gh_issue 1181 type:use-case OPEN 118
+pass --dry-run
+p=""
+add pass_ok
+add hasnt "the summary" "$(cat "$GH/sout")" '^ai-request '
+expect "TC-017 a dry run with no AI request prints no AI request line" "$p"
+
+dry_fixture
+pass --dry-run
+cp "$GH/sout" "$TMP/dry.out"
+pass
+ai_lines() { grep -E '^(ai-request |queue:)' "$1" | sed 's/^queue: [^;]*; /queue: /'; }
+p=""
+add pass_ok
+add is "the AI request and queue lines of a real pass" "$(ai_lines "$GH/sout")" "$(ai_lines "$TMP/dry.out")"
+expect "TC-017 a real pass shows the same AI request and queue lines as the dry run" "$p"
+
+echo "two passes after the owner relabels an AI request"
+new_github
+gh_issue 118 type:request,priority:should
+gh_issue 1181 type:use-case OPEN 118
+gh_issue 1182 type:use-case OPEN 118
+gh_issue 67 bug
+followup 67 '{"id": "R1-01", "title": "A bug", "kind": "bug"}'
+relabel 200 type:ai-request,priority:could
+pass
+first=$(launched)
+p=""
+add pass_ok
+add is "launched by the first pass" "$first" "1181"
+add not_launched 201 'request #118 comes first'
+add says 'ai-request #200: could, set by the owner'
+close_issue 1181 # developed and merged before the next pass
+: >"$GH/calls"
+pass
+add pass_ok
+add is "launched by the second pass" "$(launched)" "1182"
+add not_launched 201 'request #118 comes first'
+add says 'ai-request #200: could, set by the owner'
+add is "labels of AI request #200" "$(labels_of 200)" "priority:could,type:ai-request"
+expect "TC-018 pass after pass, the owner's use cases go first, #200's work waits, and #200 stays could, set by the owner" "$p"
+
+echo "a full run that finds the base branch failing"
+RUN=$TMP/run
+git init -q --bare "$TMP/origin.git"
+mkdir -p "$RUN/src"
+(
+  cd "$RUN" || exit 1
+  G init -q -b main && echo base >src/base.txt && G add -A && G commit -q -m init
+  G remote add origin "$TMP/origin.git" && G push -q origin main
+  "$ROOT/install.sh" --from "$ROOT" --target "$RUN" >/dev/null
+  cat >.factory/config.sh <<'EOF'
+FACTORY_BASE_BRANCH=main
+FACTORY_REQUIRED_TOOLS=()
+FACTORY_CODE_PATHS=("src/**")
+FACTORY_TEST_FILE_PATTERN='\.test\.sh$'
+project_tests() { echo "BASE-SUITE-FAILS"; return 1; }
+EOF
+  G add -A && G commit -q -m factory && G push -q origin main
+) >"$TMP/run-setup.log" 2>&1
+full_run() { # full_run <issue>: the factory takes the issue until it stops
+  (cd "$RUN" && env PATH="$BIN:$PATH" FAKE_GH="$GH" FACTORY_TRUSTED_ACTORS=owner FACTORY_LOG_DIR="$TMP/logs" FACTORY_SECURITY=0 \
+    GIT_AUTHOR_NAME=factory GIT_AUTHOR_EMAIL=factory@example.com GIT_COMMITTER_NAME=factory GIT_COMMITTER_EMAIL=factory@example.com \
+    .factory/core/bin/factory run "$1" </dev/null >"$GH/run.log" 2>&1)
+  echo $? >"$GH/rc"
+  (cd "$RUN" && git reset -q --hard && git clean -fdq && git switch -q main) >/dev/null 2>&1
+}
+new_github
+gh_issue 140 type:use-case,ai-dev OPEN null 'Add items to the cart' 'As a shopper I want to add items.'
+full_run 140
+AI=$(ai_requests)
+BUG=$(jq -r '[.[] | select(.labels | index("base-bug")) | .number][0] // empty' "$GH/issues.json")
+waits_on() { # the last stop marker on #140
+  jq -r '.[] | select(.number == 140) | .comments[] | .body' "$GH/issues.json" | sed -nE 's/.*<!-- factory-stop (\{.*\}) -->.*/\1/p' | tail -1
+}
+full_problems() {
+  [ -n "$AI" ] || { echo "no AI request was opened; the run said:"; tail -8 "$GH/run.log"; return; }
+  [ "$(labels_of "$AI")" = "priority:must,type:ai-request" ] || echo "AI request #$AI is labelled $(labels_of "$AI")"
+  [ -n "$BUG" ] && [ "$(parent_of "$BUG")" = "$AI" ] || echo "the base bug (#${BUG:-none}) is not a sub-issue of AI request #$AI"
+  [ "$(waits_on | jq -r '"\(.reason) \(.waiting_on)"' 2>/dev/null)" = "base-bug $BUG" ] || echo "#140 does not wait for #$BUG: $(waits_on)"
+}
+p=""
+add full_problems
+expect "TC-019 a run of #140 on a failing base branch opens an AI request must holding the base bug, and #140 waits for the base bug" "$p"
+MAX=2 pass
+p=""
+add pass_ok
+add says "ai-request #${AI:-?}: must, set by the factory"
+expect "TC-019 the next supervisor pass shows the AI request must, set by the factory" "$p"
+
+new_github
+gh_issue 140 type:use-case,ai-dev
+touch "$GH/refuse-create-ai"
+base_bug 140
+p=""
+[ "$(cat "$GH/rc")" != 0 ] || p+="the run went on although the AI request could not be opened"$'\n'
+add has "the run's output" "$(cat "$GH/out")" 'could not open the AI request|AI request could not be opened'
+add is "issues opened" "$(created)" 0
+expect "TC-019 when the AI request of a base bug cannot be opened, the run stops saying so and opens nothing" "$p"
+
+new_github
+gh_issue 67 bug
+touch "$GH/refuse-create-ai"
+followup 67 '{"id": "R1-01", "title": "Fix X", "kind": "bug"}'
+p=""
+add ran_ok
+add is "issues opened" "$(created)" 0
+add has "followups.md" "$(cat "$GH/change/followups.md")" '^Issue creation failed:'
+expect "TC-019 when the AI request of a follow-up cannot be opened, the failure is recorded in followups.md and the run goes on" "$p"
+
+new_github
+gh_issue 67 bug
+touch "$GH/refuse-create-work"
+followup 67 '{"id": "R1-01", "title": "Fix X", "kind": "bug"}'
+p=""
+add ran_ok
+add is "issues opened (number, labels, parent)" "$(opened | tr '\n' ' ')" "200 priority:should,type:ai-request - "
+add has "followups.md" "$(cat "$GH/change/followups.md")" '^Issue creation failed:'
+expect "TC-019 when the work cannot be opened, the AI request stays open with no work and the failure is recorded" "$p"
+
+echo "documentation"
+# doc_problems <file> <text>: what the text lacks of the AI request rules
+doc_problems() {
+  local name=$1 text=$2
+  [ -n "$text" ] || { echo "$name: not found"; return; }
+  grep -qF 'type:ai-request' <<<"$text" || echo "$name does not mention type:ai-request"
+  grep -qiE 'base[ -]bug.*must|must.*base[ -]bug' <<<"$text" || echo "$name does not say a base bug gets must"
+  grep -iE 'should' <<<"$text" | grep -qiE '\bbug' || echo "$name does not say a bug gets should"
+  grep -iE 'could' <<<"$text" | grep -iE 'improvement' | grep -qiE 'documentation' || echo "$name does not say an improvement or documentation gets could"
+  grep -qiE 'owner (may|can) (change|relabel)' <<<"$text" || echo "$name does not say the owner may change the priority"
+  grep -qiE 'factory never' <<<"$text" || echo "$name does not say the factory never changes it"
+  grep -qiE 'base[ -]bugs? (goes|go|comes|come|is|are) (first|ahead|before)' <<<"$text" || echo "$name does not say a base bug goes first"
+  grep -iE 'same priority' <<<"$text" | grep -qiE 'owner' || echo "$name does not say owner requests go first at the same priority"
+}
+p=$(doc_problems core/docs/WORKFLOW.md "$(cat core/docs/WORKFLOW.md)")
+expect "TC-020 core/docs/WORKFLOW.md describes type:ai-request, the priorities the factory gives, the owner's change and the order" "$p"
+p=$(doc_problems docs/OPERATING.md "$(cat docs/OPERATING.md)")
+expect "TC-020 docs/OPERATING.md describes type:ai-request, the priorities the factory gives, the owner's change and the order" "$p"
+p=$(doc_problems docs/GLOSSARY.md "$(cat docs/GLOSSARY.md)")
+grep -qE '^- \*\*AI request\*\*:' docs/GLOSSARY.md || p+=$'\n'"docs/GLOSSARY.md does not define AI request"
+expect "TC-020 docs/GLOSSARY.md defines AI request with its type, priorities, the owner's change and the order" "$p"
+# The entry belongs to the first release after 0.15.1: the sections above "## 0.15.1".
+new=$(awk '/^## 0\.15\.1( |$)/ {exit} /^## / {on = 1} on' CHANGELOG.md)
+p=""
+grep -qiE 'ai[ -]request' <<<"$new" || p="CHANGELOG.md has no entry above 0.15.1 mentioning AI requests"
+expect "TC-020 CHANGELOG.md has an entry above 0.15.1 for AI requests" "$p"
+
+printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
+[ "$FAILS" -eq 0 ]

@@ -76,7 +76,7 @@ contract() { # contract <prompt> <functions> <keys the code needs>
   for k in $(keys_in_prompt "$1"); do keys_in_code "$1" "$2" | grep -qx "$k" || p+="$1.md asks for '$k', which no code in $2 reads"$'\n'; done
   printf '%s' "$p"
 }
-expect "triage: prompt and validator agree" "$(contract triage 'validate_triage create_followups stage_triage' 'id blocking reason followup consequence title todo')"
+expect "triage: prompt and validator agree" "$(contract triage 'validate_triage create_followups stage_triage' 'id blocking reason followup consequence title todo kind')"
 expect "verify: prompt and gate agree" "$(contract verify 'gate_verify stage_verify' 'steps findings status blocking body')"
 for a in review-spec review-standards; do
   expect "$a: prompt and the posted review agree" "$(contract "$a" 'post_review stage_triage merge_reviews' 'file line category body')"
