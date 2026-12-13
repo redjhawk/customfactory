@@ -635,24 +635,16 @@ BASE_BUG_LABEL="base-bug" # no factory: prefix, which set_stage_label replaces o
 # A confirmed bug on the base branch blocks this change: open an issue for the factory to fix it on the base
 # branch, then stop until that issue is closed; the supervisor resumes this one then. Base bugs are fixed one
 # at a time: while a base-bug issue is open, other blocked changes wait for it instead of opening a duplicate.
-# A new base bug is the work of an AI request with priority:must, opened first so the bug's body can name it.
 wait_for_base_fix() {
-  local bug url ai title
+  local bug url
   bug=$(gh issue list --state open --label "$BASE_BUG_LABEL" --json number -q 'map(.number) | min // empty')
   if [ -z "$bug" ]; then
-    title="Tests fail on $FACTORY_BASE_BRANCH (blocks #$ISSUE)"
-    ai=$(open_ai_request must "a base bug blocks #$ISSUE in the factory" \
-      "the whole test suite fails on \`$FACTORY_BASE_BRANCH\`, which blocks #$ISSUE; its work is the base bug that fixes it" "$title") ||
-      die "could not open the AI request for the base bug: $ai"
-    ai=${ai##*/}
     gh label create "$BASE_BUG_LABEL" --color D93F0B --description "Tests fail on the base branch; blocks agent factory runs" --force >/dev/null 2>&1 || true
     ensure_type_label "$TYPE_TECHNICAL"
-    url=$(gh issue create --title "$title" --label "$BASE_BUG_LABEL" --label "$TYPE_TECHNICAL" --body "$(base_bug_body "$1" "$2")
-
-Part of #$ai.") || die "could not open the base-bug issue: $url"
+    url=$(gh issue create --title "Tests fail on $FACTORY_BASE_BRANCH (blocks #$ISSUE)" --label "$BASE_BUG_LABEL" --label "$TYPE_TECHNICAL" --body "$(base_bug_body "$1" "$2")") ||
+      die "could not open the base-bug issue: $url"
     bug=${url##*/}
     gh issue edit "$bug" --add-label "$FACTORY_LABEL" >/dev/null || die "could not add the $FACTORY_LABEL label to #$bug"
-    finish_ai_request "$ai" "$bug"
   fi
   stop_for_user waiting base-bug "The developer reports tests that fail outside this change, and the factory confirmed that the whole suite fails on \`$FACTORY_BASE_BRANCH\` too ($(git rev-parse --short "origin/$FACTORY_BASE_BRANCH")). The fix goes to \`$FACTORY_BASE_BRANCH\` first, in #$bug.
 
@@ -1009,20 +1001,16 @@ Answer with how to resolve them; the next run returns to implementation with $MA
 }
 
 # Non-blocking findings: an issue only when the triage named the concrete consequence of leaving it; a note in
-# the change's followups.md otherwise. An issue of an open request is a sub-issue of the issue in development; one of
-# no open request is the work of a new AI request, its priority from the triage's kind. followups.md also records
-# the issues opened (and an AI request before its work), so resuming never duplicates one.
+# the change's followups.md otherwise. followups.md also records the issues opened, so resuming never
+# duplicates one.
 create_followups() {
-  local pr=$1 triage=$2 file="$CHANGE_DIR/followups.md" id title body url section ai kind priority parent
+  local pr=$1 triage=$2 file="$CHANGE_DIR/followups.md" id title body url
   [ -f "$file" ] || printf '# Follow-ups of #%s\n\nNon-blocking review findings. Issues were opened only for those with a named consequence.\n' "$ISSUE" >"$file"
   # Lines of the files the factory writes never end with whitespace: a project's lint would fail on them.
-  local prefix="" placed=""
+  local prefix=""
   for id in $(jq -r '.[] | select((.blocking | not) and .followup != "none") | .id' "$triage"); do
     [[ "$id" =~ ^R[0-9]+-[0-9]+$ ]] || die "unsafe review id: $id"
-    section=$(followup_section "$file" "$id")
-    if [ -n "$section" ]; then # done by an earlier run, unless it opened the AI request and not its work
-      grep -q '^AI request: ' <<<"$section" && ! grep -qE '^Issue( creation failed)?: ' <<<"$section" || continue
-    fi
+    grep -q "^## $id " "$file" && continue # done by an earlier run
     # A title is never empty: the triage's, else the first line of its todo, else "Note".
     title=$(jq -r --arg id "$id" '.[] | select(.id == $id) | [(.title // ""), ((.todo // "") | split("\n")[])] |
       map(gsub("^[\\s#>*-]+|\\s+$"; "")) | map(select(length > 0)) | (first // "Note") | .[0:90] | sub("\\s+$"; "")' "$triage")
@@ -1031,66 +1019,19 @@ create_followups() {
       body+=$'\n\n'"**If left as is:** $(jq -r --arg id "$id" '.[] | select(.id == $id) | .consequence' "$triage" | sed 's/[[:space:]]*$//')"
       ensure_type_label "$TYPE_TECHNICAL"
       [ -n "$prefix" ] || prefix=$(origin_prefix "$ISSUE")
-      [ -n "$placed" ] || { if in_open_request "$ISSUE"; then placed=request; else placed=ai; fi; }
-      parent=$ISSUE ai=""
-      if [ -n "$section" ]; then
-        ai=$(sed -n 's/^AI request: //p' <<<"$section" | head -1)
-        ai=${ai##*/}
-        parent=$ai
-      elif [ "$placed" = ai ]; then
-        kind=$(jq -r --arg id "$id" '.[] | select(.id == $id) | .kind // "" | tostring' "$triage")
-        priority=$(priority_for_kind "$kind")
-        if ! ai=$(open_ai_request "$priority" "$(kind_rule "$kind" "$priority")" \
-          "review finding $id on pull request #$pr of #$ISSUE, which belongs to no open request, asks for this work" "$prefix $title"); then
-          printf '\n## %s %s\n\nIssue creation failed: could not open the AI request: %s\n\n%s\n' "$id" "$title" "$ai" "$body" >>"$file"
-          log "could not open the AI request for $id: $ai"
-          continue
-        fi
-        printf '\n## %s %s\n\nAI request: %s\n\n%s\n' "$id" "$title" "$ai" "$body" >>"$file"
-        ai=${ai##*/}
-        parent=$ai
-      fi
       if url=$(gh issue create --title "$prefix $title" --label "$TYPE_TECHNICAL" --body "$body
 
-Part of #$parent. From review finding $id on #$pr (\`$file\`)." 2>&1); then
-        if [ -n "$ai" ]; then
-          record_after_ai_request "$file" "$id" "Issue: $url"
-          finish_ai_request "$ai" "${url##*/}"
-        else
-          printf '\n## %s %s\n\nIssue: %s\n\n%s\n' "$id" "$title" "$url" "$body" >>"$file"
-          link_sub_issue "$ISSUE" "${url##*/}" || log "could not make ${url##*/} a sub-issue of #$ISSUE"
-        fi
+Part of #$ISSUE. From review finding $id on #$pr (\`$file\`)." 2>&1); then
+        printf '\n## %s %s\n\nIssue: %s\n\n%s\n' "$id" "$title" "$url" "$body" >>"$file"
+        link_sub_issue "$ISSUE" "${url##*/}" || log "could not make ${url##*/} a sub-issue of #$ISSUE"
       else
-        if [ -n "$ai" ]; then record_after_ai_request "$file" "$id" "Issue creation failed: $url"
-        else printf '\n## %s %s\n\nIssue creation failed: %s\n\n%s\n' "$id" "$title" "$url" "$body" >>"$file"; fi
+        printf '\n## %s %s\n\nIssue creation failed: %s\n\n%s\n' "$id" "$title" "$url" "$body" >>"$file"
         log "could not create the issue for $id: $url"
       fi
     else
       printf '\n## %s %s\n\n%s\n' "$id" "$title" "$body" >>"$file"
     fi
   done
-}
-
-# followup_section <followups.md> <id>: the record of a finding, from its "## <id> " heading to the next heading.
-followup_section() {
-  awk -v id="$2" 'index($0, "## " id " ") == 1 {on = 1; print; next} on && /^## / {exit} on' "$1"
-}
-
-# record_after_ai_request <followups.md> <id> <line>: adds the line (made one line) after the AI request of a record.
-record_after_ai_request() {
-  local file=$1
-  LINE=${3//$'\n'/ } awk -v id="$2" 'index($0, "## " id " ") == 1 {on = 1} on && !done && /^AI request: / {print; print ENVIRON["LINE"]; done = 1; next}
-    /^## / && index($0, "## " id " ") != 1 {on = 0} {print}' "$file" >"$file.tmp" && mv "$file.tmp" "$file"
-}
-
-# kind_rule <kind> <priority>: why an AI request of a follow-up got its priority, for its body.
-kind_rule() {
-  case $1 in
-    bug) printf 'the triage judges the finding a bug (behaviour that will go wrong), which gets %s' "$2" ;;
-    improvement) printf 'the triage judges the finding an improvement, which gets %s' "$2" ;;
-    documentation) printf 'the triage judges the finding documentation, which gets %s' "$2" ;;
-    *) printf 'the triage did not judge the finding a bug, an improvement or documentation, which gets %s' "$2" ;;
-  esac
 }
 
 # pr_checks <pr>: wait for the pull request's checks on its head commit and print the unsuccessful ones (failed or

@@ -818,9 +818,21 @@ p=$(doc_problems core/docs/WORKFLOW.md "$(cat core/docs/WORKFLOW.md)")
 expect "TC-020 core/docs/WORKFLOW.md describes type:ai-request, the priorities the factory gives, the owner's change and the order" "$p"
 p=$(doc_problems docs/OPERATING.md "$(cat docs/OPERATING.md)")
 expect "TC-020 docs/OPERATING.md describes type:ai-request, the priorities the factory gives, the owner's change and the order" "$p"
-p=$(doc_problems docs/GLOSSARY.md "$(cat docs/GLOSSARY.md)")
-grep -qE '^- \*\*AI request\*\*:' docs/GLOSSARY.md || p+=$'\n'"docs/GLOSSARY.md does not define AI request"
-expect "TC-020 docs/GLOSSARY.md defines AI request with its type, priorities, the owner's change and the order" "$p"
+# The glossary defines the terms; the full rules live in the two guides above.
+# glossary_problems <text>: what the glossary lacks of the AI request terms
+glossary_problems() {
+  local text=$1 entry
+  [ -n "$text" ] || { echo "docs/GLOSSARY.md: not found"; return; }
+  entry=$(grep -E '^- \*\*AI request\*\*:' <<<"$text")
+  [ -n "$entry" ] || { echo "docs/GLOSSARY.md does not define AI request"; return; }
+  grep -qF 'type:ai-request' <<<"$entry" || echo "the AI request entry does not name type:ai-request"
+  grep -qiE 'base[ -]bug' <<<"$entry" || echo "the AI request entry does not say it holds a base bug"
+  grep -qiE 'follow-up' <<<"$entry" || echo "the AI request entry does not say it holds a follow-up"
+  grep -qiE 'owner (may|can) (change|relabel)' <<<"$entry" || echo "the AI request entry does not say the owner may change the priority"
+  grep -qiE '^- \*\*Base bug\*\*:.*(goes|comes) first' <<<"$text" || echo "docs/GLOSSARY.md does not say a base bug goes first"
+}
+p=$(glossary_problems "$(cat docs/GLOSSARY.md)")
+expect "TC-020 docs/GLOSSARY.md defines AI request with its type, its work, the owner's change, and the base bug first" "$p"
 # The entry belongs to the first release after 0.15.1: the sections above "## 0.15.1".
 new=$(awk '/^## 0\.15\.1( |$)/ {exit} /^## / {on = 1} on' CHANGELOG.md)
 p=""
