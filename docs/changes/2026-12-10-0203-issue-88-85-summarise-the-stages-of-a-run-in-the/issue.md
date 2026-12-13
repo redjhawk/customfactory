@@ -41,3 +41,7 @@ The owner who opens a factory run in Actions sees on its summary page every stag
 
 The cause is fixed on main: docs/*.md is now in FACTORY_CODE_PATHS (PR #131). Resume from implement on the updated base branch.
 
+### redjhawk at 2026-12-13T07:42:17Z
+
+Resolved the merge conflict with main on ai-dev/issue-88 (release renumbered 0.15.0). Resume the implementation: the only failing checks left are the two TC-025 lines in docs/OPERATING.md, which the developer can now edit.
+
