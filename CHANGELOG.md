@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.3 — 2026-12-14
+
+### Changes
+
+- The factory's own test suite no longer requires `core/VERSION` to be exactly 1.2.2: it checks that the version is at least 1.2.2 and that the 1.2.2 entry is still in the changelog, so later releases pass without editing the test. Nothing changes for installed projects.
+
 ## 1.2.2 — 2026-12-14
 
 ### Changes
