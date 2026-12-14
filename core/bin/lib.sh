@@ -84,7 +84,6 @@ load_config() {
   FACTORY_BASE_BRANCH=${FACTORY_BASE_BRANCH:-main}
   FACTORY_DOCS=${FACTORY_DOCS:-docs}
   FACTORY_API_CONTRACT=${FACTORY_API_CONTRACT:-}
-  FACTORY_LABEL=${FACTORY_LABEL:-ai-dev}
   FACTORY_SKIP_STAGES=${FACTORY_SKIP_STAGES:-}
   FACTORY_SMALL_LABEL=${FACTORY_SMALL_LABEL:-factory:small}
   FACTORY_SKILL_DIRS=${FACTORY_SKILL_DIRS:-".agents/skills .claude/skills project-skills skills"}
@@ -468,6 +467,16 @@ set_stage_label() { # mirrors the stage on the issue, for humans; failures never
       gh issue edit "$ISSUE" --remove-label "$old" >/dev/null 2>&1 || true
   done
   gh issue edit "$ISSUE" --add-label "$label" >/dev/null 2>&1 || true
+}
+
+# in_factory <issue>: the issue is open, has a stage label (factory:<stage>, not the owner's small or tickets label)
+# and no factory-hold. Only such an issue is resumed by an owner comment. A failed read answers no.
+in_factory() {
+  local view
+  view=$(gh issue view "$1" --json state,labels 2>/dev/null) || return 1
+  jq -e --arg small "${FACTORY_SMALL_LABEL:-factory:small}" --arg tickets "${FACTORY_TICKETS_LABEL:-factory:tickets}" \
+    '[.labels[].name] as $l | .state == "OPEN" and (any($l[]; . == "factory-hold") | not) and
+      any($l[]; startswith("factory:") and . != $small and . != $tickets)' <<<"$view" >/dev/null 2>&1
 }
 
 # Issue kinds, for humans and the supervisor: the owner's request (a parent, never developed), its use cases (the
