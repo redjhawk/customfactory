@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.4 — 2026-12-14
+
+### Changes
+
+- `docs/OPERATING.md` describes the MoSCoW priority of requests for owners: the four labels, set only on requests, that a request with no priority launches nothing, the queue order, the request in focus, `priority:wont`, conflicting labels, `factory-hold` for one use case and the summary reasons. Documentation only.
+
 ## 1.2.3 — 2026-12-14
 
 ### Changes
