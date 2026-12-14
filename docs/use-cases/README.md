@@ -11,6 +11,7 @@ Specification: `docs/specifications/ai-requests/functional.md`
 - [UC-AIREQ-005](ai-requests/UC-AIREQ-005-owner-requests-go-before-ai-requests.md): owner requests go before AI requests of the same priority (FR-AIREQ-010, 012, 013)
 - [UC-AIREQ-006](ai-requests/UC-AIREQ-006-preview-ai-requests-with-dry-run.md): see AI requests in the summary and with `--dry-run` (FR-AIREQ-014 to 016)
 - [UC-AIREQ-007](ai-requests/UC-AIREQ-007-learn-the-ai-request-rules-from-the-documentation.md): learn the AI request rules from the documentation (FR-AIREQ-017)
+- [UC-AIREQ-008](ai-requests/UC-AIREQ-008-rerun-reuses-the-ai-request-of-a-failed-base-bug.md): a rerun reuses the AI request of a base bug whose creation failed (FR-AIREQ-005, 018, 019)
 
 ## Testing rules
 

@@ -25,7 +25,7 @@ Factory; the owner reads the result.
 
 - **0a. Another change finds the base branch failing while the base bug is open:** it waits for that base bug; no second base bug or AI request is opened.
 - **1a. The AI request cannot be opened:** the run stops, saying the AI request could not be opened.
-- **2a. The base bug cannot be opened:** the run stops as today; the AI request stays open with no work.
+- **2a. The base bug cannot be opened:** the run stops as today; the AI request stays open with no work, and the rerun reuses it (UC-AIREQ-008).
 - **5a. The owner relabels the AI request `priority:wont`, or leaves no or conflicting priority labels:** the base bug is not launched, with the reason of the priority rules.
 
 ## Postconditions
