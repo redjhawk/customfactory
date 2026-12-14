@@ -4,7 +4,7 @@
 # GitHub that keeps issues, labels, sub-issue links and comments, and logs every call; supervisor passes and a full
 # factory run use the same fake GitHub. Then the documentation checks. Offline: no GitHub, no Claude.
 set -uo pipefail
-unset -v FACTORY_HOME
+unset -v FACTORY_HOME FACTORY_LABEL FACTORY_EVENT
 unset -v GITHUB_ACTIONS GITHUB_RUN_ID GITHUB_SERVER_URL GITHUB_REPOSITORY GITHUB_STEP_SUMMARY
 
 ROOT=$(cd -- "$(dirname -- "$0")/.." && pwd)
@@ -182,7 +182,8 @@ case $sub in
   "issue close") put --argjson n "$num" 'map(if .number == $n then .state = "CLOSED" else . end)' ;;
   "run list") cat "$S/runs.json" 2>/dev/null || echo '[]' ;;
   "run view") echo '{"jobs": []}' ;;
-  "pr list") echo '[]' ;;
+  "pr list") [ -n "$filter" ] || echo '[]' ;;
+  "pr create") printf '%s\n' "$title" >"$S/pr-title"; echo "https://github.com/o/r/pull/61" ;;
   "pr view") echo MERGED ;;
 esac
 exit 0
@@ -214,7 +215,7 @@ for t in bwrap socat; do printf '#!/bin/sh\nexit 0\n' >"$BIN/$t"; done
 chmod +x "$BIN"/*
 
 GH=""
-new_github() { # a fresh fake GitHub with the factory label only
+new_github() { # a fresh fake GitHub whose only label is ai-dev, left by an older version of the factory
   GH=$(mktemp -d "$TMP/gh.XXXXXX")
   echo '[]' >"$GH/issues.json"
   echo '[{"name": "ai-dev", "color": "0E8A16", "description": ""}]' >"$GH/labels.json"
@@ -339,8 +340,12 @@ queue_is() { # the order on the queue line
 }
 line_of() { grep -E "^#$1${TAB}" "$GH/sout"; }
 not_launched() { line_of "$1" | grep -F "not launched" | grep -qF -- "$2" || printf 'no "not launched" line of #%s with "%s":\n%s\n' "$1" "$2" "$(cat "$GH/sout")"; }
-launched() { sed -nE 's/^issue edit ([0-9]+) .*--add-label ai-dev.*/\1/p' "$GH/calls" | tr '\n' ' ' | sed 's/ $//'; }
-writes() { grep -E '^(issue (comment|edit|close|create)|label (create|edit|delete))( |$)' "$GH/calls"; }
+# The issues launched: dispatches of the factory workflow, with the issue number as input.
+launched() {
+  grep -E '^workflow run (.* )?factory\.yml( |$)' "$GH/calls" | sed -nE 's/.* (-f|-F|--field|--raw-field) issue=([0-9]+)( .*|$)/\2/p' |
+    tr '\n' ' ' | sed 's/ $//'
+}
+writes() { grep -E '^(issue (comment|edit|close|create)|label (create|edit|delete)|workflow run)( |$)' "$GH/calls"; }
 no_writes() { local w; w=$(writes); [ -z "$w" ] || printf 'write calls to GitHub:\n%s\n' "$w"; }
 priority_writes() { # calls that add, remove or change a priority label after the issue exists
   grep -E '^(issue edit .*(--add-label|--remove-label) [^ ]*priority:|label (edit|delete) priority:|label create priority:.* (--force|-f)( |$))' "$GH/calls" |
@@ -418,22 +423,22 @@ expect "TC-003 an AI request gets priority:should for a bug, priority:could for 
 
 echo "the base bug"
 new_github
-gh_issue 140 type:use-case,ai-dev
+gh_issue 140 type:use-case,factory:implement
 base_bug 140
 p=""
 add ran_ok
 add is "labels of AI request #200" "$(labels_of 200)" "priority:must,type:ai-request"
 expect "TC-004 the factory opens an AI request labelled exactly type:ai-request and priority:must for the base bug" "$p"
 p=""
-add is "labels of the base bug #201" "$(labels_of 201)" "ai-dev,base-bug,type:technical"
+add is "labels of the base bug #201" "$(labels_of 201)" "base-bug,type:technical"
 add is "parent of the base bug #201" "$(parent_of 201)" "200"
-expect "TC-004 the base bug is labelled base-bug, type:technical and the factory label, as a sub-issue of the AI request" "$p"
+expect "TC-004 the base bug is labelled base-bug and type:technical, as a sub-issue of the AI request" "$p"
 p=""
 add stopped_waiting_on 201
 expect "TC-004 the run of #140 stops waiting for the base bug #201" "$p"
 
 new_github
-gh_issue 140 type:use-case,ai-dev
+gh_issue 140 type:use-case,factory:implement
 touch "$GH/refuse-link"
 base_bug 140
 p=""
@@ -444,8 +449,8 @@ expect "TC-004 when the sub-issue link is refused, the base bug's body says Part
 
 new_github
 gh_issue 149 type:ai-request,priority:must
-gh_issue 150 base-bug,type:technical,ai-dev OPEN 149
-gh_issue 141 type:use-case,ai-dev
+gh_issue 150 base-bug,type:technical OPEN 149
+gh_issue 141 type:use-case,factory:implement
 base_bug 141
 p=""
 add ran_ok
@@ -455,7 +460,7 @@ expect "TC-005 with base bug #150 of an AI request open, another change opens no
 
 new_github
 gh_issue 150 base-bug,type:technical,ai-dev
-gh_issue 141 type:use-case,ai-dev
+gh_issue 141 type:use-case,factory:implement
 base_bug 141
 p=""
 add ran_ok
@@ -486,12 +491,12 @@ add is "issues opened (number, labels, parent)" "$(opened | tr '\n' ' ')" "200 p
 expect "TC-006 after a crash between the AI request and its work, the rerun opens the work under that AI request and no second one" "$p"
 
 new_github
-gh_issue 140 type:use-case,ai-dev
+gh_issue 140 type:use-case,factory:implement
 base_bug 140
 base_bug 140
 p=""
 add ran_ok
-add is "issues opened (number, labels, parent)" "$(opened | tr '\n' ' ')" "200 priority:must,type:ai-request - 201 ai-dev,base-bug,type:technical 200 "
+add is "issues opened (number, labels, parent)" "$(opened | tr '\n' ' ')" "200 priority:must,type:ai-request - 201 base-bug,type:technical 200 "
 add stopped_waiting_on 201
 expect "TC-006 the base bug check run again opens no second AI request and no second base bug" "$p"
 
@@ -551,7 +556,7 @@ add has "the AI request's body" "$B" 'owner.*(change|relabel)|(change|relabel).*
 expect "TC-008 the AI request's body says the factory opened it, from PR #50 and #67, its work #201, priority could for an improvement, and the owner may change it" "$p"
 
 new_github
-gh_issue 140 type:use-case,ai-dev
+gh_issue 140 type:use-case,factory:implement
 base_bug 140
 B=$(body_of 200)
 p=""
@@ -572,7 +577,7 @@ label_problems() { # label_problems <name>...: those that do not exist
 }
 new_github
 gh_issue 67 bug
-gh_issue 140 type:use-case,ai-dev
+gh_issue 140 type:use-case,factory:implement
 followup 67 '{"id": "R1-01", "title": "A bug", "kind": "bug"}' '{"id": "R1-02", "title": "An improvement", "kind": "improvement"}'
 base_bug 140
 p=""
@@ -584,7 +589,7 @@ new_github
 gh_labels type:ai-request priority:must priority:should priority:could type:technical base-bug
 cp "$GH/labels.json" "$TMP/labels-before.json"
 gh_issue 67 bug
-gh_issue 140 type:use-case,ai-dev
+gh_issue 140 type:use-case,factory:implement
 followup 67 '{"id": "R1-01", "title": "A bug", "kind": "bug"}' '{"id": "R1-02", "title": "An improvement", "kind": "improvement"}'
 base_bug 140
 mine() { jq -c '[.[] | select(.name | test("^(type:ai-request|priority:.*)$"))] | sort_by(.name)' "$1"; }
@@ -631,7 +636,7 @@ relabel 200 type:ai-request,priority:could
 pass
 gh_issue 68 bug
 followup 68 '{"id": "R2-01", "title": "Another one", "kind": "improvement"}'
-gh_issue 141 type:use-case,ai-dev
+gh_issue 141 type:use-case,factory:implement
 base_bug 141
 pass
 p=""
@@ -748,7 +753,7 @@ full_run() { # full_run <issue>: the factory takes the issue until it stops
   (cd "$RUN" && git reset -q --hard && git clean -fdq && git switch -q main) >/dev/null 2>&1
 }
 new_github
-gh_issue 140 type:use-case,ai-dev OPEN null 'Add items to the cart' 'As a shopper I want to add items.'
+gh_issue 140 type:use-case OPEN null 'Add items to the cart' 'As a shopper I want to add items.'
 full_run 140
 AI=$(ai_requests)
 BUG=$(jq -r '[.[] | select(.labels | index("base-bug")) | .number][0] // empty' "$GH/issues.json")
@@ -771,7 +776,7 @@ add says "ai-request #${AI:-?}: must, set by the factory"
 expect "TC-019 the next supervisor pass shows the AI request must, set by the factory" "$p"
 
 new_github
-gh_issue 140 type:use-case,ai-dev
+gh_issue 140 type:use-case,factory:implement
 touch "$GH/refuse-create-ai"
 base_bug 140
 p=""
@@ -799,6 +804,108 @@ add ran_ok
 add is "issues opened (number, labels, parent)" "$(opened | tr '\n' ' ')" "200 priority:should,type:ai-request - "
 add has "followups.md" "$(cat "$GH/change/followups.md")" '^Issue creation failed:'
 expect "TC-019 when the work cannot be opened, the AI request stays open with no work and the failure is recorded" "$p"
+
+echo "#92: the issues the factory opens wait for the queue"
+run_labels() { # run_labels <issue>: calls that put ai-dev or a factory:* label on any issue but <issue>
+  grep -E '^issue (edit|create) ' "$GH/calls" | grep -E -- "(--add-label|--label|-l) ([^ ]*,)?(ai-dev|factory:)" |
+    grep -vE "^issue edit $1 " | sed 's/^/run label: /'
+}
+new_github
+gh_issue 140 type:use-case,factory:implement
+base_bug 140
+p=""
+add ran_ok
+add is "labels of AI request #200" "$(labels_of 200)" "priority:must,type:ai-request"
+add is "labels of the base bug #201" "$(labels_of 201)" "base-bug,type:technical"
+add is "parent of the base bug #201" "$(parent_of 201)" "200"
+add run_labels 140
+add stopped_waiting_on 201
+expect "#92 TC-014 a base bug is opened with base-bug and type:technical only, under an AI request must, no run label, and #140 waits for it" "$p"
+
+new_github
+echo '[]' >"$GH/labels.json"
+gh_issue 140 type:use-case,factory:implement
+base_bug 140
+p=""
+add ran_ok
+add is "labels of the base bug #201" "$(labels_of 201)" "base-bug,type:technical"
+add stopped_waiting_on 201
+expect "#92 TC-014 in a repository without ai-dev or any other label, the base bug is opened all the same and #140 waits for it" "$p"
+
+new_github
+gh_issue 149 type:ai-request,priority:must
+gh_issue 150 base-bug,type:technical OPEN 149
+gh_issue 141 type:use-case,factory:implement
+base_bug 141
+p=""
+add ran_ok
+add is "issues opened" "$(created)" 0
+add run_labels 141
+add stopped_waiting_on 150
+expect "#92 TC-014 with a base bug open, nothing is opened or labelled and the run waits for it" "$p"
+
+split_comment() { # the factory's comment on #120 that lists its sub-issues
+  jq -r '[.[] | select(.number == 120) | .comments[] | .body | select(test("#200([^0-9]|$)"))] | last // ""' "$GH/issues.json"
+}
+new_github
+gh_issue 89 type:request,priority:should
+gh_issue 120 type:use-case OPEN 89 'Show the position'
+split_state
+fx 120 split
+p=""
+add ran_ok
+add is "labels of the sub-issue #200" "$(labels_of 200)" "type:technical"
+add is "labels of the sub-issue #201" "$(labels_of 201)" "type:technical"
+add is "parents of the sub-issues" "$(parent_of 200) $(parent_of 201)" "120 120"
+add run_labels 120
+expect "#92 TC-016 the split of #120 opens two sub-issues of #120 labelled type:technical only: no ai-dev, stage or priority label" "$p"
+C=$(split_comment)
+p=""
+add has "the split comment on #120" "$C" "supervisor.{0,2}s queue"
+add has "the split comment on #120" "$C" 'dispatch'
+add hasnt "the split comment on #120" "$C" 'ai-dev'
+add hasnt "the split comment on #120" "$C" '(add|put|apply)[^.]{0,30}label'
+expect "#92 TC-016 the split comment says the sub-issues are launched by the supervisor's queue or by dispatch, and asks for no label" "$p"
+
+new_github
+gh_issue 120 type:use-case OPEN null 'Show the position'
+split_state
+touch "$GH/refuse-link"
+fx 120 split
+p=""
+add ran_ok
+add is "labels of the sub-issues" "$(labels_of 200) $(labels_of 201)" "type:technical type:technical"
+add run_labels 120
+expect "#92 TC-016 when the sub-issue links are refused, no label is added to the sub-issues instead" "$p"
+
+# The pull request stage of #92; its body is not under test.
+open_pr() { pr_body() { echo 'The pull request body.'; }; advance() { :; }; stage_pr; }
+pr_fixture() { # pr_fixture <title>: issue #92 at the pr stage
+  new_github
+  gh_issue 92 type:use-case,factory:pr OPEN null "$1"
+  jq -n '{issue: 92, stage: "pr", round: 0, series_start: 0, pr: ""}' >"$GH/state.json"
+}
+pr_title() { cat "$GH/pr-title" 2>/dev/null; }
+pr_fixture 'Do X'
+FACTORY_LABEL=foo fx 92 open_pr
+p=""
+add ran_ok
+add is "title of the pull request" "$(pr_title)" "ai-dev #92: Do X"
+expect "#92 TC-022 with FACTORY_LABEL=foo, the pull request of #92 is titled ai-dev #92: Do X" "$p"
+pr_fixture 'Do X'
+fx 92 open_pr
+p=""
+add ran_ok
+add is "title of the pull request" "$(pr_title)" "ai-dev #92: Do X"
+expect "#92 TC-022 without FACTORY_LABEL, the title is the same" "$p"
+# shellcheck disable=SC2016 # a literal $HOME in the title
+pr_fixture 'Fix "quotes" & $HOME'
+FACTORY_LABEL=foo fx 92 open_pr
+p=""
+add ran_ok
+# shellcheck disable=SC2016
+add is "title of the pull request" "$(pr_title)" 'ai-dev #92: Fix "quotes" & $HOME'
+expect "#92 TC-022 a title with special characters is kept as it is after ai-dev #92:" "$p"
 
 echo "documentation"
 # doc_problems <file> <text>: what the text lacks of the AI request rules

@@ -20,23 +20,33 @@ TAB=$'\t'
 
 # The fake gh. Fixture files in $FAKE_FIX: open.json (open issues, as `gh issue list --json` gives them), runs.json
 # (factory runs), subs.json ({"<request>": [its sub-issues, in order]}, which also gives each issue's parent).
-# Every call is logged, one line, to $FAKE_FIX/calls; writes succeed and change nothing.
+# Every call is logged, one line, to $FAKE_FIX/calls; writes succeed and change nothing, except that the body of each
+# issue comment is kept in comment-<n>. A file refuse-dispatch (any issue) or refuse-dispatch-<n> makes the dispatch
+# of the factory workflow fail as GitHub refuses it.
 cat >"$BIN/gh" <<'EOF'
 #!/usr/bin/env bash
 fix=$FAKE_FIX
 printf '%s\n' "$*" >>"$fix/calls"
 case "$1 $2" in
   "run list") cat "$fix/runs.json"; exit 0 ;;
+  "run view") echo '{"jobs": [{"name": "factory"}]}'; exit 0 ;;
   "issue list")
-    case " $* " in
-      *" --label ai-dev "*) jq '[.[] | select(any(.labels[]; .name == "ai-dev")) | {number, labels}]' "$fix/open.json" ;;
-      *" --label "*) echo '[]' ;;
-      *) cat "$fix/open.json" ;;
-    esac
+    label=""
+    prev=""
+    for a in "$@"; do [ "$prev" != --label ] || label=$a; prev=$a; done
+    if [ -n "$label" ]; then jq --arg l "$label" '[.[] | select(any(.labels[]; .name == $l))]' "$fix/open.json"; else cat "$fix/open.json"; fi
     exit 0 ;;
   "issue view") jq --argjson n "$3" '([.[] | select(.number == $n) | {labels, state: "OPEN"}][0]) // {labels: [], state: "CLOSED"}' "$fix/open.json"; exit 0 ;;
-  "issue comment"|"issue create") cat >/dev/null; exit 0 ;;
+  "issue comment") cat >>"$fix/comment-$3"; exit 0 ;;
+  "issue create") cat >/dev/null; exit 0 ;;
   "issue edit"|"issue close"|"label create") exit 0 ;;
+  "workflow run")
+    n=$(printf '%s\n' "$@" | sed -n 's/^issue=\([0-9]*\)$/\1/p' | head -1)
+    if [ -e "$fix/refuse-dispatch" ] || [ -e "$fix/refuse-dispatch-$n" ]; then
+      echo 'HTTP 403: Resource not accessible by personal access token (https://api.github.com/repos/o/r/actions/workflows/factory.yml/dispatches)' >&2
+      exit 1
+    fi
+    exit 0 ;;
 esac
 if [ "$1" = api ]; then
   path=$2
@@ -78,6 +88,7 @@ EOF
 chmod +x "$BIN/gh" "$BIN/claude"
 
 FIX=""
+PASS_ENV=() # VAR=value settings of the next passes
 new_fixture() { FIX=$(mktemp -d "$TMP/fix.XXXXXX"); mkdir "$FIX/work"; echo '[]' >"$FIX/runs.json"; echo '{}' >"$FIX/subs.json"; : >"$FIX/calls"; }
 iss() { # iss <number> [labels, comma-separated] [title]: one open issue by the owner
   jq -nc --argjson n "$1" --arg l "${2:-}" --arg t "${3:-Issue $1}" \
@@ -94,20 +105,33 @@ relabel() { # relabel <issue> <labels, comma-separated>
     mv "$FIX/o.json" "$FIX/open.json"
 }
 close_issue() { jq --argjson n "$1" 'map(select(.number != $n))' "$FIX/open.json" >"$FIX/o.json" && mv "$FIX/o.json" "$FIX/open.json"; }
+run_of() { # run_of <issue> <status> <conclusion|null> <minutes ago>: the only factory run, created that long ago
+  local at
+  at=$(date -u -d "-$4 minutes" +%Y-%m-%dT%H:%M:%SZ)
+  jq -n --argjson n "$1" --arg s "$2" --argjson c "$3" --arg at "$at" \
+    '[{databaseId: 1, displayTitle: "factory #\($n)", status: $s, conclusion: $c, createdAt: $at, updatedAt: $at}]' >"$FIX/runs.json"
+}
 pass() { # pass [--dry-run]: one supervisor pass with MAX places (1 by default); stdout in $FIX/out, exit code in $FIX/rc
   : >"$FIX/calls"
+  rm -f "$FIX"/comment-*
   (cd "$FIX/work" && env -u GITHUB_STEP_SUMMARY -u GITHUB_RUN_ID -u FACTORY_LABEL -u FACTORY_WORKFLOW -u FACTORY_BASE_BRANCH \
     -u FACTORY_QUEUE_LABEL -u FACTORY_QUEUE_SKIP_LABELS -u FACTORY_QUEUE_BY_REQUEST -u FACTORY_LIMIT_PATTERN -u GH_TOKEN -u GITHUB_TOKEN \
+    -u FACTORY_SMALL_LABEL -u FACTORY_TICKETS_LABEL \
     PATH="$BIN:$PATH" FAKE_FIX="$FIX" GITHUB_REPOSITORY=o/r FACTORY_TRUSTED_ACTORS=owner FACTORY_MAX_ACTIVE="${MAX:-1}" \
-    node "$ROOT/core/bin/supervisor.mjs" "$@" >"$FIX/out" 2>"$FIX/err")
+    ${PASS_ENV[@]+"${PASS_ENV[@]}"} node "$ROOT/core/bin/supervisor.mjs" "$@" >"$FIX/out" 2>"$FIX/err")
   echo $? >"$FIX/rc"
 }
 
 # Checks: each prints what is wrong, nothing when it holds. add appends a check's report to p.
 p=""
 add() { local o; o=$("$@"); [ -z "$o" ] || p+="$o"$'\n'; }
-writes() { grep -E '^(issue (comment|edit|close|create)|label create)( |$)' "$FIX/calls"; }
-launched() { sed -nE 's/^issue edit ([0-9]+) .*--add-label ai-dev.*/\1/p' "$FIX/calls" | tr '\n' ' ' | sed 's/ $//'; }
+writes() { grep -E '^(issue (comment|edit|close|create)|label create|workflow run)( |$)' "$FIX/calls"; }
+# The issues launched: dispatches of the factory workflow, with the issue number as input.
+launched() {
+  grep -E '^workflow run (.* )?factory\.yml( |$)' "$FIX/calls" | sed -nE 's/.* (-f|-F|--field|--raw-field) issue=([0-9]+)( .*|$)/\2/p' |
+    tr '\n' ' ' | sed 's/ $//'
+}
+label_writes() { grep -E '^(issue edit .*--(add|remove)-label|label create)( |$)' "$FIX/calls" | sed 's/^/label write: /'; }
 exit_ok() { [ "$(cat "$FIX/rc")" = 0 ] || { echo "the supervisor exited with $(cat "$FIX/rc"):"; tail -5 "$FIX/err"; }; }
 launched_is() { [ "$(launched)" = "$1" ] || echo "launched '$(launched)', expected '$1'"; }
 no_writes() { local w; w=$(writes); [ -z "$w" ] || printf 'write calls to GitHub:\n%s\n' "$w"; }
@@ -174,7 +198,7 @@ expect "TC-018 pass after pass, the nine use cases without the hold are launched
 
 echo "a request in the factory keeps the focus"
 new_fixture
-issues "$(iss 118 type:request,priority:could)" "$(iss 1181 type:use-case,ai-dev)" "$(iss 1182 type:use-case)" \
+issues "$(iss 118 type:request,priority:could)" "$(iss 1181 type:use-case,factory:implement)" "$(iss 1182 type:use-case)" \
   "$(iss 119 type:request,priority:must)" "$(iss 1191 type:use-case)"
 subs '{"118": [1181, 1182], "119": [1191]}'
 running 1181
@@ -186,7 +210,7 @@ add writes_on 1181 118 119 1191
 expect "TC-026 a pass launches #1182 of the request in focus and touches nothing of #1181, #118, #119 or #1191" "$p"
 
 new_fixture
-issues "$(iss 118 type:request,priority:must)" "$(iss 1181 type:use-case,ai-dev)" "$(iss 1182 type:use-case)" "$(iss 1183 type:use-case)"
+issues "$(iss 118 type:request,priority:must)" "$(iss 1181 type:use-case,factory:implement)" "$(iss 1182 type:use-case)" "$(iss 1183 type:use-case)"
 subs '{"118": [1181, 1182, 1183]}'
 running 1181
 MAX=2 pass
@@ -245,7 +269,7 @@ add no_writes
 expect "TC-035 --dry-run shows every exclusion reason on its issue's line, exits 0 and writes nothing" "$p"
 
 new_fixture
-issues "$(iss 118 type:request,priority:should)" "$(iss 1181 type:use-case,ai-dev)" "$(iss 1182 type:use-case)" \
+issues "$(iss 118 type:request,priority:should)" "$(iss 1181 type:use-case,factory:implement)" "$(iss 1182 type:use-case)" \
   "$(iss 200 type:request)" "$(iss 2001 type:use-case)"
 subs '{"118": [1181, 1182], "200": [2001]}'
 running 1181
@@ -270,6 +294,196 @@ add exit_ok
 add by_age
 add queue_has '#1181 (must), #1182 (must)'
 expect "TC-006 when the ranking agent fails, the summary says the queue goes by age, in priority and sub-issue order" "$p"
+
+echo "#92: the supervisor launches by dispatch, and labels start nothing"
+in_factory_line() { # #n got a decision line (none, relaunch, repair, give-up): the pass took it as an issue in the factory
+  ! grep -qE "^#$1${TAB}(none|relaunch|repair|give-up)${TAB}" "$FIX/out" || printf 'the pass took #%s as an issue in the factory:\n%s\n' "$1" "$(line_of "$1")"
+}
+summary_has() { grep -qF -- "$1" "$FIX/out" || printf 'the summary does not say "%s":\n%s\n' "$1" "$(cat "$FIX/out")"; }
+is() { [ "$2" = "$3" ] || printf '%s: %s, expected %s\n' "$1" "${2:-(nothing)}" "${3:-(nothing)}"; }
+
+ai_dev_fixture() { # #42 labelled ai-dev only, loose; request #118 must, with its use case #1181
+  new_fixture
+  issues "$(iss 42 ai-dev)" "$(iss 118 type:request,priority:must)" "$(iss 1181 type:use-case)"
+  subs '{"118": [1181]}'
+}
+ai_dev_fixture
+pass
+p=""
+add exit_ok
+add launched_is 1181
+add label_writes
+expect "TC-002 a pass with #42 labelled ai-dev and request #118 must dispatches the use case #1181, not the request, and writes no label" "$p"
+p=""
+add in_factory_line 42
+expect "TC-002 #42, labelled ai-dev with no stage label, is not taken as an issue in the factory" "$p"
+
+one_use_case() { # request #119 must with its only use case #120
+  new_fixture
+  issues "$(iss 119 type:request,priority:must)" "$(iss 120 type:use-case)"
+  subs '{"119": [120]}'
+}
+launch_comments() { # the launch comments posted on #n
+  [ -f "$FIX/comment-$1" ] || { echo 0; return; }
+  grep -cF '<!-- factory-supervisor {"action":"launch"} -->' "$FIX/comment-$1" || true
+}
+has_comment_text() { # the launch comment on #n has the supervisor's usual text
+  grep -qF 'The supervisor starts the agent factory on this issue' "$FIX/comment-$1" 2>/dev/null ||
+    printf 'the comment on #%s lacks the launch text:\n%s\n' "$1" "$(cat "$FIX/comment-$1" 2>/dev/null)"
+}
+one_use_case
+pass
+p=""
+add exit_ok
+add launched_is 120
+expect "TC-005 the supervisor launches ready use case #120 of a must request with one dispatch of factory.yml, issue 120" "$p"
+p=""
+add is "launch comments on #120" "$(launch_comments 120)" 1
+add is "issue comments posted" "$(grep -cE '^issue comment ' "$FIX/calls")" 1
+add has_comment_text 120
+expect "TC-005 it posts one launch comment, on #120, with the supervisor's usual text" "$p"
+p=""
+add label_writes
+expect "TC-005 launching #120 adds no label" "$p"
+
+one_use_case
+pass
+first=$(launched)
+run_of 120 queued null 2
+pass
+p=""
+add exit_ok
+add is "launched by pass 1" "$first" 120
+add launched_is ''
+add is "launch comments on #120 in pass 2" "$(launch_comments 120)" 0
+add has_line 120 'a run is queued or in progress'
+expect "TC-006 #120, launched by pass 1 and its run still queued, is neither dispatched nor commented again by pass 2" "$p"
+
+one_use_case
+run_of 120 in_progress null 10
+pass
+p=""
+add exit_ok
+add launched_is ''
+expect "TC-006 #120 with its dispatched run in progress, still without a stage label, is not dispatched again" "$p"
+
+# #120's queued run holds the only place (FACTORY_MAX_ACTIVE=1), though #120 has no stage label yet: #121 waits.
+new_fixture
+issues "$(iss 119 type:request,priority:must)" "$(iss 120 type:use-case)" "$(iss 121 type:use-case)"
+subs '{"119": [120, 121]}'
+run_of 120 queued null 2
+pass
+p=""
+add exit_ok
+add launched_is ''
+add queue_has 'queue: 1 of 1 in development'
+expect "TC-006 with MAX=1 and #120's dispatched run queued, a second ready use case #121 is not launched and the queue shows 1 of 1 in development" "$p"
+
+one_use_case
+run_of 120 completed '"failure"' 5
+pass
+p=""
+add exit_ok
+add launched_is ''
+add has_line 120 'its run started less than 15 minutes ago'
+expect "TC-006 #120 whose run ended 5 minutes ago without a stage label waits for the 15 minutes a launched issue gets" "$p"
+
+one_use_case
+run_of 120 completed '"failure"' 60
+pass
+p=""
+add exit_ok
+add launched_is 120
+expect "TC-006 #120 whose run ended an hour ago without a stage label is launched again, as a candidate" "$p"
+
+one_use_case
+touch "$FIX/refuse-dispatch"
+pass
+p=""
+add exit_ok
+add summary_has 'launch of #120 failed'
+expect "TC-007 when GitHub refuses the dispatch of #120, the pass ends normally and its summary says launch of #120 failed" "$p"
+rm -f "$FIX/refuse-dispatch"
+pass
+p=""
+add exit_ok
+add launched_is 120
+expect "TC-007 the next pass, with the dispatch working, dispatches #120" "$p"
+
+new_fixture
+issues "$(iss 119 type:request,priority:must)" "$(iss 120 type:use-case)" "$(iss 121 type:use-case)"
+subs '{"119": [120, 121]}'
+touch "$FIX/refuse-dispatch-120"
+MAX=2 pass
+dispatched_121() { launched | grep -qw 121 || printf 'no dispatch of #121: %s\n' "$(grep -E '^workflow run' "$FIX/calls")"; }
+p=""
+add exit_ok
+add summary_has 'launch of #120 failed'
+add dispatched_121
+expect "TC-007 a refused dispatch of #120 does not keep the pass from launching #121 and reporting both" "$p"
+
+# The supervisor off: its workflow's job does not run, and nothing else dispatches the factory or starts it on a label.
+p=""
+sup_job=$(awk '/^  supervisor:/ {on = 1; next} on && /^  [a-z]/ {exit} on' templates/github/workflows/factory-supervisor.yml)
+grep -qF "vars.FACTORY_SUPERVISOR != 'off'" <<<"$sup_job" || p+="the supervisor job of factory-supervisor.yml does not stop with FACTORY_SUPERVISOR=off"$'\n'
+p+=$(grep -nE 'workflow run[^|]*[^-]factory\.yml' templates/github/workflows/*.yml | sed 's/^/a workflow dispatches the factory: /')
+awk '/^on:/ {on = 1; next} on && /^[^ #]/ {exit} on' templates/github/workflows/factory.yml | grep -qE '^  issues:|labeled' &&
+  p+="factory.yml still starts on a label event"$'\n'
+expect "TC-008 with the supervisor off, no workflow dispatches the factory and no label starts it: only a dispatch or factory run do" "$p"
+
+base_bug_fixture() { # owner request #118 must with #1181 ready; base bug #133 of AI request #130 (must)
+  new_fixture
+  issues "$(iss 118 type:request,priority:must)" "$(iss 1181 type:use-case)" "$(iss 130 type:ai-request,priority:must)" \
+    "$(iss 133 base-bug,type:technical)"
+  subs '{"118": [1181], "130": [133]}'
+}
+base_bug_fixture
+pass
+p=""
+add exit_ok
+add launched_is 133
+add label_writes
+expect "TC-015 with base bug #133 open and request #118 must ready, the pass dispatches the base bug first and not #1181" "$p"
+close_issue 133
+pass
+p=""
+add exit_ok
+add launched_is 1181
+expect "TC-015 once the base bug is closed, the next pass dispatches #1181" "$p"
+
+split_fixture() { # request #89 must; its use case #120 split (factory:split) into the sub-issues #200 and #201
+  new_fixture
+  issues "$(iss 89 type:request,priority:must)" "$(iss 120 type:use-case,factory:split)" "$(iss 200 type:technical)" "$(iss 201 type:technical)"
+  subs '{"89": [120], "120": [200, 201]}'
+}
+split_fixture
+pass
+p=""
+add exit_ok
+add launched_is 200
+add label_writes
+expect "TC-017 the pass after a split dispatches the first sub-issue #200 of the request in focus, with no label added" "$p"
+relabel 89 type:request,priority:wont
+pass
+p=""
+add exit_ok
+add launched_is ''
+expect "TC-017 the split sub-issues of a request relabelled wont are not launched" "$p"
+
+foo_fixture() { new_fixture; issues "$(iss 60 foo)" "$(iss 61 bug)"; }
+foo_fixture
+pass
+cp "$FIX/calls" "$TMP/calls-without"; tail -n +2 "$FIX/out" >"$TMP/out-without"
+foo_fixture
+PASS_ENV=(FACTORY_LABEL=foo)
+pass
+PASS_ENV=()
+p=""
+add exit_ok
+d=$(diff "$TMP/calls-without" "$FIX/calls") || p+="the GitHub calls differ with FACTORY_LABEL=foo:"$'\n'"$d"$'\n'
+d=$(diff "$TMP/out-without" <(tail -n +2 "$FIX/out")) || p+="the summary differs with FACTORY_LABEL=foo:"$'\n'"$d"$'\n'
+add label_writes
+expect "TC-020 with FACTORY_LABEL=foo and #60 labelled foo, a pass makes the same calls and decisions as without the variable" "$p"
 
 echo "documentation"
 # docs/OPERATING.md is outside the paths the code stages may edit (FACTORY_CODE_PATHS), so these checks

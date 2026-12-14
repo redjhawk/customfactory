@@ -1,0 +1,37 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Confirmed: main() computes `free = freeSlots(decisions, max)` at supervisor.mjs:801 from `inFactoryIssues`, which only holds issues with a stage label. `recentlyLaunched` (line 813, defined at 263) only removes a launched issue whose run is queued or within the grace window from the candidates; it does not count it as busy. So with FACTORY_MAX_ACTIVE=1, a dispatched run that is still queued leaves its place free and the next candidate is launched. This breaks the FACTORY_MAX_ACTIVE limit that FR-LAUNCH-003/014 keep.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "Accurate: factory.sh:363 and :860 both write the literal `ai-dev #$ISSUE:` title prefix, next to the `ai-dev/issue-` branch literals. This is a naming cleanup. Behaviour is correct.",
+    "followup": "note",
+    "todo": "**Problem:** the PR title prefix `ai-dev` is a literal in `core/bin/factory.sh:363` and `core/bin/factory.sh:860` (the branch prefix `ai-dev/issue-` is also repeated in factory.sh:65 and repair.sh:87,128).\n\n**Suggested work:** define one constant in `core/bin/lib.sh` (for example `PR_TITLE_PREFIX=ai-dev`) and use it in both title lines."
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "Accurate: the stage-label rule is in `in_factory` (lib.sh:474-480, jq) and in `isStageLabel` (supervisor.mjs:251). Both copies agree now (factory:* except the small and tickets labels). The duplication across bash and node is hard to avoid, so this is maintainability only.",
+    "followup": "note",
+    "todo": "**Problem:** the stage-label rule is written twice: `core/bin/lib.sh:474` (`in_factory`, jq) and `core/bin/supervisor.mjs:251` (`isStageLabel`).\n\n**Suggested work:** add a comment in each copy that points to the other, and add one shared test that runs the same label sets through both."
+  },
+  {
+    "id": "R1-04",
+    "blocking": false,
+    "reason": "Accurate: `launchIssue` (supervisor.mjs:671-680) calls `execFileSync` directly, as `requestLookup` also does (line 722), and returns null or an error string. The behaviour is correct and the error is reported. This is a style point.",
+    "followup": "note",
+    "todo": "**Problem:** `launchIssue` in `core/bin/supervisor.mjs:671` calls `execFileSync` directly instead of the `gh()` helper, and returns null or an error string.\n\n**Suggested work:** add a `tryGh` helper (or a `gh` option) that returns `{ ok, error }`, and use it in `launchIssue` and `requestLookup`."
+  },
+  {
+    "id": "R1-05",
+    "blocking": false,
+    "reason": "Accurate: supervisor.mjs:862 sets `l.failed` on the launch plan object, and line 867 reads it. The object is local to main(), so nothing goes wrong. This is readability only.",
+    "followup": "note",
+    "todo": "**Problem:** `core/bin/supervisor.mjs:862` mutates each launch plan with `l.failed = launchIssue(...)`.\n\n**Suggested work:** collect the outcomes in a separate Map (issue number → error) and read that Map when building the report lines (line 867). Do this together with the `{ ok, error }` change from R1-04."
+  }
+]

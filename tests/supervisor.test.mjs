@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import {
   aiRequestLines, applyGlobalLimit, blockersInBody, classify, classifyProbe, decide, FACTORY_MARKER, formatQueue, freeSlots, gateByPriority, HOLD_LABEL,
-  labeledAt, launchCandidates, launchComment, launchIssue, launchQueue, parseRanking, planQueue, priorityOf, queueRules, rankPrompt,
+  inFactoryIssues, launchCandidates, launchComment, launchIssue, launchQueue, parseRanking, planQueue, priorityOf, queueRules, rankPrompt,
   requestFocus, unblocked, blockersOf, limitRows,
 } from '../core/bin/supervisor.mjs';
 
@@ -211,7 +211,7 @@ test('free places count only the busy issues', () => {
   assert.equal(freeSlots([{ busy: true }, { busy: true }], 1), 0, 'never negative');
 });
 
-test('a launched or labelled issue whose run never started is started again, then given up', () => {
+test('a launched issue whose run never started is started again, then given up', () => {
   const launched = (minutes) => sup(minutes, { action: 'launch' });
   assert.match(decide(snapshot({ comments: [launched(5)] })).why, /launched, waiting/);
   assert.equal(decide(snapshot({ comments: [launched(5)] })).busy, true);
@@ -225,17 +225,19 @@ test('a launched or labelled issue whose run never started is started again, the
   assert.deepEqual([gaveUp.action, gaveUp.busy], ['give-up', false]);
   assert.doesNotMatch(gaveUp.why, / at \//);
 
-  assert.equal(decide(snapshot({ labeledAt: ago(5) })).busy, true, 'labelled, its run should start');
-  assert.equal(decide(snapshot({ labeledAt: ago(20) })).reason, 'not-started');
-  assert.equal(decide(snapshot({ labeledAt: ago(20), comments: [owner(60)] })).reason, 'not-started', 'a comment older than the label is not lost');
   const untrusted = decide(snapshot({}));
-  assert.deepEqual([untrusted.action, untrusted.busy], ['none', false], 'nobody trusted labelled it');
+  assert.deepEqual([untrusted.action, untrusted.busy], ['none', false], 'nobody trusted launched it');
+});
+
+test('#92 TC-002 an issue labelled by the owner, with no run and no launch comment, is nothing to start or resume', () => {
+  const d = decide(snapshot({ labels: ['ai-dev'], labeledAt: ago(20) }));
+  assert.deepEqual([d.action, d.busy], ['none', false]);
 });
 
 const issue = (number, over = {}) => ({ number, title: `Issue ${number}`, body: '', labels: [], author: 'owner',
   createdAt: `2026-11-${String(number).padStart(2, '0')}T00:00:00Z`, ...over });
 
-test('only issues of trusted authors that never were in the factory and are not excluded are launched', () => {
+test('only issues of trusted authors that never were in the factory and are not excluded are launched; ai-dev excludes nothing', () => {
   const issues = [
     issue(1), issue(2, { author: 'stranger' }), issue(3, { labels: ['ai-dev'] }), issue(4, { labels: ['factory:needs-human'] }),
     issue(5, { labels: [HOLD_LABEL] }), issue(6, { labels: ['wontfix'] }), issue(7, { labels: ['question'] }),
@@ -243,7 +245,7 @@ test('only issues of trusted authors that never were in the factory and are not 
     issue(10, { labels: ['type:request'] }), issue(11, { labels: ['type:use-case'] }), issue(12, { labels: ['type:technical'] }),
     issue(13, { labels: ['factory-update'] }),
   ];
-  assert.deepEqual(launchCandidates(issues, ['owner']).candidates.map((i) => i.number), [1, 9, 11, 12], 'a request is a parent: its use cases are developed');
+  assert.deepEqual(launchCandidates(issues, ['owner']).candidates.map((i) => i.number), [1, 3, 9, 11, 12], 'a request is a parent: its use cases are developed');
 });
 
 test('issues triaged for a human or not ready are not launched, and say why', () => {
@@ -328,48 +330,38 @@ test('the ranking is read from the agent\'s structured output', () => {
   assert.ok(prompt.length < 4000, 'long bodies are cut');
 });
 
-test('launching on a repository without the ai-dev label creates it first', () => {
-  // A gh stub that, like GitHub, refuses to add a label that does not exist, and refuses to create one twice.
+// launchIssue against a gh stub that logs every call, one line each; returns the calls.
+function launchCalls(launch) {
   const dir = mkdtempSync(join(tmpdir(), 'gh-stub-'));
   writeFileSync(join(dir, 'gh'), `#!/usr/bin/env bash
 echo "$*" >>"${dir}/calls"
 case "$1 $2" in
-  "label create") [ ! -e "${dir}/label-$3" ] || { echo "label already exists" >&2; exit 1; }; touch "${dir}/label-$3" ;;
-  "issue edit") [ -e "${dir}/label-ai-dev" ] || { echo "'ai-dev' not found" >&2; exit 1; } ;;
   "issue comment") cat >/dev/null ;;
 esac
 `, { mode: 0o755 });
   const path = process.env.PATH;
   process.env.PATH = `${dir}:${path}`;
   try {
-    const launch = { issue: 12, labels: [], why: 'next in the queue', next: [] };
     launchIssue('o/r', launch);
-    launchIssue('o/r', { ...launch, issue: 13 }); // the label exists now: launching still works
-    const edits = execFileSync('grep', ['-c', '^issue edit', join(dir, 'calls')], { encoding: 'utf8' }).trim();
-    assert.equal(edits, '2');
+    return execFileSync('cat', [join(dir, 'calls')], { encoding: 'utf8' }).trim().split('\n');
   } finally {
     process.env.PATH = path;
     rmSync(dir, { recursive: true, force: true });
   }
+}
+const LAUNCH_120 = { issue: 120, labels: ['type:use-case'], why: 'next in the queue', next: [] };
+
+test('#92 TC-005 launching #120 dispatches the factory workflow with issue 120', () => {
+  const dispatches = launchCalls(LAUNCH_120).filter((c) => /^workflow run factory\.yml( |$)/.test(c));
+  assert.deepEqual(dispatches.map((c) => /(?:^| )(?:-f|-F|--field|--raw-field) issue=(\d+)(?: |$)/.exec(c)?.[1]), ['120']);
 });
 
-test('the start of an issue without runs is the last ai-dev label by a trusted actor', () => {
-  // A gh stub that applies the real --jq filter, with jq, to canned issue events.
-  const dir = mkdtempSync(join(tmpdir(), 'gh-stub-'));
-  const label = (name, login, at, event = 'labeled') => ({ event, label: { name }, actor: { login }, created_at: at });
-  writeFileSync(join(dir, 'events.json'), JSON.stringify([label('ai-dev', 'owner', '2026-11-20T10:00:00Z'),
-    label('bug', 'owner', '2026-11-21T10:00:00Z'), label('ai-dev', 'stranger', '2026-11-22T10:00:00Z'),
-    label('ai-dev', 'owner', '2026-11-22T11:00:00Z', 'unlabeled')]));
-  writeFileSync(join(dir, 'gh'), `#!/usr/bin/env bash\nwhile [ $# -gt 0 ]; do [ "$1" = --jq ] && exec jq -r "$2" "${dir}/events.json"; shift; done\nexit 1\n`, { mode: 0o755 });
-  const path = process.env.PATH;
-  process.env.PATH = `${dir}:${path}`;
-  try {
-    assert.equal(labeledAt('o/r', 1, ['owner']), '2026-11-20T10:00:00Z');
-    assert.equal(labeledAt('o/r', 1, ['nobody']), null);
-  } finally {
-    process.env.PATH = path;
-    rmSync(dir, { recursive: true, force: true });
-  }
+test('#92 TC-005 launching #120 posts one launch comment on #120', () => {
+  assert.equal(launchCalls(LAUNCH_120).filter((c) => /^issue comment 120( |$)/.test(c)).length, 1);
+});
+
+test('#92 TC-005 launching #120 adds, removes and creates no label', () => {
+  assert.deepEqual(launchCalls(LAUNCH_120).filter((c) => /^(issue edit|label )/.test(c)), []);
 });
 
 test('lib.sh reads the reset time of a usage-limit message', () => {
@@ -521,7 +513,7 @@ test('TC-002 must, should, could order holds against a ranking agent that puts c
 });
 
 test('TC-003 a priority on the request does not override the existing conditions of a use case', () => {
-  const open = [uc(11, { author: 'stranger' }), uc(12, { labels: [UC, 'ai-dev'] }), uc(13, { labels: [UC, 'factory:needs-human'] }), uc(14)];
+  const open = [uc(11, { author: 'stranger' }), uc(12, { labels: [UC, 'wontfix'] }), uc(13, { labels: [UC, 'factory:needs-human'] }), uc(14)];
   const listed = launchCandidates(open, ['owner'], queueRules({}));
   const p = planOf({ candidates: listed.candidates, requests: { 1: prio('should') }, parentOf: { 11: 1, 12: 1, 13: 1, 14: 1 } });
   assert.deepEqual(numbers(p.candidates), [14]);
@@ -975,4 +967,69 @@ test('#91 TC-016 the work of a could AI request shows "(could, ai-request)", a b
   const alone = planOf({ candidates: [baseBug(133)], requests: { 135: aiReq('must') }, parentOf: { 133: 135 } });
   assert.deepEqual([formatQueue(aiQueue(could), could.ranks, could.kinds), formatQueue(aiQueue(alone), alone.ranks, alone.kinds)],
     ['#132 (could, ai-request)', '#133 (base bug)']);
+});
+
+// ---- #92: factory runs launched only by the queue, by dispatch or locally ----
+// An issue is in the factory when it is open, has a stage label (factory:<stage>, not the owner's factory:small or
+// factory:tickets) and no factory-hold. inFactoryIssues takes the open issues; it may give back issues or numbers.
+const inFactory = (open) => inFactoryIssues(open).map((x) => (typeof x === 'number' ? x : x.number)).sort((a, b) => a - b);
+
+test('#92 TC-009 the issues in the factory are those with a stage label and no factory-hold', () => {
+  const open = [issue(1, { labels: ['factory:spec'] }), issue(2, { labels: ['factory:needs-input'] }),
+    issue(3, { labels: ['factory:spec', HOLD_LABEL] }), issue(5, { labels: ['factory:small'] }), issue(6, { labels: ['factory:tickets'] }),
+    issue(7, { labels: ['ai-dev'] }), issue(8, { labels: ['factory-spec'] }), issue(9)];
+  assert.deepEqual(inFactory(open), [1, 2]);
+});
+
+test('#92 TC-009 factory:small or factory:tickets next to a stage label does not take the issue out of the factory', () => {
+  assert.deepEqual(inFactory([issue(1, { labels: ['factory:small', 'factory:implement'] }), issue(2, { labels: ['factory:tickets'] })]), [1]);
+});
+
+// Issues stopped in the factory, each with the snapshot decide() reads; #76 is #72 without a stage label, #77 is on hold.
+const STOPPED = [
+  { number: 71, labels: ['factory:waiting-limit'],
+    snap: { runs: [run(30, 'failure')], comments: [stop(20, { reason: 'usage-limit', stage: 'tests', round: 0, resets_at: '2026-11-22T11:40:00Z' })] } },
+  { number: 72, labels: ['factory:implement'], snap: { runs: [run(30, 'failure')], comments: [stop(16, error)] } },
+  { number: 73, labels: ['factory:testcases'], snap: { runs: [run(30)], comments: [stop(20, gate)] } },
+  { number: 74, labels: ['factory:implement'],
+    snap: { runs: [run(30)], comments: [stop(20, { reason: 'base-bug', stage: 'implement', round: 0, waiting_on: 99 })], blockers: { 99: 'CLOSED' } } },
+  { number: 75, labels: ['factory:needs-input'], snap: { runs: [run(110)], comments: [stop(100, { reason: 'questions', stage: 'spec', round: 0 }), owner(20)] } },
+  { number: 76, labels: ['ai-dev'], snap: { runs: [run(30, 'failure')], comments: [stop(16, error)] } },
+  { number: 77, labels: ['factory:implement', HOLD_LABEL], snap: { runs: [run(30, 'failure')], comments: [stop(16, error)] } },
+];
+const resumptions = (stopped) => inFactory(stopped.map((s) => issue(s.number, { labels: s.labels }))).map((n) => {
+  const s = stopped.find((x) => x.number === n);
+  const d = decide(snapshot({ ...s.snap, labels: s.labels }));
+  return `#${n} ${d.action} ${d.reason}`;
+});
+
+test('#92 TC-012 the stopped issues in the factory are resumed as before, in order of number; one without a stage label or on hold is not', () => {
+  assert.deepEqual(resumptions(STOPPED),
+    ['#71 relaunch usage-limit', '#72 relaunch error', '#73 repair gate', '#74 relaunch base-bug', '#75 relaunch owner-comment']);
+});
+
+test('#92 TC-013 of two stopped issues labelled ai-dev, only the one with a stage label is looked up for a resumption', () => {
+  const stopped = [{ ...STOPPED[1], number: 81, labels: ['ai-dev', 'factory:implement'] }, { ...STOPPED[1], number: 82, labels: ['ai-dev'] }];
+  assert.deepEqual(resumptions(stopped), ['#81 relaunch error']);
+});
+
+test('#92 TC-013 removing ai-dev from an issue in the factory changes nothing', () => {
+  assert.deepEqual(resumptions([{ ...STOPPED[1], number: 81, labels: ['factory:implement'] }]), ['#81 relaunch error']);
+});
+
+const SHOULD_118 = { requests: { 118: prio('should') }, parentOf: { 1181: 118 } };
+const candidatesOf = (open, requests = SHOULD_118.requests) =>
+  numbers(planOf({ ...SHOULD_118, requests, candidates: launchCandidates(open, ['owner'], queueRules({})).candidates }).candidates);
+
+test('#92 TC-019 a use case labelled ai-dev, of a should request in focus, is a candidate like one without it', () => {
+  assert.deepEqual([candidatesOf([uc(1181, { labels: [UC, 'ai-dev'] })]), candidatesOf([uc(1181)])], [[1181], [1181]]);
+});
+
+test('#92 TC-019 a use case labelled ai-dev and factory-hold is still held', () => {
+  assert.deepEqual(launchCandidates([uc(1181, { labels: [UC, 'ai-dev', HOLD_LABEL] })], ['owner'], queueRules({})).skipped,
+    [{ number: 1181, why: 'label factory-hold' }]);
+});
+
+test('#92 TC-019 ai-dev on the request itself changes nothing', () => {
+  assert.deepEqual(candidatesOf([uc(1181)], { 118: [...prio('should'), 'ai-dev'] }), [1181]);
 });

@@ -1,0 +1,23 @@
+[
+  {
+    "id": "R2-01",
+    "blocking": true,
+    "fix": "tests",
+    "reason": "Confirmed: the R1-01 fix (supervisor.mjs:802 adds `fresh.skipped.length` to `busy`) has no test. The TC-006 cases in tests/supervisor-priority.test.sh:349-377 use only #120, which `recentlyLaunched` already removed before the fix, so they pass whether or not the fix is there. Nothing guards the FACTORY_MAX_ACTIVE limit that a blocking finding was raised for.",
+    "followup": "none"
+  },
+  {
+    "id": "R2-02",
+    "blocking": false,
+    "reason": "Accurate: main() now computes `Math.max(0, max - busy)` inline at supervisor.mjs:807, and nothing in core/ calls the exported `freeSlots` (supervisor.mjs:280) any more. Only tests/supervisor.test.mjs:208-211 uses it. The behaviour is correct, so this is dead code with a stale doc comment.",
+    "followup": "note",
+    "todo": "**Problem:** `freeSlots(decisions, maxActive)` in `core/bin/supervisor.mjs:280` is no longer called. main() computes `Math.max(0, max - busy)` inline at line 807, and the function's doc comment no longer describes the count.\n\n**Suggested work:** make `freeSlots` take the busy count (decisions plus recently launched issues) and call it from main(), or remove it and its test in `tests/supervisor.test.mjs:208`."
+  },
+  {
+    "id": "R2-03",
+    "blocking": false,
+    "reason": "Accurate: with no free place, `left` is `fresh.skipped` only (supervisor.mjs:809), while the free-place branch also lists `listed.skipped` and sorts (line 828). This changes only which issues the report lists as not launched. Launching is not affected.",
+    "followup": "note",
+    "todo": "**Problem:** in `core/bin/supervisor.mjs:809`, when no place is free, the report's `left` holds only `fresh.skipped`. When a place is free (line 828), it also holds `listed.skipped` (hold and label skips) and is sorted.\n\n**Suggested work:** build `left` the same way in both branches, for example `[...listed.skipped, ...fresh.skipped]` sorted by number, adding `plan.left` only when a plan was made."
+  }
+]
