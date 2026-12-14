@@ -23,3 +23,9 @@ Issue: https://github.com/redjhawk/customfactory/issues/154
 **Problem**: `tests/static.test.sh:476-479` ("#93 TC-009 (offline part)") repeats TC-019's conforming fixture and then checks the fixture it wrote itself, so it cannot fail on a defect in the scenario's `documented()`.
 
 **Suggested work**: replace it with fixtures that `check()` must reject, now that `documented()` checks what the section holds (R1-02): a Documentation section that is empty, one with no changelog entry, and one that says `none` with no reason.
+
+## R2-01 Problem**: `documentation_listed` in `evals/scenarios/skill-request-writes-issues/scenario
+
+**Problem**: `documentation_listed` in `evals/scenarios/skill-request-writes-issues/scenario.sh:32` filters user-documentation bullets by keyword (`grep -vi 'changelog'`). A conforming `- none: the change only adds a CHANGELOG.md entry, no user-facing page` bullet is dropped, and the section fails with "names no user documentation".
+
+**Suggested work**: count bullets instead of filtering them. Require at least one bullet that mentions the changelog and at least two bullets in total. Keep the bare-`none` rejection on every bullet. Optionally add an offline fixture for this case in `tests/static.test.sh`.

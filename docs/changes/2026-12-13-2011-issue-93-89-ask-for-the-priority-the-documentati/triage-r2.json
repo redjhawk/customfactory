@@ -1,0 +1,15 @@
+[
+  {
+    "id": "R2-01",
+    "blocking": false,
+    "reason": "True: `grep -vi 'changelog'` at scenario.sh:32 drops any bullet that mentions the changelog, so a `none` reason that names CHANGELOG.md is rejected. But the check still rejects every non-conforming section, so it does prove TC-009. The skill template (skills/factory-request/SKILL.md:62-64) gives the changelog entry its own bullet, and technical.md:79 asks for 'at least one other bullet', so a combined bullet does not follow the spec. Only an unusual `none` reason that names the changelog would cause a false failure in this unattended evaluation. That is a robustness note, not a bug.",
+    "followup": "note",
+    "todo": "**Problem**: `documentation_listed` in `evals/scenarios/skill-request-writes-issues/scenario.sh:32` filters user-documentation bullets by keyword (`grep -vi 'changelog'`). A conforming `- none: the change only adds a CHANGELOG.md entry, no user-facing page` bullet is dropped, and the section fails with \"names no user documentation\".\n\n**Suggested work**: count bullets instead of filtering them. Require at least one bullet that mentions the changelog and at least two bullets in total. Keep the bare-`none` rejection on every bullet. Optionally add an offline fixture for this case in `tests/static.test.sh`."
+  },
+  {
+    "id": "R2-02",
+    "blocking": false,
+    "reason": "Same keyword-filter heuristic as R2-01, which already records it. A single bullet that names both CHANGELOG.md and README.md breaks the template (SKILL.md:62-64) and technical.md:79, which both want the changelog entry and the user documentation as separate bullets, so rejecting it is consistent with the spec.",
+    "followup": "none"
+  }
+]
