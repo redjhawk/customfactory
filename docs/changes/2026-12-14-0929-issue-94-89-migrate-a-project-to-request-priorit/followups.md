@@ -55,3 +55,9 @@ In `install.sh` around line 356, build the migration's arguments once (`--dry-ru
 ## R1-09 In `tests/supervisor-priority.test.sh:491-494`, share the UPDATING '1.2' section matcher w
 
 In `tests/supervisor-priority.test.sh:491-494`, share the UPDATING '1.2' section matcher with `tests/static.test.sh`, and narrow the `priority-migration.sh` exclusion to its mapping lines (for example with a marker comment).
+
+## R2-01 Apply AIDEV_NAME consistently or drop it
+
+**Problem:** `core/bin/priority-migration.sh:182` adds `AIDEV_NAME='ai-dev'`, but only line 190 uses it; lines 186 and 189 still use the literal `ai-dev`.
+
+**Suggested work:** use the literal in all three places and remove the variable, or use `$AIDEV_NAME` in all three.
