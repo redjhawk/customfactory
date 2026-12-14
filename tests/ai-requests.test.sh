@@ -1200,14 +1200,57 @@ grep -iE 'AI request' <<<"$unreleased" | grep -qiE 'base[ -]bug' ||
   p="CHANGELOG.md has no entry above 1.2.0 that mentions the AI request of a base bug"
 expect "#143 TC-010 CHANGELOG.md has an entry above 1.2.0 about reusing the AI request of a base bug whose creation failed" "$p"
 # #144 (TS-AIREQ-013): the order of the writes ships as patch release 1.2.2, its entry in a "## 1.2.2" section.
-patch=$(awk '/^## 1\.2\.2( |$)/ {on = 1; next} on && /^## / {exit} on' CHANGELOG.md)
+# #161 (TS-AIREQ-014): later releases keep passing; core/VERSION must be at least 1.2.2, not equal to it.
+# release_problems <version> <changelog text>: one problem per line, nothing when the release is fine.
+release_problems() {
+  local version changelog=$2 patch
+  version=$(tr -d '[:space:]' <<<"$1")
+  if [ -z "$version" ]; then
+    echo "core/VERSION is empty"
+  elif [ "$(printf '%s\n%s\n' "$version" 1.2.2 | sort -V | head -n 1)" != 1.2.2 ]; then
+    echo "core/VERSION is $version, below the minimum 1.2.2 (the patch release that links the base bug first)"
+  fi
+  patch=$(awk '/^## 1\.2\.2( |$)/ {on = 1; next} on && /^## / {exit} on' <<<"$changelog")
+  grep -iE 'base[ -]bug' <<<"$patch" | grep -qiE 'sub-issue|link' ||
+    echo "CHANGELOG.md has no 1.2.2 section that says the base bug is linked (made a sub-issue) of its AI request"
+}
+entry_122=$'## 1.2.2\n\n- A base bug is linked to its AI request (made its sub-issue) before the run can stop.\n'
+older=$'## 1.2.1\n\n- Older fix.\n'
+changelog_at() { printf '# Changelog\n\n## %s\n\n- Something new.\n\n%s\n%s' "$1" "$entry_122" "$older"; }
+p=$(release_problems 1.2.2 "$(printf '# Changelog\n\n%s\n%s' "$entry_122" "$older")")
+expect "#161 TC-001 version 1.2.2 with its 1.2.2 CHANGELOG section on top reports no problem" "$p"
+p=$(release_problems 1.3.0 "$(changelog_at 1.3.0)")
+expect "#161 TC-002 version 1.3.0 above the 1.2.2 section reports no problem (no literal 1.2.2 required)" "$p"
+p=$(release_problems 1.2.10 "$(changelog_at 1.2.10)")
+expect "#161 TC-003 version 1.2.10 is above 1.2.2 (numeric, not lexical, comparison): no problem" "$p"
+p=$(release_problems 2.0.0 "$(changelog_at 2.0.0)")
+expect "#161 TC-004 version 2.0.0 (major bump) above the 1.2.2 section reports no problem" "$p"
 p=""
-grep -iE 'base[ -]bug' <<<"$patch" | grep -qiE 'sub-issue|link' ||
-  p="CHANGELOG.md has no 1.2.2 section that says the base bug is linked (made a sub-issue) of its AI request"
-expect "#144 TC-003 CHANGELOG.md has a 1.2.2 entry about linking the base bug to its AI request before the run can stop" "$p"
+grep -qF 'minimum 1.2.2' <<<"$(release_problems 1.2.1 "$(changelog_at 1.2.1)")" ||
+  p="version 1.2.1 reported no problem naming 1.2.2 as the minimum"
+expect "#161 TC-005 version 1.2.1, below the release, reports a problem naming 1.2.2 as the minimum" "$p"
 p=""
-add is "core/VERSION" "$(tr -d '[:space:]' <core/VERSION)" "1.2.2"
-expect "#144 TC-003 core/VERSION is 1.2.2, the patch release that links the base bug first" "$p"
+for v in 1.2.0 0.15.1; do
+  grep -qF 'minimum 1.2.2' <<<"$(release_problems "$v" "$(changelog_at "$v")")" ||
+    p+="version $v reported no problem naming 1.2.2 as the minimum"$'\n'
+done
+expect "#161 TC-006 versions 1.2.0 and 0.15.1, older releases, each report a problem" "$p"
+p=""
+grep -qF 'core/VERSION is empty' <<<"$(release_problems "" "$(changelog_at 1.3.0)")" ||
+  p+="an empty version reported no problem"$'\n'
+p+=$(release_problems $'1.3.0\n' "$(changelog_at 1.3.0)")
+expect "#161 TC-007 an empty version is a problem; 1.3.0 with trailing whitespace is trimmed and passes" "$p"
+p=""
+grep -qF 'no 1.2.2 section' <<<"$(release_problems 1.3.0 $'# Changelog\n\n## 1.3.0\n\n- Something new.\n\n## 1.2.1\n\n- Older fix.\n')" ||
+  p+="a CHANGELOG without a 1.2.2 section reported no problem"$'\n'
+grep -qF 'no 1.2.2 section' <<<"$(release_problems 1.3.0 $'# Changelog\n\n## 1.3.0\n\n- Something new.\n\n## 1.2.2\n\n- Unrelated fix.\n\n## 1.2.1\n\n- A base bug is linked to its AI request.\n')" ||
+  p+="a 1.2.2 section that does not say the base bug is linked reported no problem"$'\n'
+expect "#161 TC-008 at version 1.3.0, a missing or unrelated 1.2.2 CHANGELOG entry is still reported" "$p"
+p=$(release_problems "$(cat core/VERSION 2>/dev/null)" "$(cat CHANGELOG.md)")
+old_pin='add is "core/'"VERSION\""
+grep -qF "$old_pin" "$ROOT/tests/ai-requests.test.sh" &&
+  p+=$'\n'"tests/ai-requests.test.sh still compares core/VERSION to 1.2.2 with equality"
+expect "#161 TC-009 the real core/VERSION and CHANGELOG.md pass the release check, with no equality pin to 1.2.2 left" "$p"
 
 printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
 [ "$FAILS" -eq 0 ]

@@ -1,0 +1,30 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": false,
+    "reason": "Confirmed: technical.md:151 says only tests/ai-requests.test.sh changes and CHANGELOG.md/core/VERSION stay, while the diff bumps core/VERSION to 1.2.3 with a 1.2.3 entry. The code follows the release rule the green gate enforces, so the behaviour is right; only the specification sentence (and no-tests.md) is stale, which is a documentation inconsistency, not a bug.",
+    "followup": "note",
+    "todo": "**Problem:** `docs/specifications/ai-requests/technical.md:151` (#161 section) says `CHANGELOG.md` and `core/VERSION` stay unchanged, and the change folder's `no-tests.md` says the same, but every merged change is a release (docs/RELEASING.md, `green` gate) and #161 shipped as patch 1.2.3.\n\n**Suggested work:** list `CHANGELOG.md` and `core/VERSION` (patch release 1.2.3) under files to change for #161 in technical.md, and align the matching sentence in no-tests.md."
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "Not tautological: TC-001..TC-008 compare the helper's output to literal expectations (empty, or a fixed problem text), not to a recomputation. The helper-plus-fixtures design is exactly what testcases.md and TS-AIREQ-014 specify, and TC-009 runs it on the real files. Whether testing a test helper is worth the lines is a simplification question.",
+    "followup": "note",
+    "todo": "**Problem:** `tests/ai-requests.test.sh:1205-1248` defines `release_problems` and tests it with fixtures (TC-001..TC-008); these cases test test-only logic, adding ~40 lines to guard a two-line check.\n\n**Suggested work:** consider reducing to the single real-repository check (version >= 1.2.2 via `sort -V`, 1.2.2 entry present) the next time this file is touched, or move the release check into a reusable script under `tools/` that the fixture cases then cover."
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "TC-009 grepping the test file for the old pin is what testcases.md TC-009 and technical.md:153 specify; it works (the concatenation avoids self-matching). It is a source-text check and the quoting is awkward, a readability point rather than a defect.",
+    "followup": "note",
+    "todo": "**Problem:** `tests/ai-requests.test.sh:1250-1252` greps its own source for `add is \"core/VERSION\"`, built by string concatenation so it does not match itself; it checks text, not behaviour, and is hard to read.\n\n**Suggested work:** drop the self-grep when the file is next revised; the floor check on the real `core/VERSION` already proves a later bump passes."
+  },
+  {
+    "id": "R1-04",
+    "blocking": false,
+    "reason": "The added clause in docs/FUNCTIONAL_SPECIFICATIONS.md:10 ('the tests of that release do not pin core/VERSION') is test-internal detail in a functional index line. Wording only; no behaviour or requirement affected.",
+    "followup": "note",
+    "todo": "**Problem:** `docs/FUNCTIONAL_SPECIFICATIONS.md:10`, the AI requests index line, ends with a test-internal clause about not pinning `core/VERSION`, which is not functional behaviour of AI requests.\n\n**Suggested work:** remove that clause from the index summary; FR-AIREQ-021 in `docs/specifications/ai-requests/functional.md` keeps the detail."
+  }
+]
