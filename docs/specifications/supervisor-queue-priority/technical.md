@@ -137,6 +137,58 @@ Unit tests build fixtures with `planQueue`, `launchQueue`, `formatQueue`, `prior
 - **TS-QUEUEPRIO-009** (no write to issues already in the factory or to a `wont` request; labels read each pass): FR-QUEUEPRIO-003, 014.
 - **TS-QUEUEPRIO-010** (documentation, changelog): FR-QUEUEPRIO-018.
 
+## Issue #133: `docs/OPERATING.md` (FR-QUEUEPRIO-018, FR-QUEUEPRIO-019, UC-QUEUEPRIO-008)
+
+Documentation and test only. This section supersedes the line "the file is outside the paths the code stages may edit" in Files to change: `docs/*.md` is in the code stages' paths, so the page is edited by the implementation stage.
+
+### Tiers
+
+- **Documentation**: affected. `docs/OPERATING.md`: the bullet **Order** (the line that starts `- **Order**`, line 16 at the time of writing; the issue calls it line 13, the page has since gained lines) is replaced by the owner-facing version of the supervisor section of `core/docs/WORKFLOW.md`. No other bullet changes. The page has no `priority:high` or `priority:low` today; the new text must not add them.
+- **Tests**: affected, `tests/supervisor-priority.test.sh`.
+- **Supervisor, bash scripts, templates, prompts, skills, persistence, migrations, API contract, components**: not affected. One component, no behaviour change, nothing hard to undo.
+
+### Content of the replaced bullet
+
+Plain owner language, straight apostrophe in `priority won't`, in this order:
+
+1. Four labels `priority:must`, `priority:should`, `priority:could`, `priority:wont`, set only on requests; use cases inherit them (a label on a use case is ignored, and the summary says `priority only applies to requests`).
+2. A request with no priority (`priority:must|should|could` absent) has none of its use cases launched (`no priority`).
+3. Queue order: `must`, then `should`, then `could`; within a priority, place in the request's sub-issue list, then the ranking agent (blocking bugs, dependencies, size, age). The existing sentences on the ranking agent and on dependencies stay.
+4. The request in focus: one request at a time (when `FACTORY_QUEUE_BY_REQUEST` is not `off`) is in focus; it keeps the focus while it has an issue in the factory, so a later `must` request does not take it over.
+5. `priority:wont`: the request stays open, nothing of it is launched (`priority won't`).
+6. Two or more priority labels: nothing launched (`conflicting priority labels`).
+7. `factory-hold` sets one use case aside; the rest of its request goes on.
+8. The four summary reasons by their literal text.
+
+The AI-request bullet (line 15) already gives its own order rules and stays as is. The text must agree with the supervisor section of `core/docs/WORKFLOW.md` (same labels, reasons and rules); read it when writing, and change WORKFLOW.md only if it contradicts the supervisor (it should not).
+
+### Tests: `tests/supervisor-priority.test.sh`
+
+- TC-038 (line 493): add `docs/OPERATING.md` to the `grep -rnE` file list (`core README.md skills templates docs/OPERATING.md`); update its comment (lines 489-490, which say the page is outside the code stages) and the `expect` label to name the page.
+- New checks after TC-039, each over `docs/OPERATING.md` read by `grep` on the file; a missing file reports `not found`:
+  - TC-001: the four literal labels; a line matches `must.*should.*could`.
+  - TC-002: `only on requests|only to requests|only applies to requests`, an `inherit` word, and `no priority`.
+  - TC-003: `sub-issue`, `in focus`, and a sentence on the request keeping the focus (`keeps` near `focus`).
+  - TC-004: `priority won't`, `conflicting priority labels`, `factory-hold`; `priority:wont` with `stays open` (or `remains open`) on the same bullet.
+  - TC-005: the four reasons, straight apostrophe only.
+  - TC-006: TC-038 above covers it; a planted `priority:high` in the page fails it.
+  - TC-007: run `doc_problems` on the page text; it must print nothing.
+- TC-008 already exists in `tests/static.test.sh` and `tests/ai-requests.test.sh` and needs no edit; it must keep passing. The numbers TC-001 to TC-007 are the change's test case IDs; the test script's messages name them with the `#133` prefix, since the script already uses `TC-0xx` of #90.
+
+### Technical IDs
+
+- **TS-QUEUEPRIO-011** (`docs/OPERATING.md` priority text): FR-QUEUEPRIO-018, FR-QUEUEPRIO-019. Tests: TC-001 to TC-005, TC-007 (new checks), TC-006 (TC-038 search extended), TC-008 (existing).
+
+### Files to change
+
+- `docs/OPERATING.md`
+- `tests/supervisor-priority.test.sh`
+- `CHANGELOG.md`: none needed beyond the #90 entry (the release note already says the owner labels requests); leave it as is.
+
+### Risk
+
+Low. A text and test change; the only failure mode is a literal the checks require but the text lacks, which the new checks catch.
+
 ## Manual follow-ups
 
 - Owners label their open requests with a priority after upgrading; until then the supervisor launches no use case. Say so in the release notes when the release is cut.
