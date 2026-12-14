@@ -1,0 +1,71 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": false,
+    "reason": "Confirmed: priority-migration.sh:189-191 also removes ai-dev from pull requests, and functional.md:37 says 'Pull requests: never changed'. But the technical spec (step 6), locked test case TC-006 (PR #44, count 3) and UPDATING/CHANGELOG all specify the PR removal. ai-dev means nothing on a PR, so removing it there does no harm. Only the owner can settle which document is right, so the code should not be changed against the locked tests in this round.",
+    "followup": "issue",
+    "consequence": "The functional spec contradicts the shipped behaviour and its own test cases, and the notice counts pull requests as issues. A later change or review checked against FR-PRIOMIG-007 and the exclusion will flag or revert the PR removal.",
+    "title": "Settle whether the priority migration removes ai-dev from pull requests",
+    "todo": "**Problem:** `docs/specifications/priority-migration/functional.md:37` says 'Pull requests: never changed', and FR-PRIOMIG-007 speaks only of issues. `core/bin/priority-migration.sh:189-191`, technical.md step 6, TC-006 and `core/docs/UPDATING.md:205` remove ai-dev from pull requests too, and the notice counts them as issues (`priority-migration.sh:210`).\n\n**Suggested work:** ask the owner. Then either amend the exclusion and FR-PRIOMIG-007 to include pull requests and change the notice to say 'issues and pull requests', or drop the `gh pr list` part along with TC-006's #44 expectation and the doc wording."
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "Confirmed: templates/github/workflows/factory-update.yml neither installs claude nor passes CLAUDE_CODE_OAUTH_TOKEN, so rank() fails in the workflow and those requests are listed 'no priority: the ranking agent failed; label it by hand'. That is the specified failure flow (FR-PRIOMIG-016), and UPDATING.md:209-211 tells the owner to label those requests. The 1.1 -> 1.2 update also runs from the workflow already installed in the project, which a 1.2 template change cannot reach. A code fix in this PR therefore cannot make the agent run in that path.",
+    "followup": "issue",
+    "consequence": "In projects updated by the factory-update workflow (the default path), every open request without a priority stays unlabelled, and its use cases are not launched until the owner labels it by hand. The documentation does not warn that this is the expected result in the workflow.",
+    "title": "Priority migration: the ranking agent cannot run in the factory-update workflow",
+    "todo": "**Problem:** `core/bin/priority-migration.sh:110` runs `claude`, but `templates/github/workflows/factory-update.yml` installs neither claude nor its token. In the workflow path every request without a priority ends up `no priority`.\n\n**Suggested work:** say in `core/docs/UPDATING.md` (section 'From 1.1 to 1.2') and in the CHANGELOG upgrade notes that the workflow cannot run the ranking agent. Advise running `factory update` locally with `claude` signed in, or labelling the requests listed `no priority` by hand. Optionally, add a claude install step and the token to the update workflow template for later migrations."
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "Confirmed: on a rerun, holder() (priority-migration.sh:137-142) and in_open_request recognise an AI request only through its 'Work: #<n>' line or the sub-issue link. A duplicate needs both writes on the just-created issue to fail, which is unlikely, and each failure is already listed in the notice (lines 166, 171) for the owner to act on. The same pattern is used by finish_ai_request in lib.sh.",
+    "followup": "issue",
+    "consequence": "When both the body edit and the sub-issue link of a new AI request fail, the next run of the update (e.g. the workflow refreshing its PR the next day) opens a second AI request for the same work, which breaks FR-PRIOMIG-009.",
+    "title": "Priority migration: recognise an earlier AI request without relying on later edits",
+    "todo": "**Problem:** `core/bin/priority-migration.sh:137-142,163-171`. Idempotency depends on the 'Work: #<n>' body edit or the sub-issue link succeeding after creation.\n\n**Suggested work:** make `holder()` also match an open `type:ai-request` whose body contains the migration's 'for #<n>' text, which `open_ai_request` always writes. Or include 'Work: #<n>' in the body at creation."
+  },
+  {
+    "id": "R1-04",
+    "blocking": false,
+    "reason": "True duplication: the pipeline that reads old priority labels appears twice (priority-migration.sh:81 and 122). It works correctly as written.",
+    "followup": "note",
+    "todo": "Extract an `old_priorities <n>` helper and an `OLD_PRIORITY` regex constant in `core/bin/priority-migration.sh` (lines 81, 122)."
+  },
+  {
+    "id": "R1-05",
+    "blocking": false,
+    "reason": "True: the holder() jq filter (priority-migration.sh:138-140) hardcodes type:ai-request and the MoSCoW regex, although $TYPE_AI_REQUEST and $MOSCOW exist. The values are currently equal, so behaviour is correct.",
+    "followup": "note",
+    "todo": "In `core/bin/priority-migration.sh:138-140`, pass `$TYPE_AI_REQUEST` and `$MOSCOW` to jq with `--arg` instead of repeating the literals."
+  },
+  {
+    "id": "R1-06",
+    "blocking": false,
+    "reason": "True but correct today: `[...5 labels] - .labels | length == 5` (priority-migration.sh:194) means 'none present' as long as the list stays at five entries. is() builds jq source from constants only.",
+    "followup": "note",
+    "todo": "In `core/bin/priority-migration.sh:194`, express the loose-issue filter as `all(...; . as $l | $labels | index($l) | not)` over a named list, so its length is not repeated."
+  },
+  {
+    "id": "R1-07",
+    "blocking": false,
+    "reason": "lib.sh defines no constant for base-bug or factory-update, so these bare literals (priority-migration.sh:152, 174, 194) follow the existing codebase. Consistency nit only.",
+    "followup": "note",
+    "todo": "Consider adding `BASE_BUG_LABEL`/`FACTORY_UPDATE_LABEL` constants to `core/bin/lib.sh` and using them in `core/bin/priority-migration.sh` (lines 152, 174, 194) and elsewhere."
+  },
+  {
+    "id": "R1-08",
+    "blocking": false,
+    "reason": "Style nit in install.sh:356: the two calls differ only by --dry-run. Behaviour is correct.",
+    "followup": "note",
+    "todo": "In `install.sh` around line 356, build the migration's arguments once (`--dry-run` when DRY=1) and call `priority-migration.sh` once."
+  },
+  {
+    "id": "R1-09",
+    "blocking": false,
+    "reason": "The TC-038 exclusion (tests/supervisor-priority.test.sh:491-494) is needed, because the migration script and its UPDATING section must name priority:high/low. Excluding the whole script does weaken the check slightly, and the section regex is copied from static.test.sh. Still, the test proves its case for every other file.",
+    "followup": "note",
+    "todo": "In `tests/supervisor-priority.test.sh:491-494`, share the UPDATING '1.2' section matcher with `tests/static.test.sh`, and narrow the `priority-migration.sh` exclusion to its mapping lines (for example with a marker comment)."
+  }
+]
