@@ -44,6 +44,16 @@ Records and resuming (FR-AIREQ-005): the section `## <id> <title>` of `followups
 
 The existing check stays first: an open `base-bug` issue is reused (a legacy one, or the work of an earlier AI request), and nothing is created (FR-AIREQ-005). When none is open: `open_ai_request must "a base bug blocks #$ISSUE in the factory" …` (failure: `die "could not open the AI request for the base bug: …"`), then the base bug is created as today with `Part of #<AI request>` added to its body and the labels `base-bug`, `type:technical`, then the factory label, then `finish_ai_request`. The AI request carries neither `base-bug` nor the factory label (FR-AIREQ-003). If the base bug cannot be opened, the run dies and the empty AI request stays open, never in focus.
 
+### Reuse of an empty base-bug AI request (#143, FR-AIREQ-018, 019)
+
+Reason: a base bug whose creation failed after its AI request was opened left that AI request empty, and every rerun opened another. Scope: `wait_for_base_fix` and one helper in `core/bin/lib.sh`; the follow-up path and the supervisor are unchanged. Risk: low (a read-only search, then the same writes as today).
+
+- `find_empty_base_ai_request`, in `core/bin/lib.sh`: prints the number of the lowest-numbered eligible AI request, or nothing. It lists `gh issue list --state open --label type:ai-request --json number,body --limit 200`, sorts by number in `jq` (never relying on the listing order), and keeps those whose body has the line `<!-- factory-priority: must -->` and no line starting with `Work: #`. For each remaining candidate in ascending order it reads the sub-issues (`gh api repos/{owner}/{repo}/issues/<n>/sub_issues -q length`); the first one with 0 is printed. A failed list prints nothing (a new AI request is opened, as before); a failed sub-issue read skips that candidate (never reuse what cannot be proved empty). Only the marker is read, never the labels, so an owner's relabelling keeps the reuse (FR-AIREQ-018); the closed ones are not listed (`--state open`).
+- `wait_for_base_fix`: the open `base-bug` check stays first and wins (UC-AIREQ-008 2c). When none is open: `ai=$(find_empty_base_ai_request)`. When `ai` is empty, the path is unchanged (`open_ai_request must …`, `die` on failure). Otherwise no AI request is opened and no label is touched. The base bug is created as today, with `Part of #<ai>.`. Then `finish_ai_request "$ai" "$bug" "$title"`.
+- `finish_ai_request <ai> <work> [<title>]`: an optional third argument; when given, the same `gh issue edit` call also sets `--title "<title>"`. For a reused AI request the title is the base bug's literal `$title`, the body gets `Work: #<work>`; labels are never passed to `gh issue edit`. The new-AI-request path passes no title (its title is already right). Failures are logged only, as today; if the edit fails, the base bug stays under the AI request by its sub-issue link and its `Part of #<ai>` line.
+- Resuming: the AI request number needs no record in the change folder; the marker, the missing `Work:` line and the missing sub-issue are the record, so another change finding the base branch failing reuses it too. When the sub-issue link failed but the `Work:` line was written, the AI request is no longer eligible (it names work), and the base bug is open, so the open `base-bug` check handles the next run.
+- Concurrency: runs are serialized as today (one base bug at a time).
+
 ### Supervisor side (`core/bin/supervisor.mjs`)
 
 All rules stay pure exported functions.
@@ -71,8 +81,9 @@ Not needed beyond the new parameters of `requestFocus`, `launchQueue` and `forma
 
 ## Files to change
 
-- `core/bin/lib.sh`: `TYPE_AI_REQUEST`, `ensure_type_label`, `ensure_priority_label`, `in_open_request`, `open_ai_request`, `finish_ai_request`, `priority_for_kind`.
-- `core/bin/factory.sh`: `create_followups`, `wait_for_base_fix`, `base_bug_body` (`Part of #<AI request>`).
+- `core/bin/lib.sh`: `TYPE_AI_REQUEST`, `ensure_type_label`, `ensure_priority_label`, `in_open_request`, `open_ai_request`, `finish_ai_request` (optional title), `find_empty_base_ai_request` (#143), `priority_for_kind`.
+- `core/bin/factory.sh`: `create_followups`, `wait_for_base_fix` (reuse, #143), `base_bug_body` (`Part of #<AI request>`).
+- `CHANGELOG.md`: an unreleased entry for #143 (FR-AIREQ-019); `core/VERSION` is left to the release.
 - `core/bin/gates.sh`: `validate_triage` (optional `kind`).
 - `core/prompts/triage.md`: the `kind` field.
 - `core/bin/supervisor.mjs`: as above; the header comment.
@@ -90,6 +101,8 @@ Bash integration tests source `core/bin/lib.sh` with a fake `gh` that scripts is
 | TC-017 to TC-019 | `tests/ai-requests.test.sh` (supervisor passes and a full run with fake agents) |
 | TC-020 | `tests/ai-requests.test.sh` (doc checks with `grep`) |
 
+Change #143 (`docs/changes/2026-12-14-1456-issue-143-89-91-reuse-the-ai-request-of-a-base-bu/testcases.md`, its own numbering): TC-001 to TC-009 are in `tests/ai-requests.test.sh` (the fake `gh` gains `sub_issues` listing, `issue edit --title/--body`, and a switch to refuse the first base-bug create); TC-010 (changelog) is in `tests/ai-requests.test.sh` with `grep` too, since no other test file fits.
+
 ## Technical IDs
 
 - **TS-AIREQ-001** (`in_open_request`, follow-up placement in `create_followups`): FR-AIREQ-001, 002.
@@ -103,6 +116,8 @@ Bash integration tests source `core/bin/lib.sh` with a fake `gh` that scripts is
 - **TS-AIREQ-009** (`requestFocus` and `launchQueue` with kinds): FR-AIREQ-011, 012, 013.
 - **TS-AIREQ-010** (`aiRequestLines`, `formatQueue`, dry run): FR-AIREQ-014, 015, 016.
 - **TS-AIREQ-011** (documentation, changelog, version): FR-AIREQ-017.
+
+- **TS-AIREQ-012** (`find_empty_base_ai_request`, reuse in `wait_for_base_fix`, `finish_ai_request` with a title, changelog): FR-AIREQ-005, 018, 019.
 
 ## Manual follow-ups
 
