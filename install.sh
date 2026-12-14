@@ -332,6 +332,22 @@ for line in ${REPORT[@]+"${REPORT[@]}"}; do
   [ "${line%%$'\t'*}" = unchanged ] || printf '  %-13s %s\n' "${line%%$'\t'*}" "${line#*$'\t'}"
 done
 count() { local line n=0; for line in ${REPORT[@]+"${REPORT[@]}"}; do [ "${line%%$'\t'*}" != "$1" ] || n=$((n + 1)); done; echo $n; }
+# create_priority_labels: the four priority labels of requests on the project's GitHub repository, when missing.
+# Never edits an existing label and never fails the installation: any failure prints one note.
+create_priority_labels() {
+  local l existing ok=1
+  if command -v gh >/dev/null && gh auth status >/dev/null 2>&1 && gh repo view >/dev/null 2>&1 &&
+    existing=$(gh label list --limit 1000 --json name -q '.[].name' 2>/dev/null); then
+    for l in must should could wont; do
+      grep -qxF "priority:$l" <<<"$existing" ||
+        gh label create "priority:$l" --color BFD4F2 --description "The priority of a request (MoSCoW)" >/dev/null 2>&1 || ok=0
+    done
+  else
+    ok=0
+  fi
+  [ "$ok" = 1 ] || say "note: the priority labels were not created (needs gh authenticated for the project's GitHub repository); factory doctor creates them"
+}
+[ "$DRY" = 1 ] || create_priority_labels
 summary=""; for k in added updated adopted seeded rewritten unchanged removed modified conflict kept kept-deleted; do
   n=$(count "$k"); [ "$n" = 0 ] || summary+="${summary:+, }$n $k"; done
 say "done: ${summary:-nothing to do}$([ "$DRY" = 1 ] && echo ' (dry run: nothing changed)')"

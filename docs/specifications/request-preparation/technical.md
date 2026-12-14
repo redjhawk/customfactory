@@ -83,7 +83,7 @@ The checks live in functions that a static test can exercise against fixture fil
 
 - `docs/OPERATING.md`: in "Giving it work", say that `/factory-request` asks the request's priority (`must`, `should`, `could`, `wont`) one question at a time and labels the request with it, that use cases carry none, and that the installer and `factory doctor` create the four labels. Replace the `priority:high` / `priority:low` bullet (line 15) by the MoSCoW labels, consistent with FR-QUEUEPRIO, and remove every mention of `priority:high` and `priority:low`.
 - `README.md` (step 6 of the installation): add the priority question and label, and that the installer and `factory doctor` create the four labels.
-- `CHANGELOG.md`: add a `## Unreleased` section at the top (`core/VERSION` is `1.0.0`, already in the changelog as released) with a "Changes" entry that mentions the priority question, the `priority:*` labels created by the installer and `factory doctor`, one question per message and the Documentation section of the use case template.
+- `CHANGELOG.md` and `core/VERSION`: a minor release, `1.1.0` (new skill behaviour and labels), with a `## 1.1.0 — <date>` section at the top, an upgrade note to run `factory doctor` for the labels, and "Changes" entries that mentions the priority question, the `priority:*` labels created by the installer and `factory doctor`, one question per message and the Documentation section of the use case template.
 
 ## Files to change
 
