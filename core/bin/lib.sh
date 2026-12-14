@@ -539,15 +539,32 @@ Its work is its \`$TYPE_TECHNICAL\` sub-issue, which the factory develops; the f
   printf '%s\n' "$url"
 }
 
-# finish_ai_request <AI request> <work>: names the work in the AI request's body (the factory's own text, edited once)
-# and makes the work its sub-issue. Failures are logged only: the work's body says "Part of #<AI request>".
+# finish_ai_request <AI request> <work> [<title>]: names the work in the AI request's body (the factory's own text,
+# edited once), sets the title when one is given (a reused AI request takes its work's), and makes the work its
+# sub-issue. Labels are never touched. Failures are logged only: the work's body says "Part of #<AI request>".
 finish_ai_request() {
-  local body
+  local body title_args=()
+  [ -z "${3:-}" ] || title_args=(--title "$3")
   body=$(gh issue view "$1" --json body -q .body 2>/dev/null) &&
-    gh issue edit "$1" --body "$body
+    gh issue edit "$1" ${title_args[@]+"${title_args[@]}"} --body "$body
 
 Work: #$2" >/dev/null 2>&1 || log "could not name #$2 in the body of AI request #$1"
   link_sub_issue "$1" "$2" || log "could not make #$2 a sub-issue of #$1"
+}
+
+# find_empty_base_ai_request: the number of the lowest-numbered open AI request left empty by a base bug whose
+# creation failed (its body has the marker of priority must, no "Work: #" line, and it has no sub-issue); nothing
+# when there is none or the search fails. The marker is read, never the labels, which the owner may change.
+find_empty_base_ai_request() {
+  local n subs
+  for n in $(gh issue list --state open --label "$TYPE_AI_REQUEST" --json number,body --limit 200 -q '
+      map(select((.body | split("\n") | map(sub("\r$"; ""))) as $l
+        | ($l | index("<!-- factory-priority: must -->")) and (any($l[]; startswith("Work: #")) | not)))
+      | sort_by(.number) | .[].number' 2>/dev/null); do
+    subs=$(gh api "repos/{owner}/{repo}/issues/$n/sub_issues" -q length 2>/dev/null) || continue
+    [ "$subs" = 0 ] && { printf '%s\n' "$n"; return 0; }
+  done
+  return 0
 }
 
 # parent_issue <number>: the number of the issue's parent (GitHub sub-issues), empty when it has none or the

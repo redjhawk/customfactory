@@ -1,0 +1,34 @@
+[
+  {
+    "file": "docs/specifications/ai-requests/technical.md",
+    "line": 104,
+    "category": "spec",
+    "body": "The test-case table of this change (`testcases.md`) defines TC-001 to TC-008 and TC-010; there is no TC-009. The technical specification says \"TC-001 to TC-009 are in `tests/ai-requests.test.sh`\", which points readers and the verification stage at a test case that does not exist. Suggested fix: write \"TC-001 to TC-008\" (or list the IDs), so the traceability from test cases to tests is exact.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "core/bin/lib.sh",
+    "line": 562,
+    "category": "simplify",
+    "body": "The marker `<!-- factory-priority: must -->` and the `Work: #` prefix are written as literals here, and open_ai_request (line ~536) and finish_ai_request build the same strings elsewhere. A change to the body format would need edits in several places (shotgun surgery). Suggest named constants or small helpers next to open_ai_request so the writer and the finder share them.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "tests/ai-requests.test.sh",
+    "line": 916,
+    "category": "test",
+    "body": "MUST_BODY is a hand-copied copy of the body that open_ai_request produces, with the text hard-coded for change #139 and the marker. The fixture will drift from the real body, and the reuse tests would then pass or fail for the wrong reason. Suggest building it from the real open_ai_request, or from a first failed run (as TC-001 does), for the other fixtures.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "tests/ai-requests.test.sh",
+    "line": 1089,
+    "category": "nit",
+    "body": "The new CHANGELOG check searches for sections above '## 1.2.0'. This anchors the test to a release number, so it breaks the next time the changelog moves. Same pattern as the existing 0.15.1 check, so it is acceptable, but note it.",
+    "axis": "standards",
+    "id": "R1-04"
+  }
+]

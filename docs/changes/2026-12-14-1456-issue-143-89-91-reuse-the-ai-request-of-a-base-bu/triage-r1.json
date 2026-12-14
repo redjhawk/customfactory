@@ -1,0 +1,29 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": false,
+    "reason": "Confirmed: technical.md:104 says \"TC-001 to TC-009\" while testcases.md of #143 defines TC-001 to TC-008 and TC-010, and the tests use no #143 TC-009. It is a wrong traceability reference in a document, not a bug or an unmet requirement; every defined case has its test.",
+    "followup": "note",
+    "todo": "**Problem:** `docs/specifications/ai-requests/technical.md:104` maps \"TC-001 to TC-009\" of change #143 to `tests/ai-requests.test.sh`, but that change has no TC-009 (its cases are TC-001 to TC-008 and TC-010).\n\n**Suggested work:** write \"TC-001 to TC-008\" in that line."
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "The marker `<!-- factory-priority: must -->` and the `Work: #` prefix are written in open_ai_request (lib.sh:536), finish_ai_request (lib.sh:551) and read in find_empty_base_ai_request (lib.sh:562). The duplication works today, and TC-001/TC-003 run the real writer against the real finder, so a drift would fail a test; it is a maintainability suggestion.",
+    "followup": "note",
+    "todo": "**Problem:** the AI request body format (`<!-- factory-priority: <p> -->` marker, `Work: #<n>` line) is spelled out in `open_ai_request`, `finish_ai_request` and `find_empty_base_ai_request` (`core/bin/lib.sh:526-568`).\n\n**Suggested work:** share the marker and the `Work: #` prefix through constants or small helpers next to `open_ai_request`, so writer and finder cannot diverge."
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "MUST_BODY (tests/ai-requests.test.sh:916) differs from the real body (it lacks the sub-issue paragraph), but the finder only reads the marker line and `Work: #` lines, which the fixture carries exactly. TC-001 and TC-003 build the empty AI request from the real open_ai_request after a refused base-bug create, so a drift of the marker between writer and finder is caught there; the fixture tests still prove their cases.",
+    "followup": "note",
+    "todo": "**Problem:** `MUST_BODY` in `tests/ai-requests.test.sh:916` is a hand-written copy of the body `open_ai_request` writes and already differs from it (no paragraph about the `type:technical` sub-issue).\n\n**Suggested work:** build the fixture body from the real `open_ai_request` output (or from a first failed run, as TC-001 does), so the reuse fixtures follow the real format."
+  },
+  {
+    "id": "R1-04",
+    "blocking": false,
+    "reason": "The check reads every section above `## 1.2.0`; once the entry is released in a later version it stays above 1.2.0, so the test does not break when the changelog moves. The reviewer itself accepts the pattern, which matches the existing 0.15.1 check.",
+    "followup": "none"
+  }
+]

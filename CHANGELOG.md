@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.1 — 2026-12-14
+
+### Changes
+
+- When the base bug could not be created after its AI request was opened, the next run reuses that empty `priority:must` AI request (the lowest-numbered one with the factory's `must` marker, no `Work:` line and no sub-issue) instead of opening another: it opens the base bug under it, gives it the base bug's title and names the base bug in its body, and keeps its labels as they are.
+
 ## 1.2.0 — 2026-12-14
 
 ### Upgrade notes
