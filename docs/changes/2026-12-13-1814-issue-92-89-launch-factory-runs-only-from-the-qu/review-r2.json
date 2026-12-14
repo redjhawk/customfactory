@@ -1,0 +1,26 @@
+[
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 802,
+    "category": "test",
+    "body": "Requirement: FR-LAUNCH-014 / FR-QUEUEPRIO keep the FACTORY_MAX_ACTIVE limit; technical.md now says `free` is FACTORY_MAX_ACTIVE minus the busy decisions minus the issues `recentlyLaunched` removes. Problem: the fix for blocking finding R1-01 changes only main() (lines 798-807, 830), and no test proves it. The TC-006 cases in tests/supervisor-priority.test.sh:349-377 use a single candidate (#120), so they pass with or without the fix: the old code also left #120 out because `recentlyLaunched` removed it. No case has a second ready candidate while #120's run is queued with FACTORY_MAX_ACTIVE=1, and no case checks the queue line `queue: 1 of 1 in development`. Evidence (from reading the tests, not from running them): no existing case seems to fail if `busy` is reverted to `decisions.filter((d) => d.busy).length`. Suggested fix: add a case with two ready candidates, MAX=1, #120's run queued and no stage label, that expects no launch and the queue line `queue: 1 of 1 in development`. If the test files are locked for this change, track it as a follow-up.",
+    "axis": "spec",
+    "id": "R2-01"
+  },
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 806,
+    "category": "simplify",
+    "body": "Duplicated code / dead function: main() now computes `Math.max(0, max - busy)` inline, so the exported `freeSlots(decisions, maxActive)` (supervisor.mjs:280, tested in tests/supervisor.test.mjs:208) is no longer used by the supervisor and its doc comment ('minus the issues the factory goes on with by itself') no longer describes what main() does. Fix: let `freeSlots` take the busy count (or `busy` computed by the caller) and call it here, so the tested function is the one that runs; or remove it and its test.",
+    "axis": "standards",
+    "id": "R2-02"
+  },
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 809,
+    "category": "readability",
+    "body": "`left = [...fresh.skipped]` when free is 0 now reports the recently launched issues as `not launched` while the queue is full, but `listed.skipped` is still left out in that case, so the report is partial and differs by branch. Either keep `left = []` in the no-free-place case (the queue line already counts them in `busy`), or build `left` the same way in both branches.",
+    "axis": "standards",
+    "id": "R2-03"
+  }
+]

@@ -2,6 +2,10 @@
 
 `.factory/config.sh` is the project's: the installer creates it once and never touches it again. Every setting, with an example, is in `.factory/config.example.sh`; `factory doctor` checks the result. This guide is about choosing the values.
 
+## Launching
+
+No setting names a label that starts the factory: no label starts a run (the former label setting is gone; a leftover value is ignored). The supervisor's queue launches issues by a dispatch of the factory workflow, and the owner launches one by hand with the same dispatch or with `factory run <n>` locally. With the supervisor off (`FACTORY_SUPERVISOR=off`), only those two launch.
+
 ## The suite: `project_tests`
 
 The one function the factory cannot do without. It is the **whole** suite: what must fail at the TDD red gate (with the new tests and no implementation) and pass at the green gate. Put in it everything that would block a merge by a human: formatting checks, linters, unit and integration tests, the build, end-to-end tests. It runs without any credential. If a check is too slow for every attempt, keep it in CI instead: the factory waits for the pull request's checks before merging.

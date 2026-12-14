@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Supervisor of the agent factory (.factory/core/docs/WORKFLOW.md, "Supervisor"). It runs every 15 minutes
-// (.github/workflows/factory-supervisor.yml), reads the open issues labelled FACTORY_LABEL (ai-dev) and resumes the factory runs that
-// stopped for a reason that goes away without the owner:
+// (.github/workflows/factory-supervisor.yml), reads the open issues in the factory (a factory:<stage> label, no
+// factory-hold) and resumes the factory runs that stopped for a reason that goes away without the owner:
 //
 //   usage-limit                               after the reset (resets_at in the stop marker)
 //   error, crash, merge-failed                after 15, 30, 45 minutes; at most 3 times per stage and round
@@ -17,7 +17,8 @@
 // Every other stop (functional questions, sensitive files, review rounds...) waits for the owner.
 //
 // It also feeds the factory: while fewer than FACTORY_MAX_ACTIVE issues (1 by default) are in development,
-// it launches the next open issue of a trusted author by adding the FACTORY_LABEL label. An issue is in development
+// it launches the next open issue of a trusted author by dispatching the factory workflow with its number; no label
+// starts the factory. An issue is in development
 // while the factory will go on with it without the owner (running, or waiting for a relaunch); one stopped
 // for the owner frees its place. The owner sets the priority of a request with one label, priority:must, :should,
 // :could or :wont; use cases of a request without a launchable priority are not launched. The queue goes by the
@@ -28,7 +29,7 @@
 // a base bug goes ahead of everything, and at the same priority owner requests go before AI requests.
 // Before it relaunches anything, a probe agent checks that the runner can run agents with Bash. When it
 // cannot, one factory-infra issue says so and nothing is relaunched; the issue is closed once the probe
-// passes. The supervisor itself never edits code: it comments, labels, and opens or closes the infra issue.
+// passes. The supervisor itself never edits code: it comments, dispatches, labels, and opens or closes the infra issue.
 //
 // A relaunch is a comment by the owner's token without the <!-- agent-factory --> marker, so the factory workflow
 // starts on it as on an owner comment; the factory does not pass it to the agents (lib.sh).
@@ -43,11 +44,13 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const FACTORY_MARKER = '<!-- agent-factory -->';
-// Names a repository can change: the trigger label, the factory workflow file and its run title, the base branch.
-export const LABEL = process.env.FACTORY_LABEL || 'ai-dev';
+// Names a repository can change: the factory workflow file and its run title, the base branch, the owner's labels.
 export const WORKFLOW = process.env.FACTORY_WORKFLOW || 'factory.yml';
 export const RUN_TITLE = /^factory #(\d+)$/;
 const BASE = process.env.FACTORY_BASE_BRANCH || 'main';
+// factory:small and factory:tickets are the owner's labels, read like lib.sh does: not stage labels.
+const SMALL_LABEL = process.env.FACTORY_SMALL_LABEL || 'factory:small';
+const TICKETS_LABEL = process.env.FACTORY_TICKETS_LABEL || 'factory:tickets';
 export const HOLD_LABEL = 'factory-hold';
 export const INFRA_LABEL = 'factory-infra';
 export const UPDATE_LABEL = 'factory-update'; // update notices of factory-update.yml: for the owner, never developed
@@ -63,7 +66,7 @@ export const REQUEST_LABEL = 'type:request';
 // owner may change its priority, the factory never does. Like an owner request, it is a parent and never launched.
 export const AI_REQUEST_LABEL = 'type:ai-request';
 export const BASE_BUG_LABEL = 'base-bug';
-export const EXCLUDED_LABELS = [LABEL, HOLD_LABEL, INFRA_LABEL, UPDATE_LABEL, REQUEST_LABEL, AI_REQUEST_LABEL, 'question', 'wontfix', 'duplicate', 'invalid'];
+export const EXCLUDED_LABELS = [HOLD_LABEL, INFRA_LABEL, UPDATE_LABEL, REQUEST_LABEL, AI_REQUEST_LABEL, 'question', 'wontfix', 'duplicate', 'invalid'];
 // Triage labels that say an issue is not ready for an agent (the vocabulary of mattpocock/skills' triage).
 // FACTORY_QUEUE_SKIP_LABELS adds more; FACTORY_QUEUE_LABEL, when set, is required (e.g. ready-for-agent).
 export const TRIAGE_SKIP_LABELS = ['ready-for-human', 'needs-info', 'needs-triage'];
@@ -77,7 +80,7 @@ export const DEFAULTS = {
   maxRetries: 3, // counted relaunches at the same stage and round before giving up
   backoffMinutes: 15, // the n-th retry waits n times this long after the stop
   limitMarginMinutes: 5, // after the usage limit's reset time
-  graceMinutes: 15, // for a run to start after a comment, a label or a relaunch
+  graceMinutes: 15, // for a run to start after a comment, a launch or a relaunch
   maxActive: 1, // issues in development at a time (FACTORY_MAX_ACTIVE); the supervisor launches no more
   maxRepairs: 2, // repairs at the same stage and round before giving up
   repairMinutes: 180, // a repair without an outcome after this long is taken as failed (repair.yml times out before)
@@ -107,8 +110,7 @@ export function classify(comment, trusted) {
 /**
  * What to do with one issue. Pure: everything it needs is in the snapshot.
  * snapshot: { now, labels[], comments[{author, body, createdAt}], runs[{status, conclusion, createdAt, updatedAt}]
- *   (factory runs of this issue whose job ran), runsSince (oldest run fetched, ISO, or null when all were),
- *   labeledAt (last FACTORY_LABEL label by a trusted actor, ISO, only needed when there is no run), trusted[],
+ *   (factory runs of this issue whose job ran), runsSince (oldest run fetched, ISO, or null when all were), trusted[],
  *   blockers {issue number: 'OPEN'|'CLOSED'}, config }
  * Returns { action: 'none'|'relaunch'|'repair'|'give-up', why, busy, reason?, progress?, attempt?, counted?, limitUntil? }.
  * busy: the factory goes on with the issue without the owner, so it takes one of the maxActive places.
@@ -131,7 +133,6 @@ export function decide(s) {
   const sups = events.filter((e) => e.kind === 'supervisor');
   const lastSup = sups.at(-1);
   const started = sups.filter((e) => ['launch', 'relaunch'].includes(e.marker.action)).at(-1);
-  const labeledAt = s.labeledAt ? Date.parse(s.labeledAt) : -Infinity;
 
   if (started && started === lastSup && started.at > lastRunAt && now - started.at < grace) {
     return none(`${started.marker.action}ed, waiting for the run to start`, true);
@@ -140,7 +141,7 @@ export function decide(s) {
   // An owner comment restarts the factory through the factory workflow. One that started no run (its run was cancelled
   // while queued, or never created) is relaunched here, once.
   const runsSince = s.runsSince ? Date.parse(s.runsSince) : -Infinity;
-  if (owner && owner.at > lastRunAt && owner.at >= runsSince && owner.at >= labeledAt && !(lastSup && lastSup.at > owner.at)) {
+  if (owner && owner.at > lastRunAt && owner.at >= runsSince && !(lastSup && lastSup.at > owner.at)) {
     if (now - owner.at < grace) return none('owner comment, its run should start', true);
     return relaunch('owner-comment', '', false, 'the owner comment started no run');
   }
@@ -164,8 +165,8 @@ export function decide(s) {
     since = stop.at;
     m = stop.marker;
   } else {
-    // No run and no stop: started by a trusted label, a launch or a relaunch whose run never came.
-    since = Math.max(started?.at ?? -Infinity, labeledAt);
+    // No run and no stop: started by a launch or a relaunch whose run never came.
+    since = started?.at ?? -Infinity;
     if (!(since >= runsSince) || since === -Infinity) return none('no run, and nobody trusted started one', false);
     if (now - since < grace) return none('waiting for the first run', true);
     reason = 'not-started';
@@ -246,6 +247,33 @@ export function classifyProbe({ stdout = '', stderr = '', error } = {}, nonce, e
   return { ok: false, limit: limitRe(env).test(out), detail };
 }
 
+/** A label the factory sets to show a stage: factory:<stage>, not the owner's factory:small or factory:tickets. */
+export const isStageLabel = (name) => name.startsWith('factory:') && name !== SMALL_LABEL && name !== TICKETS_LABEL;
+
+/** The open issues in the factory: a stage label and no factory-hold. open: issues with labels as names. */
+export function inFactoryIssues(open) {
+  return open.filter((i) => i.labels.some(isStageLabel) && !i.labels.includes(HOLD_LABEL));
+}
+
+/**
+ * Candidates without a factory run waiting or running, and whose latest run was created at least graceMinutes before
+ * now: a launched issue gets no stage label until its run starts, so this keeps it from being launched twice.
+ * byIssue: Map(issue number → its factory runs). Returns { candidates, skipped: [{number, why}] }.
+ */
+export function recentlyLaunched(candidates, byIssue, now, graceMinutes = DEFAULTS.graceMinutes) {
+  const kept = [];
+  const skipped = [];
+  for (const i of candidates) {
+    const runs = byIssue.get(i.number) ?? [];
+    const latest = Math.max(-Infinity, ...runs.map((r) => Date.parse(r.createdAt)));
+    if (runs.some((r) => r.status !== 'completed')) skipped.push({ number: i.number, why: 'a run is queued or in progress' });
+    else if (Date.parse(now) - latest < graceMinutes * MINUTE) {
+      skipped.push({ number: i.number, why: `its run started less than ${graceMinutes} minutes ago` });
+    } else kept.push(i);
+  }
+  return { candidates: kept, skipped };
+}
+
 // ---- launching new issues ----
 
 /** Places left for new issues: maxActive minus the issues the factory goes on with by itself. */
@@ -254,8 +282,8 @@ export function freeSlots(decisions, maxActive) {
 }
 
 /**
- * Open issues the supervisor may launch: by a trusted author, never in the factory (no factory label, no `factory:*`
- * label: that prefix is the factory's), not excluded by a label, and carrying the required label when there is one.
+ * Open issues the supervisor may launch: by a trusted author, never in the factory (no `factory:*` label: that prefix
+ * is the factory's), not excluded by a label, and carrying the required label when there is one.
  * Returns { candidates, skipped: [{number, why}] }; issues by untrusted authors, issues in the factory, requests and
  * the other excluding labels are not even listed; an issue set aside with factory-hold is.
  */
@@ -429,7 +457,7 @@ export function aiRequestLines(open) {
 
 /**
  * One request at a time: the factory finishes a request's use cases before it starts another request's. The request
- * in focus is, among the requests with an issue in the factory (open, factory label, no factory-hold) and a launchable
+ * in focus is, among the requests with an issue in the factory (open, stage label, no factory-hold) and a launchable
  * priority, the one with the highest priority, then the lowest number; else the same among the candidates' requests.
  * At the same priority an owner request goes before an AI request (isAi(r)). Candidates of other requests wait;
  * candidates that belong to no request (loose issues) and base bugs (isBaseBug(number)) are never held, and a base bug
@@ -532,14 +560,6 @@ function factoryRuns(repo) {
 
 // The runs decide() needs: those not finished and the latest one that ran its job. A run cancelled while
 // queued (its concurrency group moved on) never ran it.
-// When the trusted owner last added the factory label: the start of an issue that has no run yet.
-export function labeledAt(repo, issue, trusted) {
-  const at = gh(['api', '--paginate', `repos/${repo}/issues/${issue}/events?per_page=100`, '--jq',
-    `.[] | select(.event == "labeled" and .label.name == ${JSON.stringify(LABEL)}) | "\\(.actor.login) \\(.created_at)"`])
-    .split('\n').map((l) => l.split(' ')).filter(([who, when]) => when && trusted.includes(who)).map(([, when]) => when);
-  return at.sort().at(-1) ?? null;
-}
-
 function relevantRuns(repo, runs) {
   const out = [];
   for (const r of [...runs].sort((a, b) => b.createdAt.localeCompare(a.createdAt))) {
@@ -636,15 +656,6 @@ function repairIssue(repo, issue, d) {
     `${runLink()}\n`);
 }
 
-// A fresh repository has no factory label, and `gh issue edit --add-label` fails on a label that does not exist.
-// No --force: an existing label keeps the colour and description its owner gave it.
-function ensureLabel(repo, name) {
-  try {
-    execFileSync('gh', ['label', 'create', name, '--color', '0E8A16', '--description', 'Developed by the agent factory', '-R', repo],
-      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-  } catch { /* it exists already; any other problem surfaces in the edit that follows */ }
-}
-
 /** The comment the supervisor posts on an issue it launches. It carries both markers, so the factory workflow ignores it. */
 export function launchComment(l) {
   const next = l.next.length ? `\n\nQueue after it, as ranked now: ${l.next.map((n) => `#${n}`).join(', ')}.` : '';
@@ -653,11 +664,19 @@ export function launchComment(l) {
     `_Add the \`${HOLD_LABEL}\` label to keep an issue out of the queue._${runLink()}\n`;
 }
 
+/**
+ * Comments on the issue, then dispatches the factory workflow with its number. Returns null, or the first line of
+ * gh's error when the dispatch fails: the issue stays a candidate for the next pass.
+ */
 export function launchIssue(repo, l) {
-  ensureLabel(repo, LABEL);
-  // The label added after the comment starts the factory.
   gh(['issue', 'comment', String(l.issue), '-R', repo, '--body-file', '-'], launchComment(l));
-  gh(['issue', 'edit', String(l.issue), '-R', repo, '--add-label', LABEL]);
+  try {
+    execFileSync('gh', ['workflow', 'run', WORKFLOW, '-R', repo, '--ref', BASE, '-f', `issue=${l.issue}`],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    return null;
+  } catch (e) {
+    return (String(e.stderr ?? '').trim() || e.message).split('\n')[0];
+  }
 }
 
 // GitHub's issue dependencies (blocked_by); an API that is not there (older GitHub Enterprise) counts as none.
@@ -762,7 +781,8 @@ function main() {
   const trusted = (process.env.FACTORY_TRUSTED_ACTORS || repo.split('/')[0]).split(',');
   const now = new Date().toISOString();
   const { byIssue, since } = factoryRuns(repo);
-  const issues = ghJson(['issue', 'list', '-R', repo, '--label', LABEL, '--state', 'open', '--limit', '100', '--json', 'number,labels']);
+  const open = openIssues(repo);
+  const issues = inFactoryIssues(open);
 
   let decisions = issues.map(({ number, labels }) => {
     const all = comments(repo, number);
@@ -771,31 +791,33 @@ function main() {
     const waitingOn = lastStop?.marker.waiting_on;
     if (waitingOn) blockers[waitingOn] = ghJson(['issue', 'view', String(waitingOn), '-R', repo, '--json', 'state']).state;
     const runs = relevantRuns(repo, byIssue.get(number) ?? []);
-    const names = labels.map((l) => l.name);
-    const labeled = runs.length === 0 ? labeledAt(repo, number, trusted) : null;
-    return { issue: number, labels: names,
-      ...decide({ now, labels: names, comments: all, runs, runsSince: since, labeledAt: labeled, trusted, blockers }) };
+    return { issue: number, labels, ...decide({ now, labels, comments: all, runs, runsSince: since, trusted, blockers }) };
   });
   decisions = applyGlobalLimit(decisions, now);
+
+  // A launched issue has no stage label until its run starts: its run keeps it from being launched again, and it
+  // holds a place in development like the issues in the factory.
+  const listed = launchCandidates(open, trusted);
+  const fresh = recentlyLaunched(listed.candidates, byIssue, now);
+  const busy = decisions.filter((d) => d.busy).length + fresh.skipped.length;
 
   // New issues only when there is a free place and no issue waits for the usage limit.
   const max = maxActive();
   const limited = decisions.some((d) => d.limitUntil > Date.parse(now));
-  const free = limited ? 0 : freeSlots(decisions, max);
+  const free = limited ? 0 : Math.max(0, max - busy);
+  const byNumber = (a, b) => a.number - b.number;
   let candidates = [];
-  let left = [];
+  let left = [...listed.skipped, ...fresh.skipped].sort(byNumber);
   let notes = [];
   let ranks = new Map();
   let kinds = new Map();
   let aiLines = [];
   const requestOrder = new Map();
   if (free > 0) {
-    const open = openIssues(repo);
     aiLines = aiRequestLines(open);
-    const listed = launchCandidates(open, trusted);
     const requestOf = requestLookup(repo, open);
-    const inFactory = issues.filter((i) => !i.labels.some((l) => l.name === HOLD_LABEL)).map((i) => i.number);
-    const plan = planQueue({ candidates: listed.candidates, requestOf, requestLabels: requestOf.labels, inFactory,
+    const inFactory = issues.map((i) => i.number);
+    const plan = planQueue({ candidates: fresh.candidates, requestOf, requestLabels: requestOf.labels, inFactory,
       blockers: blockersOf(repo, open), byRequest: (process.env.FACTORY_QUEUE_BY_REQUEST ?? '').trim() !== 'off' });
     candidates = plan.candidates;
     ranks = plan.ranks;
@@ -804,9 +826,9 @@ function main() {
     // Issue numbers are unique, so the places of every request's sub-issues fit in one map.
     const requests = new Set(candidates.map((i) => requestOf(i.number)).filter((r) => r != null));
     for (const r of requests) for (const [n, place] of subIssueOrder(repo, r)) requestOrder.set(n, place);
-    left = [...listed.skipped, ...plan.left].sort((a, b) => a.number - b.number);
+    left = [...left, ...plan.left].sort(byNumber);
   }
-  let queueLine = `queue: ${decisions.filter((d) => d.busy).length} of ${max} in development` +
+  let queueLine = `queue: ${busy} of ${max} in development` +
     (limited ? ', waiting for the usage limit' : '');
 
   const relaunches = decisions.filter((d) => ['relaunch', 'repair'].includes(d.action));
@@ -840,11 +862,13 @@ function main() {
     if (d.action === 'repair') repairIssue(repo, d.issue, d);
     if (d.action === 'give-up') giveUp(repo, d.issue, d);
   }
-  for (const l of launches) if (!dryRun) launchIssue(repo, l);
+  // A refused dispatch is reported and the pass goes on: the issue stays a candidate for the next pass.
+  for (const l of launches) if (!dryRun) l.failed = launchIssue(repo, l);
 
   const lines = [`supervisor ${now}${dryRun ? ' (dry run)' : ''}, ${probeLine}`,
     ...decisions.map((d) => `#${d.issue}\t${d.action}\t${d.busy ? 'busy' : 'free'}\t${d.reason ?? ''}\t${d.why}`),
-    queueLine, ...aiLines, ...launches.map((l) => `#${l.issue}\tlaunch\t${l.why}`),
+    queueLine, ...aiLines,
+    ...launches.map((l) => (l.failed ? `#${l.issue}\tlaunch failed\tlaunch of #${l.issue} failed: ${l.failed}` : `#${l.issue}\tlaunch\t${l.why}`)),
     ...left.map((l) => `#${l.number}\tnot launched\t${l.why}`), ...notes.map((l) => `#${l.number}\tnote\t${l.why}`)];
   console.log(lines.join('\n'));
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\`\`\`\n${lines.join('\n')}\n\`\`\`\n`);

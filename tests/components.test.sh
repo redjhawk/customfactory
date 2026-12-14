@@ -2,7 +2,7 @@
 # Monorepos: components declared in config.sh (FACTORY_COMPONENTS). Offline, with stub `gh` and `claude`, like e2e.
 set -euo pipefail
 # The tests build their own repositories: a FACTORY_HOME exported by a factory run (its own config.sh) must not leak into them.
-unset -v FACTORY_HOME
+unset -v FACTORY_HOME FACTORY_LABEL FACTORY_EVENT
 
 ROOT=$(cd -- "$(dirname -- "$0")/.." && pwd)
 WORK=$(mktemp -d); [ -n "${KEEP:-}" ] || trap 'pkill -f "^sleep 6[0]$" 2>/dev/null || true; rm -rf "$WORK"' EXIT
@@ -156,7 +156,7 @@ if run 7; then ok "the run ends without error"; else ko "the run ends without er
 check "the specification and contract PR is merged" bash -c "grep -q 'pr create .*specification and contract' '$GHLOG' && [ -e '$GHLOG.merged' ]"
 check "one sub-issue per component" bash -c "[ -s '$GHLOG.body21' ] && [ -s '$GHLOG.body22' ] && [ ! -e '$GHLOG.body23' ]"
 check "each one names its component and the contract" bash -c "grep -q '\"component\":\"server\"' '$GHLOG.body21' && grep -q '\"component\":\"app\"' '$GHLOG.body22' && grep -q 'contract.md' '$GHLOG.body21'"
-check "and starts in the factory, unblocked" bash -c "grep -q 'issue edit 21 --add-label ai-dev' '$GHLOG' && grep -q 'issue edit 22 --add-label ai-dev' '$GHLOG' && ! grep -qi 'blocked by' '$GHLOG.body21'"
+check "and waits, unblocked and unlabelled, for the supervisor's queue or a dispatch" bash -c "! grep -qE 'issue edit (21|22) .*--add-label' '$GHLOG' && ! grep -qi 'blocked by' '$GHLOG.body21'"
 check "no code was written" bash -c "! grep -q 'Developer' '$GHLOG.claude'"
 check "the parent is left for its components" bash -c "state 7 | jq -e '.stage == \"done\" and .subs.server == 21'"
 cp "$GHLOG.body21" "$WORK/sub-server.md"; cp "$GHLOG.body22" "$WORK/sub-app.md"

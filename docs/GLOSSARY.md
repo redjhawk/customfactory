@@ -14,6 +14,9 @@
 - **Factory priority**: the priority label the factory gave an AI request when it opened it; the summary says `set by the factory` while it is the request's only priority label. Avoid: default priority, initial priority.
 - **Base bug**: the issue labelled `base-bug` the factory opens when the tests fail on the base branch, the work of an AI request; the change that found it waits for it, and it goes first in the queue. Avoid: base-branch bug, main bug, blocker issue.
 - **Request in focus**: the one request whose use cases the supervisor launches in a pass, chosen by priority then number, kept while it has an issue in the factory. Avoid: current request, active request, focused epic.
+- **Stage label**: a `factory:<stage>` label the factory sets on an issue it runs (`factory:spec`, `factory:needs-input`...); not the owner's `factory:small` or `factory:tickets`. Avoid: factory label, status label.
+- **Issue in the factory**: an open issue with a stage label and without `factory-hold`; only such an issue is resumed by an owner comment. Avoid: labelled issue, ai-dev issue, active issue.
+- **Launch**: the start of the first factory run on an issue, by the supervisor's queue (a dispatch), a dispatch by the owner or `factory run <n>`; never by a label. Avoid: trigger, kick off, labelling.
 - **Round**: one implement → review → triage cycle of a change, counted from 1; round `N` is the work up to and including the `N`-th review and its triage. Avoid: iteration, cycle, pass.
 - **Sandbox placeholder**: an untracked, not ignored, 0-byte regular file without owner write permission that the stage agents' sandbox leaves in the worktree for a protected path; never committed. Avoid: stub file, dummy file, sandbox artefact.
 - **Stage group**: the part of a run's log that holds one attempt of one stage, named `<stage> · attempt <a> · round <r>`; a collapsible group in GitHub Actions, a `=== … ===` header line locally. Avoid: log section, fold, block.

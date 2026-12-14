@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.0 — 2026-12-14
+
+### Upgrade notes
+
+- No label starts the factory any more. Launch issues with the supervisor's queue, or by hand with a dispatch of the factory workflow (`gh workflow run factory.yml -f issue=<n>`, or Actions → factory → Run workflow) or `factory run <n>` locally. Update `.github/workflows/factory.yml` and `factory-supervisor.yml` (merge any `*.factory-new` by hand): until then the old label trigger stays.
+- `FACTORY_TOKEN` needs the Actions permission, read and write (fine-grained token), so that the supervisor can dispatch the factory workflow.
+- `FACTORY_LABEL` is removed: delete it from `.factory/config.sh` and the repository variables if you set it; nothing reads it. Existing `ai-dev` labels are ignored: an issue with `ai-dev` and no `factory:<stage>` label is a candidate of the queue like any other.
+
+### Changes
+
+- Factory runs are launched only by the supervisor's queue, which dispatches the factory workflow with the issue number, or by the owner with that dispatch or `factory run <n>`. Adding a label to an issue no longer starts a run; with the supervisor off, issues launch only by dispatch or locally.
+- An issue is in the factory while it is open, has a stage label (`factory:<stage>`, not `factory:small` or `factory:tickets`) and no `factory-hold`. The supervisor resumes and counts in development only those issues, and an owner comment resumes only such an issue: a comment on any other issue starts no run. Resuming after a usage limit, an error, a repair, a closed base bug or an owner comment works as before.
+- The supervisor does not launch an issue again for the duration of its queued or running run, or within 15 minutes of its latest run (`a run is queued or in progress`, `its run started less than 15 minutes ago`), and such an issue counts towards `FACTORY_MAX_ACTIVE` until its run sets a stage label. A refused dispatch is reported in the supervisor's summary, in its log and on its job summary page (`launch of #N failed`), and the pass goes on; the issue is launched at a later pass.
+- `FACTORY_LABEL` is removed from the configuration, the workflows and the documentation, and `factory doctor` no longer checks a factory label. Base bugs, split sub-issues and the use cases of `factory tickets` get no run label; their comments say they are launched by the supervisor's queue, by dispatch or by `factory run <n>`. Pull request titles keep the `ai-dev #<n>:` prefix, and branches `ai-dev/issue-<n>`.
+- `factory run` with an issue that is not a number fails with `issue must be a number`.
+
 ## 0.16.0 — 2026-12-13
 
 ### Changes

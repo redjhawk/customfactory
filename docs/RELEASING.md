@@ -4,7 +4,7 @@ For maintainers of this repository. Projects install and update from releases (s
 
 ## Automatic releases (this repository runs its own factory)
 
-This repository has the factory installed (`.factory/`), so issues labelled `ai-dev` are built by it, and every change it merges is a release:
+This repository has the factory installed (`.factory/`), so issues launched by the supervisor's queue, a dispatch of the factory workflow or `factory run <n>` are built by it, and every change it merges is a release:
 
 1. **The implement agent chooses the step** (`.factory/local/prompts/implement.md`): it raises `core/VERSION` by one patch, minor or major step from the compatibility rules below, and writes the changelog entry. The spec reviewer checks that the step is not too small (`.factory/local/prompts/review-spec.md`), and the `green` gate (`.factory/local/gates.sh`) checks it is exactly one step above `main` with a matching entry.
 2. **`auto-release.yml`** runs when a merge into `main` changes `core/VERSION`: the offline tests, then the evaluations: for a patch release only the scenarios covering what changed since the previous release (every scenario when the engine, `core/bin/`, changed), for a minor or major release every scenario, 3 runs each. A scenario below its bar runs 5 more times, and those runs decide: 3 runs cannot tell an agent that is right 90 % of the time from one at 60 %. Only if all pass does it push the tag `vX.Y.Z` (with `FACTORY_TOKEN`, so that `release.yml` starts), and step 5 below publishes the release.
