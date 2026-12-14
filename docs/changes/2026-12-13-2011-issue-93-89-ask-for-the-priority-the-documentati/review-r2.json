@@ -1,0 +1,18 @@
+[
+  {
+    "file": "evals/scenarios/skill-request-writes-issues/scenario.sh",
+    "line": 32,
+    "category": "test",
+    "body": "The R1-02 fix now checks what the Documentation section holds, as technical.md:79 requires: \"the bullets between those two headings name the changelog entry, and at least one other bullet names the user documentation or says `none` followed by its reason\". It does not let a wrong section pass, but it can reject a correct one. `docs=$(grep -vi 'changelog' <<<\"$2\")` drops every bullet that mentions the changelog, including the user-documentation bullet. A correct section such as `- none: the change only adds a CHANGELOG.md entry, no user-facing page changes` plus `- CHANGELOG.md: Added ...` therefore fails with \"names no user documentation\". The same happens when the model writes one bullet for both (`- README.md section Discounts; CHANGELOG.md entry under Added`). The model writes this text freely, so the TC-009 evaluation could fail at random on conforming output. Suggested fix: count bullets instead of filtering them by keyword. Require at least one bullet that mentions the changelog and at least two bullets in total, or one bullet that names both. Keep the bare-`none` rejection on every bullet.",
+    "axis": "spec",
+    "id": "R2-01"
+  },
+  {
+    "file": "evals/scenarios/skill-request-writes-issues/scenario.sh",
+    "line": 32,
+    "category": "nit",
+    "body": "documentation_listed removes every bullet that mentions 'changelog' before looking for the user documentation (`grep -vi 'changelog'`). A single conforming bullet such as `CHANGELOG.md and README.md section X` is then counted as the changelog entry only and the section is rejected as having no user documentation. The line-level split is also a heuristic that the spec (technical.md) words as separate bullets. Either state in the skill/spec that the changelog entry has its own bullet, or only require one other bullet when the changelog bullet names nothing else.",
+    "axis": "standards",
+    "id": "R2-02"
+  }
+]
