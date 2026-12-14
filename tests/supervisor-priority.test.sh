@@ -488,7 +488,10 @@ expect "TC-020 with FACTORY_LABEL=foo and #60 labelled foo, a pass makes the sam
 echo "documentation"
 # docs/OPERATING.md is outside the paths the code stages may edit (FACTORY_CODE_PATHS), so these checks
 # cover the files a stage can change; the OPERATING.md edit of FR-QUEUEPRIO-018 is made outside the code stages.
-p=$(grep -rnE 'priority:(high|low)' core README.md skills templates)
+# The migration to request priorities (#94) maps the old labels: its script and the "## … 1.2" section of
+# UPDATING.md (found as the #94 TC-026 check in tests/static.test.sh finds it) name them on purpose.
+p=$(grep -rnE --exclude=priority-migration.sh --exclude=UPDATING.md 'priority:(high|low)' core README.md skills templates)
+p+=$(awk '/^## / {mig = ($0 ~ /1\.2(\.0)?([^0-9.]|$)/)} !mig && /priority:(high|low)/ {print FILENAME ":" FNR ":" $0}' core/docs/UPDATING.md)
 expect "TC-038 core/, README.md, skills/ and templates/ no longer mention priority:high or priority:low" "$p"
 
 doc_problems() { # doc_problems <name> <text>: what the text lacks of the priority rules

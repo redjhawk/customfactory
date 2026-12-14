@@ -281,8 +281,6 @@ fi
 # ---- install / update ----
 
 VERSION=$(cat "$FROM/$VERSION_FILE")
-# The version this update replaces (empty for a fresh install), read before the manifest is rewritten.
-OLD_VERSION=$([ ! -f "$MANIFEST" ] || sed -n 's/^# version //p' "$MANIFEST" | head -1)
 say "agent factory $VERSION from $SOURCE_DESC into $TARGET$([ "$DRY" = 1 ] && echo ' (dry run)')"
 
 # Workflows: installed with --with-github, and kept up to date once installed.
@@ -350,12 +348,6 @@ create_priority_labels() {
   [ "$ok" = 1 ] || say "note: the priority labels were not created (needs gh authenticated for the project's GitHub repository); factory doctor creates them"
 }
 [ "$DRY" = 1 ] || create_priority_labels
-# The one-time GitHub migrations of the versions this update crosses; their notice is part of this output and their
-# failures never fail the installation.
-if [ -n "$OLD_VERSION" ] && [ -f "$FROM/core/bin/priority-migration.sh" ]; then
-  if [ "$DRY" = 1 ]; then bash "$FROM/core/bin/priority-migration.sh" --dry-run "$OLD_VERSION" "$VERSION" || true
-  else bash "$FROM/core/bin/priority-migration.sh" "$OLD_VERSION" "$VERSION" || true; fi
-fi
 summary=""; for k in added updated adopted seeded rewritten unchanged removed modified conflict kept kept-deleted; do
   n=$(count "$k"); [ "$n" = 0 ] || summary+="${summary:+, }$n $k"; done
 say "done: ${summary:-nothing to do}$([ "$DRY" = 1 ] && echo ' (dry run: nothing changed)')"

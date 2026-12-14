@@ -1,18 +1,5 @@
 # Changelog
 
-## 1.2.0 — 2026-12-14
-
-### Upgrade notes
-
-- The update to 1.2.0 migrates the project's issues on GitHub once, with `gh` authenticated: open requests get a MoSCoW priority (`priority:high` becomes `priority:must`, `priority:low` becomes `priority:could`, the others get the priority the ranking agent proposes), `ai-dev` is removed from every issue, and open `type:technical` and `base-bug` issues outside any request become the work of new AI requests. Read the section **Migration to request priorities** of the update's notice and review the proposed priorities, the AI requests opened and the loose issues it lists. When it did not run, `core/docs/UPDATING.md` ("From 1.1 to 1.2") says how to do it by hand.
-
-### Changes
-
-- `factory update` (and the installer) from a version before 1.2.0 migrates the project to request priorities: a request with one MoSCoW label keeps it; `priority:high` and `priority:low` become `priority:must` and `priority:could`; a request with no priority, or both old labels, gets `must`, `should` or `could` from the ranking agent, with a one-line reason; a request with two MoSCoW labels is listed as conflicting. AI requests, use cases and closed issues keep their labels.
-- It removes the `ai-dev` label from every issue and pull request; issues in the factory go on by their `factory:<stage>` label, and no run is stopped or launched.
-- It opens an AI request (`type:ai-request`, `priority:must` for a base bug, `priority:could` otherwise) for each open `type:technical` or `base-bug` issue that belongs to no open request, and makes the issue its sub-issue.
-- The notice, printed and in the update pull request, lists each request with its priority and reason, each AI request opened, the issues `ai-dev` was removed from, and the loose issues for the owner to turn into requests. `--dry-run` lists the plan and changes nothing. Running it again changes nothing it already migrated; a failure on GitHub is listed and never fails the update.
-
 ## 1.1.0 — 2026-12-14
 
 ### Upgrade notes
