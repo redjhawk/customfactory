@@ -1,0 +1,11 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": false,
+    "reason": "Confirmed: tests/ai-requests.test.sh:1209 asserts core/VERSION equals the literal 1.2.2. It proves TC-003 for this release (TS-AIREQ-013 asks for a 1.2.2 patch entry), so it is not a wrong test today, but it is coupled to the release number; other tests read core/VERSION instead of pinning it (tests/priority-migration.test.sh:747).",
+    "followup": "issue",
+    "consequence": "The next release that bumps core/VERSION past 1.2.2 makes tests/run.sh fail on this line although nothing regressed, and because test files are locked for the developer, that release's pull request cannot pass until a tests stage edits it.",
+    "title": "Stop pinning core/VERSION to 1.2.2 in the #144 test",
+    "todo": "**Problem:** `tests/ai-requests.test.sh:1209-1210` asserts `core/VERSION` is exactly `1.2.2`. Any later version bump breaks the suite without a regression.\n\n**Suggested work:** replace the literal check with one that survives releases: assert `core/VERSION` is >= 1.2.2 (e.g. `sort -V`), or that the top `## X.Y.Z` heading in `CHANGELOG.md` equals `core/VERSION`. Keep the CHANGELOG 1.2.2 section check at lines 1203-1207, which already covers the release entry."
+  }
+]
