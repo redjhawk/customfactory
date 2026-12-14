@@ -1,0 +1,8 @@
+# Blocking review findings (round 3)
+
+## R3-01 [spec] `tests/launch-without-label.test.sh:1`
+
+Requirement: the test cases of this change (testcases.md, TC-001..) must be proven by the offline suite that CI runs. `tests/run.sh` is that suite: ci.yml:19, release.yml:26 and auto-release.yml:46 all run it. Problem: the round-3 tests commit (b5ae10d) reverted the PR's change to tests/run.sh, so it is now the same as main (`git diff origin/main...HEAD -- tests/run.sh` is empty). Its explicit list of test files no longer includes `tests/launch-without-label.test.sh` (new in this PR, 314 lines, the main proof of FR-LAUNCH-*) or `tests/ai-requests.test.sh` (changed by 147 lines in this PR). The `unset -v FACTORY_EVENT FACTORY_LABEL` that the PR had added is also gone. Neither file runs in CI or in the release gate, so the launch-without-label behaviour has no test in CI, and a regression would merge and release unnoticed. The review-r2 and triage-r2 findings did not ask for this revert. Suggested fix: restore the round-2 tests/run.sh, adding `tests/ai-requests.test.sh tests/launch-without-label.test.sh` to the loop and unsetting FACTORY_EVENT (and FACTORY_LABEL) so a factory run's environment does not leak into the tests. Then refresh tests.lock.
+
+Triage: Confirmed: tests/run.sh is identical to main (no diff against origin/main; b5ae10d reverted the change from 67a8f8f), and its explicit loop at tests/run.sh:18 lists neither tests/launch-without-label.test.sh (the main proof of FR-LAUNCH-*) nor tests/ai-requests.test.sh, so CI and the release gate never run them. tests/run.sh does not match the locked test-file pattern, so the developer can fix it.
+

@@ -1,0 +1,9 @@
+[
+  {
+    "id": "R3-01",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Confirmed: tests/run.sh is identical to main (no diff against origin/main; b5ae10d reverted the change from 67a8f8f), and its explicit loop at tests/run.sh:18 lists neither tests/launch-without-label.test.sh (the main proof of FR-LAUNCH-*) nor tests/ai-requests.test.sh, so CI and the release gate never run them. tests/run.sh does not match the locked test-file pattern, so the developer can fix it.",
+    "followup": "none"
+  }
+]
