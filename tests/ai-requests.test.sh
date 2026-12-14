@@ -28,8 +28,9 @@ G() { git -c user.name=t -c user.email=t@t "$@"; }
 # comments: [{author, body, createdAt}]}]), labels.json ([{name, color, description}]), next (the next issue number,
 # 200 at first), runs.json (factory runs). Every call is logged, one line, to calls. Like GitHub, creating or editing
 # an issue with a label that does not exist fails. Files refuse-<what> make calls fail: refuse-create-ai (creating an
-# issue labelled type:ai-request), refuse-create-work (creating any other issue), refuse-view-<n> (reading issue n),
-# refuse-label-create, refuse-link (sub-issue links).
+# issue labelled type:ai-request), refuse-create-work (creating any other issue), refuse-create-work-once (the next
+# creation of any other issue only), refuse-view-<n> (reading issue n), refuse-label-create, refuse-link (sub-issue
+# links).
 cat >"$BIN/gh" <<'EOF'
 #!/usr/bin/env bash
 S=$FAKE_GH
@@ -155,7 +156,10 @@ case $sub in
     fi ;;
   "issue create")
     if printf '%s\n' "${labels[@]}" | grep -qx 'type:ai-request'; then refused create-ai && fail 'gh: HTTP 502 (refused by the test)'
-    else refused create-work && fail 'gh: HTTP 502 (refused by the test)'; fi
+    else
+      refused create-work && fail 'gh: HTTP 502 (refused by the test)'
+      refused create-work-once && { rm -f "$S/refuse-create-work-once"; fail 'gh: HTTP 502 (refused once by the test)'; }
+    fi
     check_labels "${labels[@]}"
     n=$(cat "$S/next" 2>/dev/null || echo 200); echo $((n + 1)) >"$S/next"
     put --argjson n "$n" --arg t "$title" --arg b "$body" --argjson l "$(labels_json "${labels[@]}")" --arg at "$(now)" \
@@ -907,6 +911,143 @@ add ran_ok
 add is "title of the pull request" "$(pr_title)" 'ai-dev #92: Fix "quotes" & $HOME'
 expect "#92 TC-022 a title with special characters is kept as it is after ai-dev #92:" "$p"
 
+echo "#143: a rerun reuses the AI request of a base bug whose creation failed"
+# The body open_ai_request gives the AI request of a base bug, here for change #139; a fixture changes its marker.
+MUST_BODY=$'The agent factory opened this AI request for work of its own: the whole test suite fails on `main`, which blocks #139; its work is the base bug that fixes it.\n\n**Priority:** `priority:must`, given by the factory because a base bug blocks #139 in the factory. The owner may change or remove the priority label: the factory never changes it again.\n\n<!-- factory-priority: must -->'
+SHOULD_BODY=${MUST_BODY//priority:must/priority:should}
+SHOULD_BODY=${SHOULD_BODY//factory-priority: must/factory-priority: should}
+empty_ai() { # empty_ai <number> [labels] [OPEN|CLOSED] [body]: an AI request opened for a base bug that was never opened
+  gh_issue "$1" "${2:-type:ai-request,priority:must}" "${3:-OPEN}" null 'Tests fail on main (blocks #139)' "${4:-$MUST_BODY}"
+}
+issue_state() { jq -c --argjson n "$1" '.[] | select(.number == $n) | {title, body, labels: (.labels | sort), state}' "$GH/issues.json"; }
+children_of() { jq -r --argjson n "$1" '[.[] | select(.parent == $n) | .number] | join(" ")' "$GH/issues.json"; }
+edits_of() { grep -E "^issue edit $1( |$)" "$GH/calls" | sed 's/^/edit call: /'; }
+
+new_github
+gh_issue 140 type:use-case,factory:implement
+touch "$GH/refuse-create-work-once"
+base_bug 140
+first_rc=$(cat "$GH/rc")
+first_ai=$(ai_requests)
+base_bug 140
+p=""
+[ "$first_rc" != 0 ] || p+="the first attempt went on although the base bug could not be opened"$'\n'
+add is "AI requests after the failed attempt" "$first_ai" "200"
+add ran_ok
+add is "issues opened by both attempts (number, labels, parent)" "$(opened | tr '\n' ' ')" \
+  "200 priority:must,type:ai-request - 201 base-bug,type:technical 200 "
+add stopped_waiting_on 201
+expect "#143 TC-001 after the base bug's creation failed, the rerun opens base bug #201 under AI request #200, no second AI request, and waits on #201" "$p"
+p=""
+add is "title of AI request #200" "$(title_of 200)" "Tests fail on main (blocks #140)"
+add has "the body of AI request #200" "$(body_of 200)" '^Work: #201$'
+add is "labels of AI request #200" "$(labels_of 200)" "priority:must,type:ai-request"
+expect "#143 TC-002 the reused AI request #200 has the base bug's title, names #201 in its body and keeps exactly priority:must and type:ai-request" "$p"
+
+new_github
+gh_issue 141 type:use-case,factory:implement
+empty_ai 200
+echo 201 >"$GH/next"
+base_bug 141
+p=""
+add ran_ok
+add is "parent of the base bug #201" "$(parent_of 201)" "200"
+add is "title of AI request #200" "$(title_of 200)" "Tests fail on main (blocks #141)"
+add is "title of the base bug #201" "$(title_of 201)" "Tests fail on main (blocks #141)"
+add has "the body of AI request #200" "$(body_of 200)" '^Work: #201$'
+add is "labels of AI request #200" "$(labels_of 200)" "priority:must,type:ai-request"
+expect "#143 TC-002 another change reusing empty AI request #200 retitles it like its base bug #201, names #201 and keeps its labels" "$p"
+
+new_github
+gh_issue 140 type:use-case,factory:implement
+touch "$GH/refuse-create-work"
+base_bug 140
+base_bug 140
+second_rc=$(cat "$GH/rc")
+second_ai=$(ai_requests)
+rm -f "$GH/refuse-create-work"
+base_bug 140
+p=""
+[ "$second_rc" != 0 ] || p+="the second attempt went on although the base bug could not be opened"$'\n'
+add is "AI requests after two failed attempts" "$second_ai" "200"
+add ran_ok
+add is "AI requests after the third run" "$(ai_requests)" "200"
+add is "parent of the base bug #201" "$(parent_of 201)" "200"
+add is "labels of the base bug #201" "$(labels_of 201)" "base-bug,type:technical"
+add stopped_waiting_on 201
+expect "#143 TC-003 when the base bug fails twice, only AI request #200 exists and the third run opens the base bug under #200" "$p"
+
+new_github
+gh_issue 140 type:use-case,factory:implement
+empty_ai 205 # listed before #200
+empty_ai 200
+echo 206 >"$GH/next"
+before=$(issue_state 205)
+base_bug 140
+p=""
+add ran_ok
+add is "AI requests" "$(ai_requests)" "205 200"
+add is "parent of the base bug #206" "$(parent_of 206)" "200"
+add is "AI request #205" "$(issue_state 205)" "$before"
+add is "sub-issues of #205" "$(children_of 205)" ""
+expect "#143 TC-004 of empty AI requests #205 and #200, listed in that order, the base bug goes under #200 and #205 is untouched" "$p"
+
+new_github
+gh_issue 140 type:use-case,factory:implement
+empty_ai 200 type:ai-request,priority:must,priority:could
+echo 201 >"$GH/next"
+base_bug 140
+p=""
+add ran_ok
+add is "AI requests" "$(ai_requests)" "200"
+add is "parent of the base bug #201" "$(parent_of 201)" "200"
+add is "labels of AI request #200" "$(labels_of 200)" "priority:could,priority:must,type:ai-request"
+expect "#143 TC-005 empty AI request #200 the owner also labelled priority:could is reused and keeps its three labels" "$p"
+
+not_reused() { # not_reused <what> <labels> <OPEN|CLOSED> <body> [sub-issue]: AI request #180 is not eligible
+  new_github
+  gh_issue 140 type:use-case,factory:implement
+  empty_ai 180 "$2" "$3" "$4"
+  [ -z "${5:-}" ] || gh_issue "$5" type:technical OPEN 180 'Fix the cart'
+  local before
+  before=$(issue_state 180)
+  base_bug 140
+  p=""
+  add ran_ok
+  add is "issues opened (number, labels, parent)" "$(opened | tr '\n' ' ')" "200 priority:must,type:ai-request - 201 base-bug,type:technical 200 "
+  add is "AI request #180" "$(issue_state 180)" "$before"
+  add stopped_waiting_on 201
+  expect "#143 TC-006 an AI request $1 is not reused: a new AI request #200 holds the base bug #201 and #180 is unchanged" "$p"
+}
+not_reused "whose factory priority is should" type:ai-request,priority:should OPEN "$SHOULD_BODY"
+not_reused "without priority label or factory priority" type:ai-request OPEN $'Opened by the owner for the factory.'
+not_reused "whose body names work #170" type:ai-request,priority:must OPEN "$MUST_BODY"$'\n\nWork: #170'
+not_reused "with a sub-issue #181" type:ai-request,priority:must OPEN "$MUST_BODY" 181
+not_reused "that is closed" type:ai-request,priority:must CLOSED "$MUST_BODY"
+
+new_github
+gh_issue 141 type:use-case,factory:implement
+empty_ai 149
+gh_issue 150 base-bug,type:technical
+before=$(issue_state 149)
+base_bug 141
+p=""
+add ran_ok
+add is "issues opened" "$(created)" 0
+add is "AI request #149" "$(issue_state 149)" "$before"
+add edits_of 149
+add stopped_waiting_on 150
+expect "#143 TC-007 with base bug #150 open and empty AI request #149, nothing is opened, #149 is untouched and the run waits on #150" "$p"
+
+new_github
+gh_issue 140 type:use-case,factory:implement
+base_bug 140
+p=""
+add ran_ok
+add is "issues opened (number, labels, parent)" "$(opened | tr '\n' ' ')" "200 priority:must,type:ai-request - 201 base-bug,type:technical 200 "
+add stopped_waiting_on 201
+expect "#143 TC-008 with no open base bug and no empty AI request, a new AI request #200 holds the new base bug #201" "$p"
+
 echo "documentation"
 # doc_problems <file> <text>: what the text lacks of the AI request rules
 doc_problems() {
@@ -945,6 +1086,12 @@ new=$(awk '/^## 0\.15\.1( |$)/ {exit} /^## / {on = 1} on' CHANGELOG.md)
 p=""
 grep -qiE 'ai[ -]request' <<<"$new" || p="CHANGELOG.md has no entry above 0.15.1 mentioning AI requests"
 expect "TC-020 CHANGELOG.md has an entry above 0.15.1 for AI requests" "$p"
+# #143: the entry belongs to the first release after 1.2.0, the sections above "## 1.2.0".
+unreleased=$(awk '/^## 1\.2\.0( |$)/ {exit} /^## / {on = 1} on' CHANGELOG.md)
+p=""
+grep -iE 'AI request' <<<"$unreleased" | grep -qiE 'base[ -]bug' ||
+  p="CHANGELOG.md has no entry above 1.2.0 that mentions the AI request of a base bug"
+expect "#143 TC-010 CHANGELOG.md has an entry above 1.2.0 about reusing the AI request of a base bug whose creation failed" "$p"
 
 printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
 [ "$FAILS" -eq 0 ]
