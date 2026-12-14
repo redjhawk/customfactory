@@ -499,6 +499,32 @@ grep -qF 'priority:' <<<"$new" || p+="the new CHANGELOG.md section does not ment
 grep -qF 'Documentation' <<<"$new" || p+="the new CHANGELOG.md section does not mention the Documentation section"$'\n'
 expect "#93 TC-022 CHANGELOG.md has an entry for the priority question, the priority labels and the Documentation section" "$p"
 
+# The priority migration of the update to 1.2.0 (#94, FR-PRIOMIG-018). The catalogue of #94 numbers its cases from
+# TC-001, already used above: the name here starts with "#94". Its sections are found by their version, 1.2.
+echo "the priority migration (#94)"
+p=""
+upd=$(awk '/^## / {on = ($0 ~ /1\.2(\.0)?([^0-9.]|$)/)} on' core/docs/UPDATING.md)
+if [ -z "$upd" ]; then
+  p+="core/docs/UPDATING.md has no ## section on the update to 1.2"$'\n'
+else
+  grep -qF 'priority:high' <<<"$upd" && grep -qF 'priority:low' <<<"$upd" || p+="the 1.2 section does not say what becomes of priority:high and priority:low"$'\n'
+  grep -qF 'priority:must' <<<"$upd" && grep -qF 'priority:could' <<<"$upd" || p+="the 1.2 section does not name the priorities given, priority:must and priority:could"$'\n'
+  grep -qiE 'ranking agent' <<<"$upd" || p+="the 1.2 section does not say the ranking agent proposes the priority of a request without one"$'\n'
+  grep -i 'ai-dev' <<<"$upd" | grep -qi 'remov' || p+="the 1.2 section does not say ai-dev is removed"$'\n'
+  grep -qiE 'ai[ -]requests?' <<<"$upd" || p+="the 1.2 section does not say AI requests are opened"$'\n'
+  grep -qi 'loose issue' <<<"$upd" || p+="the 1.2 section does not say loose issues are listed"$'\n'
+  grep -qi 'review' <<<"$upd" || p+="the 1.2 section does not say what the owner should review"$'\n'
+  grep -qiE 'did not run|does not run|not run' <<<"$upd" || p+="the 1.2 section does not say what to do when the migration did not run"$'\n'
+  grep -qE 'gh issue edit .*--add-label' <<<"$upd" && grep -qE 'gh issue edit .*--remove-label' <<<"$upd" ||
+    p+="the 1.2 section gives no by-hand gh issue edit commands to add and remove labels"$'\n'
+fi
+log=$(changelog_section CHANGELOG.md 1.2.0)
+[ -n "$log" ] || p+="CHANGELOG.md has no ## 1.2.0 section"$'\n'
+grep -qx '### Upgrade notes' <<<"$log" || p+="the 1.2.0 section of CHANGELOG.md has no Upgrade notes"$'\n'
+grep -qi 'ai-dev' <<<"$log" && grep -qi 'priorit' <<<"$log" && grep -qiE 'ai[ -]request' <<<"$log" ||
+  p+="the 1.2.0 section of CHANGELOG.md does not mention the priorities, ai-dev and the AI requests of the migration"$'\n'
+expect "#94 TC-026 UPDATING.md explains the migration to 1.2 with its by-hand gh procedure; CHANGELOG.md 1.2.0 has upgrade notes on it" "$p"
+
 echo "evaluation fixtures (no agent)"
 out=$(evals/run.sh --setup-only 2>&1); rc=$?
 expect "every scenario's fixture builds" "$( [ $rc = 0 ] || grep -E '^  (fail|infra)' <<<"$out")"
