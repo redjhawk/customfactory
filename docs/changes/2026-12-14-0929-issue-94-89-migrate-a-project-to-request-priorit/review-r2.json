@@ -1,0 +1,10 @@
+[
+  {
+    "file": "core/bin/priority-migration.sh",
+    "line": 182,
+    "category": "nit",
+    "body": "AIDEV_NAME is introduced and used once (line 190), while the same 'ai-dev' literal stays on lines 186 and 189. Half-applied constant: either use it in all three gh calls or drop it and keep the literal. Mild speculative generality.",
+    "axis": "standards",
+    "id": "R2-01"
+  }
+]

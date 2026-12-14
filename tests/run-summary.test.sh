@@ -614,9 +614,10 @@ for f in core/docs/WORKFLOW.md docs/OPERATING.md; do
   check "TC-025 $f speaks of the Duration column" grep -qw 'Duration' "$f"
   check "TC-025 $f speaks of the summary" grep -qiw 'summary' "$f"
 done
-awk '/^## / {n++} n == 1' CHANGELOG.md >"$WORK/changelog-top.md"
-check "TC-025 the changelog's newest section mentions the run summary" grep -qiE 'run summary|job summary|summary page' "$WORK/changelog-top.md"
-check "TC-025 the changelog's newest section mentions the stage durations" grep -qiE 'duration' "$WORK/changelog-top.md"
+# The entry of the release that brought the run summary (0.15.0), not whichever section is on top.
+awk '/^## / {on = (index($0, "## 0.15.0") == 1 && (length($0) == 9 || substr($0, 10, 1) == " "))} on' CHANGELOG.md >"$WORK/changelog-0.15.0.md"
+check "TC-025 the changelog's 0.15.0 section mentions the run summary" grep -qiE 'run summary|job summary|summary page' "$WORK/changelog-0.15.0.md"
+check "TC-025 the changelog's 0.15.0 section mentions the stage durations" grep -qiE 'duration' "$WORK/changelog-0.15.0.md"
 
 printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
 [ "$FAILS" -eq 0 ]

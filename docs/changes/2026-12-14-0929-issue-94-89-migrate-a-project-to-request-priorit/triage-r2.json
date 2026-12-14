@@ -1,0 +1,12 @@
+[
+  {
+    "id": "R2-01",
+    "blocking": false,
+    "fix": "code",
+    "reason": "Confirmed: core/bin/priority-migration.sh:182 defines AIDEV_NAME and uses it only at line 190, while lines 186 and 189 keep the 'ai-dev' literal. All three name the same label, so the behaviour is correct; this is a consistency nit only.",
+    "followup": "note",
+    "consequence": "",
+    "title": "Apply AIDEV_NAME consistently or drop it",
+    "todo": "**Problem:** `core/bin/priority-migration.sh:182` adds `AIDEV_NAME='ai-dev'`, but only line 190 uses it; lines 186 and 189 still use the literal `ai-dev`.\n\n**Suggested work:** use the literal in all three places and remove the variable, or use `$AIDEV_NAME` in all three."
+  }
+]
