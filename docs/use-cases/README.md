@@ -44,6 +44,7 @@ Specification: `docs/specifications/supervisor-queue-priority/functional.md`
 - [UC-QUEUEPRIO-005](supervisor-queue-priority/UC-QUEUEPRIO-005-request-in-the-factory-keeps-the-focus.md): a request with an issue in the factory keeps the focus (FR-QUEUEPRIO-008, 010, 014)
 - [UC-QUEUEPRIO-006](supervisor-queue-priority/UC-QUEUEPRIO-006-preview-the-queue-with-dry-run.md): preview the queue with `factory supervise --dry-run` (FR-QUEUEPRIO-007, 015, 016)
 - [UC-QUEUEPRIO-007](supervisor-queue-priority/UC-QUEUEPRIO-007-learn-the-priority-rules-from-the-documentation.md): learn the priority rules from the documentation (FR-QUEUEPRIO-017, 018)
+- [UC-QUEUEPRIO-008](supervisor-queue-priority/UC-QUEUEPRIO-008-learn-the-priority-rules-from-the-operating-page.md): learn the priority rules from `docs/OPERATING.md` alone (FR-QUEUEPRIO-018)
 
 ## Folder command rules
 
