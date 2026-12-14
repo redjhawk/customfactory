@@ -1,0 +1,9 @@
+[
+  {
+    "id": "R2-01",
+    "blocking": true,
+    "fix": "tests",
+    "reason": "Confirmed at tests/supervisor-priority.test.sh:553: `page_line ... 'two or more' 'launch'` only checks that both words are on one line. It would pass on a page that says requests with two or more labels do launch. FR-QUEUEPRIO-019 and TC-004 require the page to say they launch nothing, so the test does not prove that part of its case. docs/OPERATING.md:18 is correct ('has none of its use cases launched'), so the fix is in the test only: add a negation pattern such as '(none|nothing|no |not)'. The current page already matches it.",
+    "followup": "none"
+  }
+]

@@ -486,13 +486,22 @@ add label_writes
 expect "TC-020 with FACTORY_LABEL=foo and #60 labelled foo, a pass makes the same calls and decisions as without the variable" "$p"
 
 echo "documentation"
-# docs/OPERATING.md is outside the paths the code stages may edit (FACTORY_CODE_PATHS), so these checks
-# cover the files a stage can change; the OPERATING.md edit of FR-QUEUEPRIO-018 is made outside the code stages.
+# The files that must not mention the old labels, the owner's page docs/OPERATING.md among them (#133).
 # The migration to request priorities (#94) maps the old labels: its script and the "## … 1.2" section of
 # UPDATING.md (found as the #94 TC-026 check in tests/static.test.sh finds it) name them on purpose.
-p=$(grep -rnE --exclude=priority-migration.sh --exclude=UPDATING.md 'priority:(high|low)' core README.md skills templates)
+OLD_LABEL_PATHS=(core README.md skills templates docs/OPERATING.md)
+old_labels() { grep -rnE --exclude=priority-migration.sh --exclude=UPDATING.md 'priority:(high|low)' "${OLD_LABEL_PATHS[@]}"; }
+p=$(old_labels)
 p+=$(awk '/^## / {mig = ($0 ~ /1\.2(\.0)?([^0-9.]|$)/)} !mig && /priority:(high|low)/ {print FILENAME ":" FNR ":" $0}' core/docs/UPDATING.md)
-expect "TC-038 core/, README.md, skills/ and templates/ no longer mention priority:high or priority:low" "$p"
+expect "TC-038 #133 TC-006 core/, README.md, skills/, templates/ and docs/OPERATING.md no longer mention priority:high or priority:low" "$p"
+
+# The search is not vacuous for the page: a priority:high planted in a copy of docs/OPERATING.md is found.
+mkdir -p "$TMP/planted/docs"
+{ cat docs/OPERATING.md; echo '- **Order**: label the request priority:high.'; } >"$TMP/planted/docs/OPERATING.md"
+planted=$(cd "$TMP/planted" && old_labels 2>/dev/null)
+p=""
+grep -qF 'docs/OPERATING.md' <<<"$planted" || p="the TC-038 search does not find a priority:high planted in docs/OPERATING.md"
+expect "#133 TC-006 the TC-038 search covers docs/OPERATING.md: a planted priority:high in the page is found" "$p"
 
 doc_problems() { # doc_problems <name> <text>: what the text lacks of the priority rules
   local name=$1 text=$2 s
@@ -506,6 +515,60 @@ doc_problems() { # doc_problems <name> <text>: what the text lacks of the priori
 }
 p=$(doc_problems 'the supervisor section of core/docs/WORKFLOW.md' "$(awk '/^## / {on = /Supervisor/} on' core/docs/WORKFLOW.md)")
 expect "TC-039 the supervisor section of WORKFLOW.md describes the MoSCoW labels, the order, the focus and the summary reasons" "$p"
+
+# #133: the owner's page docs/OPERATING.md tells the same rules in owner language (FR-QUEUEPRIO-019, UC-QUEUEPRIO-008).
+OPS=$(cat docs/OPERATING.md 2>/dev/null)
+page_lacks() { # page_lacks <literal>...: the literals the page does not contain
+  local s
+  [ -n "$OPS" ] || { echo "docs/OPERATING.md: not found"; return; }
+  for s in "$@"; do grep -qF -- "$s" <<<"$OPS" || echo "docs/OPERATING.md does not mention \"$s\""; done
+}
+page_line() { # page_line <description> <ERE>...: no line of the page matches every pattern (case-insensitive)
+  local what=$1 lines=$OPS re
+  shift
+  [ -n "$OPS" ] || { echo "docs/OPERATING.md: not found"; return; }
+  for re in "$@"; do lines=$(grep -iE -- "$re" <<<"$lines"); done
+  [ -n "$lines" ] || echo "docs/OPERATING.md does not say $what"
+}
+
+p=""
+add page_lacks 'priority:must' 'priority:should' 'priority:could' 'priority:wont'
+add page_line 'the order must, then should, then could' 'must.*should.*could'
+expect "#133 TC-001 docs/OPERATING.md names the four labels priority:must|should|could|wont and the order must, should, could" "$p"
+
+p=""
+add page_line 'that priority is set only on requests' 'only (on|to) requests|only applies to requests'
+add page_line 'that use cases inherit the priority of their request' 'inherit'
+add page_lacks 'no priority'
+expect "#133 TC-002 docs/OPERATING.md says priority is set only on requests, use cases inherit it, and a request with no priority launches nothing" "$p"
+
+p=""
+add page_lacks 'sub-issue list' 'in focus'
+add page_line 'that the request keeps the focus while it has an issue in the factory' 'keeps[^.]*focus' 'in the factory'
+expect "#133 TC-003 docs/OPERATING.md gives the tie-break by sub-issue list and the request in focus, which keeps it while it has an issue in the factory" "$p"
+
+p=""
+add page_lacks "priority won't" 'conflicting priority labels' 'factory-hold'
+add page_line 'that a priority:wont request stays open' 'priority:wont' '(stays|remains) open'
+add page_line 'that two or more priority labels launch nothing' 'two or more' 'launch' '\b(none|nothing|no|not)\b'
+add page_line 'that factory-hold sets one use case aside' 'factory-hold' 'use case'
+expect "#133 TC-004 docs/OPERATING.md explains wont (the request stays open), conflicting labels (two or more launch nothing) and factory-hold for one use case" "$p"
+
+p=""
+add page_lacks 'no priority' "priority won't" 'conflicting priority labels' 'priority only applies to requests'
+expect "#133 TC-005 docs/OPERATING.md gives the four summary reasons by their literal text, with a straight apostrophe" "$p"
+
+p=$(doc_problems docs/OPERATING.md "$OPS")
+expect "#133 TC-007 docs/OPERATING.md passes the same doc check as the supervisor section of WORKFLOW.md" "$p"
+
+# The older checks on the page (#93 TC-020 and TC-021 in tests/static.test.sh) keep holding once the Order bullet is replaced.
+p=""
+grep -F '/factory-request' <<<"$OPS" | grep -iE 'asks?[^.]*priority' | grep -qi 'label' ||
+  p+="docs/OPERATING.md no longer says that /factory-request asks the request's priority and labels the request with it"$'\n'
+grep -i 'doctor' <<<"$OPS" | grep -i 'install' | grep -qi 'priority' ||
+  p+="docs/OPERATING.md no longer says that factory doctor and the installer create the priority labels"$'\n'
+p+=$(grep -nE 'priority:(high|low)' <<<"$OPS")
+expect "#133 TC-008 docs/OPERATING.md still passes the older checks: the /factory-request priority bullet stays, no priority:high or priority:low" "$p"
 
 # The entry belongs to the first release after 0.11.2: the sections above "## 0.11.2" (Unreleased until it is released).
 new=$(awk '/^## 0\.11\.2( |$)/ {exit} /^## / {on = 1} on' CHANGELOG.md)

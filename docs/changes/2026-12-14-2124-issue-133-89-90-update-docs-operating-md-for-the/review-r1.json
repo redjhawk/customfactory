@@ -1,0 +1,34 @@
+[
+  {
+    "file": "tests/supervisor-priority.test.sh",
+    "line": 551,
+    "category": "test",
+    "body": "TC-004 says: \"`conflicting priority labels` with two or more labels launching nothing\". The test only checks that the literal `conflicting priority labels` appears (page_lacks). A page that lists the reason without saying that two or more priority labels launch nothing would still pass, so the check proves less than TC-004 asks (FR-QUEUEPRIO-019: \"that two or more priority labels launch nothing\"). The current page does say it (\"A request with two or more priority labels has none of its use cases launched until you keep one\"), so this is not a defect in the doc. Suggested fix: add a check such as `add page_line 'that two or more priority labels launch nothing' 'two or more' 'launch'`.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "docs/use-cases/supervisor-queue-priority/UC-QUEUEPRIO-008-learn-the-priority-rules-from-the-operating-page.md",
+    "line": 3,
+    "category": "spec",
+    "body": "Traceability: UC-QUEUEPRIO-008 says `**Covers:** FR-QUEUEPRIO-018`, and so does its line in docs/use-cases/README.md. But this change adds FR-QUEUEPRIO-019 for exactly this owner-page requirement, and testcases.md maps UC-QUEUEPRIO-008 to FR-QUEUEPRIO-019. As a result no use case lists FR-QUEUEPRIO-019. Suggested fix: make it `**Covers:** FR-QUEUEPRIO-018, FR-QUEUEPRIO-019` here and in the README index line.",
+    "axis": "spec",
+    "id": "R1-02"
+  },
+  {
+    "file": "tests/supervisor-priority.test.sh",
+    "line": 551,
+    "category": "test",
+    "body": "The TC-003 check `page_line ... 'keeps[^.]*focus' 'in the factory'` and the TC-002 `inherit` / `only (on|to) requests` greps pin exact prose of the page, so a harmless rewording fails the test (testing rule: assert behaviour or literal contract text, not wording). Keep the literal reason strings (TC-005), which are a contract, and loosen or drop the sentence-shaped patterns.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "tests/supervisor-priority.test.sh",
+    "line": 560,
+    "category": "nit",
+    "body": "TC-005 repeats the four reason literals already checked in TC-002 and TC-004 (`no priority`, `priority won't`, `conflicting priority labels`). Check each literal once to avoid duplicated assertions.",
+    "axis": "standards",
+    "id": "R1-04"
+  }
+]

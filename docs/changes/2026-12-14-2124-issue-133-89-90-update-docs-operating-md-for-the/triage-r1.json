@@ -1,0 +1,29 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": true,
+    "fix": "tests",
+    "reason": "Confirmed at tests/supervisor-priority.test.sh:551: the TC-004 block checks only the literal 'conflicting priority labels'. FR-QUEUEPRIO-019 and TC-004 also require that two or more priority labels launch nothing, so a page that names the reason without saying this would still pass. The test does not prove its case. The current page is correct, so only the test needs to change.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "Confirmed: UC-QUEUEPRIO-008 (line 3) and docs/use-cases/README.md:47 list only FR-QUEUEPRIO-018, while testcases.md and technical.md trace UC-QUEUEPRIO-008 to FR-QUEUEPRIO-019. This is a traceability gap in documents outside the code stages' paths (docs/use-cases/**). It does not affect behaviour, and the requirement is already traced through the test cases and TS-QUEUEPRIO-011.",
+    "followup": "note",
+    "todo": "**Problem:** no use case lists FR-QUEUEPRIO-019 in its Covers line.\n\n**Work:** change `**Covers:** FR-QUEUEPRIO-018` to `**Covers:** FR-QUEUEPRIO-018, FR-QUEUEPRIO-019` in docs/use-cases/supervisor-queue-priority/UC-QUEUEPRIO-008-learn-the-priority-rules-from-the-operating-page.md:3, and update the index line at docs/use-cases/README.md:47 the same way."
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "The TC-002 patterns (`only on|to requests|only applies to requests`, `inherit`) are the ones TC-002 in testcases.md asks for, and `keeps[^.]*focus` plus `in the factory` are loose patterns taken from FR-QUEUEPRIO-019. They check that the page states each rule, not its exact prose, so they are not wrong. Loosening them is optional hardening against future rewording.",
+    "followup": "note",
+    "todo": "**Problem:** the TC-002 and TC-003 checks in tests/supervisor-priority.test.sh:540-547 match parts of sentences (`inherit`, `keeps[^.]*focus` + `in the factory`), so rewording docs/OPERATING.md could fail them even when the meaning stays the same.\n\n**Work:** when the page is next reworded, consider looser patterns. Keep the literal reason strings, which are a contract."
+  },
+  {
+    "id": "R1-04",
+    "blocking": false,
+    "reason": "TC-005 is its own test case in testcases.md, and it requires all four reason literals together. Checking them again under TC-005 keeps that test case self-contained. This is not a defect.",
+    "followup": "none"
+  }
+]
