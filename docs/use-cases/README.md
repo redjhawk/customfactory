@@ -99,6 +99,20 @@ Specification: `docs/specifications/launch-without-label/functional.md`
 - [UC-LAUNCH-006](launch-without-label/UC-LAUNCH-006-factory-label-setting-is-gone.md): a leftover `FACTORY_LABEL` setting changes nothing (FR-LAUNCH-011 to 013)
 - [UC-LAUNCH-007](launch-without-label/UC-LAUNCH-007-learn-how-to-launch-from-the-documentation.md): learn how to launch a run from the documentation (FR-LAUNCH-015)
 
+## Preparing a request
+
+Specification: `docs/specifications/request-preparation/functional.md`
+
+- [UC-REQPREP-001](request-preparation/UC-REQPREP-001-owner-sets-the-priority-of-the-request.md): the owner sets the priority of the request (FR-REQPREP-001 to 003)
+- [UC-REQPREP-002](request-preparation/UC-REQPREP-002-one-question-at-a-time.md): the owner answers one question at a time (FR-REQPREP-004)
+- [UC-REQPREP-003](request-preparation/UC-REQPREP-003-use-case-says-what-documentation-it-changes.md): every use case says what documentation it changes (FR-REQPREP-005, 006)
+- [UC-REQPREP-004](request-preparation/UC-REQPREP-004-launch-the-created-use-cases.md): launch the use cases the skill created (FR-REQPREP-007)
+- [UC-REQPREP-005](request-preparation/UC-REQPREP-005-doctor-creates-the-priority-labels.md): `factory doctor` creates the priority labels (FR-REQPREP-008)
+- [UC-REQPREP-006](request-preparation/UC-REQPREP-006-installer-creates-the-priority-labels.md): the installer creates the priority labels (FR-REQPREP-009)
+- [UC-REQPREP-007](request-preparation/UC-REQPREP-007-tickets-publish-no-priority-on-use-cases.md): `factory tickets` publishes no priority on use cases (FR-REQPREP-010)
+- [UC-REQPREP-008](request-preparation/UC-REQPREP-008-evaluation-checks-the-prepared-request.md): the skill's evaluation checks the prepared request (FR-REQPREP-011)
+- [UC-REQPREP-009](request-preparation/UC-REQPREP-009-learn-how-a-request-is-prepared-from-the-documentation.md): learn how a request is prepared from the documentation (FR-REQPREP-012)
+
 ## Setup
 
 - [UC-SETUP-001](setup/UC-SETUP-001-prepare-runner-flat-configuration.md): prepare the runner for a flat configuration (FR-SETUP-001)
