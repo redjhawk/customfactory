@@ -110,6 +110,16 @@ if gh auth status >/dev/null 2>&1; then
     grep -qxF "$t" <<<"$labels" && ok "label $t exists (factory-tickets.yml)" ||
       warn "label $t not found: factory-tickets.yml cannot be started (gh label create $t)"
   fi
+  # The priority labels of requests (MoSCoW): created when missing, never edited.
+  for l in must should could wont; do
+    if grep -qxF "priority:$l" <<<"$labels"; then
+      ok "label priority:$l exists (request priority)"
+    elif gh label create "priority:$l" --color BFD4F2 --description "The priority of a request (MoSCoW)" >/dev/null 2>&1; then
+      ok "label priority:$l created (request priority)"
+    else
+      warn "label priority:$l could not be created (gh label create priority:$l)"
+    fi
+  done
 fi
 for f in .github/workflows/factory.yml .github/workflows/factory-supervisor.yml .github/workflows/factory-repair.yml .github/workflows/factory-tickets.yml; do
   [ -f "$f" ] && ok "$f" || warn "$f missing: install with --with-github to run the factory from GitHub Actions"

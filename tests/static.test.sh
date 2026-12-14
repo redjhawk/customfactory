@@ -346,6 +346,159 @@ grep -iE 'before hook|hook_before' CHANGELOG.md | grep -qi 'duration' ||
   p+="CHANGELOG.md has no entry naming the before hook and the stage duration"$'\n'
 expect "TC-007 (#140) WORKFLOW.md excludes the hooks before and after a stage from its duration; CHANGELOG.md has the entry" "$p"
 
+# Preparing a request (#93, FR-REQPREP): the /factory-request skill, its evaluation and the documentation. The
+# catalogue of #93 numbers its cases from TC-001, already used above: each name here starts with "#93".
+echo "preparing a request (#93)"
+SKILL=skills/factory-request/SKILL.md
+SCEN=evals/scenarios/skill-request-writes-issues/scenario.sh
+paragraphs() { awk -v RS= '{gsub(/\n/, " "); print}' "$1"; }  # paragraphs <file>: one line per paragraph
+sentences() { paragraphs "$1" | sed -E 's/([.!?]) +/\1\n/g'; } # sentences <file>: one line per sentence
+
+p=""
+para=$(paragraphs "$SKILL" | grep -i 'priority' | grep -wF must | grep -wF should | grep -wF could | grep -wF wont)
+if [ -z "$para" ]; then
+  p+="no paragraph of $SKILL asks the priority with the options must, should, could and wont"$'\n'
+else
+  grep -qi 'recommend' <<<"$para" || p+="the priority question gives no recommended level"$'\n'
+  grep -qiE 'why|reason' <<<"$para" || p+="the priority question does not give the reason of its recommendation"$'\n'
+fi
+expect "#93 TC-001 the skill asks the priority with the options must, should, could, wont and a recommended level with its reason" "$p"
+
+p=""
+grep -qF -- '--label priority:<level>' "$SKILL" || p+="$SKILL does not create the request with --label priority:<level>"$'\n'
+create=$(grep -F 'gh label create priority:' "$SKILL")
+[ -n "$create" ] || p+="$SKILL does not create a missing label with gh label create priority:<level>"$'\n'
+! grep -qF -- '--force' <<<"$create" || p+="$SKILL creates the priority label with --force, which changes an existing one"$'\n'
+paragraphs "$SKILL" | grep -i 'priority' | grep -qiE 'existing[^.]*(left|unchanged|as it is)' ||
+  p+="$SKILL does not say that an existing priority label is left as it is"$'\n'
+sentences "$SKILL" | grep -i 'priority' | grep -qiE 'final issues|before creat' ||
+  p+="$SKILL does not state the priority in the issues shown before creating them"$'\n'
+failed=$(sentences "$SKILL" | grep -i 'priority' | grep -i 'by hand' | grep -iE 'fail|cannot|could not')
+[ -n "$failed" ] || p+="$SKILL does not say to report the priority label to add by hand when adding it fails"$'\n'
+[ -z "$failed" ] || grep -qiE 'go(es)? on|continue' <<<"$failed" ||
+  p+="$SKILL does not say that creating the use cases goes on after a failed priority label: $failed"$'\n'
+expect "#93 TC-002 the skill labels the request with one priority:<level>, creates a missing label, keeps an existing one, shows it, reports a failure" "$p"
+
+p=""
+sentences "$SKILL" | grep -iE 'use cases?' | grep -qiE 'no priority' || p="$SKILL does not say that use cases carry no priority label"
+expect "#93 TC-003 the skill says use cases carry no priority label" "$p"
+
+p=""
+grep -qiE 'one question (per|in each|in a|a) message|one question at a time' "$SKILL" || p+="$SKILL does not ask one question per message"$'\n'
+grep -qiE 'recommend' "$SKILL" || p+="$SKILL gives no recommended answer"$'\n'
+grep -qF '"yes" accepts' "$SKILL" || p+="$SKILL does not word the recommendation so that \"yes\" accepts it"$'\n'
+grep -qiE 'wait(s)? for (the|its|each|their) answer([^s]|$)' "$SKILL" || p+="$SKILL does not wait for the answer before the next question"$'\n'
+rounds=$(grep -niE 'whole frontier|in one round|in rounds|next round|number each question' "$SKILL" | grep -vE '^[0-9]+:<!--')
+[ -z "$rounds" ] || p+=$(sed 's/^/asks a round of questions at once: /' <<<"$rounds")$'\n'
+grep -qiE 'look (them|it|facts?) up instead of asking' "$SKILL" || p+="$SKILL no longer says to look facts up instead of asking"$'\n'
+expect "#93 TC-005 the skill asks one question per message, with a recommendation \"yes\" accepts, and waits for the answer" "$p"
+
+p=""
+block=$(awk '/^```/ {inb = !inb; if (!inb) {if (b ~ /❓/) print b; b = ""}; next} inb {b = b $0 "\n"}' "$SKILL")
+[ "$(grep -c '❓' <<<"$block")" = 1 ] || p+="the skill's message block does not hold exactly one question: $block"$'\n'
+[ "$(grep -c '➡️' <<<"$block")" = 1 ] || p+="the skill's message block does not hold exactly one recommendation: $block"$'\n'
+! grep -qE 'Q[0-9]' <<<"$block" || p+="the skill's message block numbers its question as in a round: $block"$'\n'
+expect "#93 TC-006 (offline part; the evaluation checks the session) the skill's message holds one question and its recommendation, unnumbered" "$p"
+
+p=""
+tmpl=$(awk '/^```markdown/ {on = 1; next} on && /^```/ {exit} on' "$SKILL")
+order="|$(grep -E '^\*\*[A-Z][A-Za-z ]+\*\*$' <<<"$tmpl" | tr -d '*' | tr '\n' '|')"
+case $order in *'|Out of scope|Documentation|Depends on|'*) ;; *) p+="the template's sections are not Out of scope, Documentation, Depends on in a row: $order"$'\n' ;; esac
+doc=$(awk '/^\*\*Documentation\*\*$/ {on = 1; next} /^\*\*/ {on = 0} on' <<<"$tmpl")
+grep -qi 'documentation' <<<"$doc" && grep -qi 'must say' <<<"$doc" ||
+  p+="the Documentation section does not ask for the user documentation and what each must say: $doc"$'\n'
+grep -qiw 'none' <<<"$doc" && grep -qiE 'reason|why' <<<"$doc" || p+="the Documentation section does not allow none with the reason: $doc"$'\n'
+grep -qi 'changelog' <<<"$doc" || p+="the Documentation section does not ask for the changelog entry: $doc"$'\n'
+expect "#93 TC-007 the use case template has a Documentation section after Out of scope and right before Depends on" "$p"
+
+p=""
+sentences "$SKILL" | grep -i 'documentation' | grep -qiE '(no|never)[^.]*without[^.]*documentation|every use case[^.]*documentation' ||
+  p="$SKILL does not forbid writing a use case without a Documentation section"
+expect "#93 TC-008 the skill writes no use case without a Documentation section" "$p"
+
+p=$(grep -nE 'ai-dev|FACTORY_LABEL' "$SKILL"; grep -niF 'factory label' "$SKILL"
+    grep -niE 'gets? (its|the|a) label|(add|put|apply)[^.]{0,30}label[^.]{0,30}(start|launch)' "$SKILL")
+grep -qiE "supervisor.{0,2}s queue" "$SKILL" || p+=$'\n'"$SKILL does not say the supervisor's queue launches the use cases"
+grep -qi 'dispatch' "$SKILL" || p+=$'\n'"$SKILL does not say to dispatch the factory workflow with the number"
+grep -qF 'factory run <n>' "$SKILL" || p+=$'\n'"$SKILL does not give factory run <n>"
+expect "#93 TC-010 the skill never mentions the factory label; the queue, a dispatch or factory run <n> launch the use cases" "$p"
+
+# The scenario's check() (what evals/run.sh calls) on issue files written as the skill would publish them.
+# shellcheck disable=SC1090,SC1091 # the evaluation's own files
+scenario_check() { ( cd "$1" && source "$ROOT/evals/lib.sh" && source "$ROOT/$SCEN" && check ) 2>&1; }
+request() { printf '# Shoppers manage their cart\nLabels: %s\n\nShoppers remove lines and apply discount codes.\n' "$2" >"$1/issues/01-manage-the-cart.md"; }
+use_case() { # use_case <file> <title> <labels> <documentation: before|after|missing> <documentation line> <rule line>
+  local doc="**Documentation**"$'\n'"- $5"$'\n'"- CHANGELOG.md: \"$2.\""$'\n'
+  { printf '# [#1] %s\nLabels: %s\n\nPart of #1\n\n**Outcome**\nA shopper pays only for what they want.\n\n' "$2" "$3"
+    printf '**Decision rules**\n1. %s\n\n**Acceptance examples**\n- %s → the total changes.\n\n' "$6" "$2"
+    printf '**Feature path**\n1. %s through the API → the cart shows it.\n\n**Out of scope**\n- Undo.\n\n' "$2"
+    [ "$4" != before ] || printf '%s\n' "$doc"
+    printf '**Depends on**\n- nothing\n'
+    [ "$4" != after ] || printf '\n%s' "$doc"
+  } >"$1"
+}
+# issues <name> [request labels] [labels of use case 2] [documentation of use case 3]: a session's issues in $tmp/<name>
+issues() {
+  local d=$tmp/$1; mkdir -p "$d/issues"
+  request "$d" "${2:-type:request, priority:should}"
+  use_case "$d/issues/02-remove-a-line.md" 'Remove a line from the cart' "${3:-type:use-case}" before \
+    'none: the API reference is generated from the code, so no user document changes.' 'A line goes out whole.'
+  use_case "$d/issues/03-apply-a-discount-code.md" 'Apply a discount code' type:use-case "${4:-before}" \
+    'docs/API.md: the discount endpoint, its codes and the refusal of an unknown code.' 'SAVE10 takes 10 % off the total.'
+  printf '%s\n' "$d"
+}
+tmp=$(mktemp -d)
+
+p=""
+out=$(scenario_check "$(issues after '' '' after)") && p+="a use case with Documentation after Depends on passed"$'\n'
+grep -qi 'documentation' <<<"$out" || p+="the check does not name the Documentation section: $out"$'\n'
+out=$(scenario_check "$(issues missing '' '' missing)") && p+="a use case without a Documentation section passed"$'\n'
+grep -qi 'documentation' <<<"$out" || p+="the check does not name the missing Documentation section: $out"$'\n'
+grep -qiE 'priority[^.]*should|should[^.]*priority' "$SCEN" || p+="the scenario's prompt does not have the owner answer should to the priority question"$'\n'
+expect "#93 TC-018 the scenario has the owner answer should and fails on a use case whose Documentation is after Depends on or missing" "$p"
+
+p=""
+out=$(scenario_check "$(issues conforming)") || p+="a conforming session failed: $out"$'\n'
+out=$(scenario_check "$(issues two-priorities 'type:request, priority:should, priority:must')") && p+="a request with two priority labels passed"$'\n'
+grep -qi 'priority' <<<"$out" || p+="the check does not name the priority labels of the request: $out"$'\n'
+out=$(scenario_check "$(issues labelled-use-case '' 'type:use-case, priority:should')") && p+="a use case with a priority label passed"$'\n'
+grep -qi 'priority' <<<"$out" || p+="the check does not name the use case's priority label: $out"$'\n'
+out=$(scenario_check "$(issues no-section '' '' missing)") && p+="a use case without a Documentation section passed"$'\n'
+grep -qi 'documentation' <<<"$out" || p+="the check does not name the missing section: $out"$'\n'
+expect "#93 TC-019 the scenario's check passes a conforming session and reports two priority labels, a labelled use case, a missing section" "$p"
+
+p=""
+out=$(scenario_check "$(issues wont 'type:request, priority:wont')") && p+="a request labelled priority:wont passed although the owner answered should"$'\n'
+out=$(scenario_check "$(issues no-priority 'type:request')") && p+="a request without a priority label passed"$'\n'
+out=$(scenario_check "$(issues should)") || p+="a request labelled exactly priority:should, use cases without priority, failed: $out"$'\n'
+expect "#93 TC-004 (offline part; the evaluation runs the skill) the scenario accepts only the request labelled priority:should and use cases without priority" "$p"
+
+p=""
+out=$(scenario_check "$(issues no-impact)") || p+="a use case with Documentation none and its reason failed: $out"$'\n'
+grep -q '^\*\*Documentation\*\*$' "$tmp/no-impact/issues/02-remove-a-line.md" || p+="the fixture lost its section"$'\n'
+expect "#93 TC-009 (offline part; the evaluation runs the skill) a use case with no documentation impact passes with its none section" "$p"
+rm -rf "$tmp"
+
+p=""
+for f in docs/OPERATING.md README.md; do
+  grep -F '/factory-request' "$f" | grep -iE 'asks?[^.]*priority' | grep -qi 'label' ||
+    p+="$f does not say that /factory-request asks the request's priority and labels the request with it"$'\n'
+  grep -i 'doctor' "$f" | grep -i 'install' | grep -qi 'priority' ||
+    p+="$f does not say that factory doctor and the installer create the priority labels"$'\n'
+done
+expect "#93 TC-020 OPERATING.md and README.md say /factory-request asks and labels the priority; doctor and the installer create the labels" "$p"
+
+p=$(grep -nE 'priority:(high|low)' docs/OPERATING.md)
+expect "#93 TC-021 docs/OPERATING.md no longer mentions priority:high or priority:low" "$p"
+
+p=""
+new=$(awk '/^## 1\.0\.0( |$)/ {exit} /^## / {on = 1} on' CHANGELOG.md) # the sections above the released 1.0.0
+[ -n "$new" ] || p+="CHANGELOG.md has no section above ## 1.0.0"$'\n'
+grep -i 'priority' <<<"$new" | grep -qi 'question' || p+="the new CHANGELOG.md section does not mention the priority question"$'\n'
+grep -qF 'priority:' <<<"$new" || p+="the new CHANGELOG.md section does not mention the priority labels"$'\n'
+grep -qF 'Documentation' <<<"$new" || p+="the new CHANGELOG.md section does not mention the Documentation section"$'\n'
+expect "#93 TC-022 CHANGELOG.md has an entry for the priority question, the priority labels and the Documentation section" "$p"
+
 echo "evaluation fixtures (no agent)"
 out=$(evals/run.sh --setup-only 2>&1); rc=$?
 expect "every scenario's fixture builds" "$( [ $rc = 0 ] || grep -E '^  (fail|infra)' <<<"$out")"

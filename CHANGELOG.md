@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.1.0 — 2026-12-14
+
+### Upgrade notes
+
+- Run `.factory/core/bin/factory doctor` (or the installer) once with `gh` authenticated to create the priority labels `priority:must`, `priority:should`, `priority:could` and `priority:wont` on the project's repository.
+- Requests opened before this version have no priority label: add one by hand. For the duration a request has none, the supervisor's summary, in its log and on its job summary page, lists its use cases as not launched, `no priority`.
+
+### Changes
+
+- `/factory-request` asks the priority of the request as one of its questions (`must`, `should`, `could` or `wont`, with its recommended level and why), shows it in the issues before creating them, and creates the request with that one `priority:<level>` label, creating the label when missing. Its use cases carry no priority label.
+- `/factory-request` asks one question per message, with its recommended answer, and waits for the answer before the next question.
+- The use case template of `/factory-request` has a **Documentation** section, right before **Depends on**: the user documentation the change updates and what each must say, or `none` with the reason, and the changelog entry. No use case is written without it.
+- `/factory-request` no longer speaks of a label to start the factory: the supervisor's queue launches its use cases, or a dispatch or `factory run <n>` by hand.
+- The installer and `factory doctor` create the missing priority labels `priority:must`, `priority:should`, `priority:could` and `priority:wont`, and leave existing ones unchanged. When the installer cannot (no `gh`, not authenticated, no GitHub repository, refused), the installation completes with one note saying that `factory doctor` creates them; `factory doctor` warns with the `gh label create` command of a label it cannot create.
+
 ## 1.0.0 — 2026-12-14
 
 ### Upgrade notes

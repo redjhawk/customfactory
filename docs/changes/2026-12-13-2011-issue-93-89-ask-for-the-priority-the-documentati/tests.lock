@@ -1,0 +1,5 @@
+5403e2d4a47e9dbc7e2512456e92b0c0ef920a8feed847a9a1ef684af3b79f4f  tests/install.test.sh
+6d0efe23cf8522238734e5124fb8a6778abcfb5251a9a988718c873b6a633c2d  tests/run.sh
+34fbbac11cf086ce3a2a7ff33f06b5caf14a7a61e8792aaef00521e29c624569  tests/setup.test.sh
+d45c21d832384f47f2e38a17fa859affefd81cdf66461c794e8da1cafde6a3f6  tests/static.test.sh
+6308cb0dabefd0446b00058b8e249678e19703796b22ed74aa0480d18ceb6e8b  tests/tickets.test.sh

@@ -232,5 +232,76 @@ lint() {
 }
 t "TC-020 the factory entry point and lib.sh parse and are shellcheck-clean" lint
 
+# ---- factory doctor creates the priority labels of requests (#93, FR-REQPREP-008) ----
+# The catalogue of #93 numbers its cases from TC-001, already used above: each name here starts with "#93".
+# GitHub is the system boundary: a stub gh keeps the repository's labels in $GHSTUB/labels (name, colour,
+# description, tab-separated) and records every call in $GHSTUB/calls. $GHSTUB/unauth makes it unauthenticated;
+# $GHSTUB/refuse lists the labels whose creation it refuses. It reaches a repository only through a github.com remote.
+echo "factory doctor creates the priority labels (#93)"
+GHSTUB=$WORK/ghstub; STUBBIN=$WORK/stubbin; export GHSTUB; mkdir -p "$STUBBIN"
+cat >"$STUBBIN/gh" <<'EOF'
+#!/usr/bin/env bash
+echo "gh $*" >>"$GHSTUB/calls"
+touch "$GHSTUB/labels"
+reach() { [ ! -e "$GHSTUB/unauth" ] && git remote -v 2>/dev/null | grep -q 'github\.com'; }
+case "$1 $2" in
+  "auth status") [ ! -e "$GHSTUB/unauth" ] ;;
+  "repo view") reach && echo "owner/project PUBLIC" ;;
+  "label list") reach && cut -f1 "$GHSTUB/labels" ;;
+  "label create")
+    reach || exit 1
+    name=$3 color="" desc="" force=0; shift 3
+    while [ $# -gt 0 ]; do case $1 in --color|-c) color=$2; shift ;; --description|-d) desc=$2; shift ;; --force|-f) force=1 ;; esac; shift; done
+    ! grep -qxF -- "$name" "$GHSTUB/refuse" 2>/dev/null || { echo "HTTP 403: refused" >&2; exit 1; }
+    if cut -f1 "$GHSTUB/labels" | grep -qxF -- "$name"; then
+      [ "$force" = 1 ] || { echo "label with name \"$name\" already exists; use \`--force\` to update its color and description" >&2; exit 1; }
+      awk -F'\t' -v n="$name" '$1 != n' "$GHSTUB/labels" >"$GHSTUB/labels.new"; mv "$GHSTUB/labels.new" "$GHSTUB/labels"
+    fi
+    printf '%s\t%s\t%s\n' "$name" "$color" "$desc" >>"$GHSTUB/labels" ;;
+  *) exit 1 ;;
+esac
+EOF
+chmod +x "$STUBBIN/gh"
+gh_reset() { rm -rf "$GHSTUB"; mkdir -p "$GHSTUB"; : >"$GHSTUB/labels"; : >"$GHSTUB/calls"; }
+created() { grep '^gh label create ' "$GHSTUB/calls" | awk '{print $4}' | sort | tr '\n' ' ' | sed 's/ $//'; } # the labels doctor created
+stored() { cut -f1 "$GHSTUB/labels" | sort | tr '\n' ' ' | sed 's/ $//'; }                                      # the labels of the repository
+level_line() { grep -E "^  $1 " <<<"$OUT" | grep -F -- "$2" | grep -qF -- "$3"; } # level_line ok|warn <text> <text>
+every_priority() { local l; for l in must should could wont; do level_line ok "label priority:$l" "$1" || { echo "no ok line for priority:$l $1"; return 1; }; done; }
+later_checks_ran() { out_has 'Instructions and skills' && out_has 'Installation' && grep -qE '^[0-9]+ error\(s\)' <<<"$OUT"; }
+
+D=$WORK/doctor-project; mkdir -p "$D"; D=$(cd "$D" && pwd -P)
+G -C "$D" init -q -b main; echo base >"$D/README.md"; G -C "$D" add -A; G -C "$D" commit -q -m init
+gh_reset; touch "$GHSTUB/unauth" # the installation creates nothing: each case starts from its own labels
+PATH="$STUBBIN:$PATH" "$ROOT/install.sh" --from "$ROOT" --target "$D" >/dev/null 2>&1
+G -C "$D" add -A; G -C "$D" commit -q -m factory
+G -C "$D" remote add github https://github.com/owner/project.git
+# doctor_run: factory doctor in the project with the stub gh; sets OUT and RC.
+doctor_run() { RC=0; OUT=$(cd "$D" && PATH="$STUBBIN:$PATH" .factory/core/bin/factory doctor 2>&1) || RC=$?; }
+
+gh_reset; doctor_run
+t "#93 TC-011 factory doctor creates exactly the four priority labels a repository lacks" \
+  eval '[ "$(created)" = "priority:could priority:must priority:should priority:wont" ]'
+t "#93 TC-011 the four priority labels then exist on the repository" \
+  eval '[ "$(stored)" = "priority:could priority:must priority:should priority:wont" ]'
+t "#93 TC-011 factory doctor reports each priority label as created" every_priority created
+: >"$GHSTUB/calls"; doctor_run
+t "#93 TC-011 a second factory doctor creates no label" eval '[ -z "$(created)" ]'
+t "#93 TC-011 a second factory doctor reports the four priority labels present" every_priority exists
+
+gh_reset; printf 'priority:must\tff0000\tOur own must\n' >"$GHSTUB/labels"; doctor_run
+t "#93 TC-012 factory doctor creates only the three priority labels missing" \
+  eval '[ "$(created)" = "priority:could priority:should priority:wont" ]'
+t "#93 TC-012 the existing priority:must keeps its colour ff0000 and its description" \
+  eval '[ "$(grep -c "^priority:must" "$GHSTUB/labels")" = 1 ] && grep -qxF "priority:must	ff0000	Our own must" "$GHSTUB/labels"'
+t "#93 TC-012 factory doctor reports priority:must present" level_line ok 'label priority:must' exists
+
+gh_reset; echo 'priority:could' >"$GHSTUB/refuse"; doctor_run
+t "#93 TC-013 a refused priority label gets a warning with the gh label create command" \
+  level_line warn 'priority:could' 'gh label create priority:could'
+t "#93 TC-013 the other three priority labels are created" eval '[ "$(stored)" = "priority:must priority:should priority:wont" ]'
+t "#93 TC-013 the checks after the labels still run" later_checks_ran
+gh_reset; touch "$GHSTUB/unauth"; doctor_run
+t "#93 TC-013 with gh not authenticated, no label is created and the other checks run" eval '[ -z "$(created)" ] && later_checks_ran'
+
 printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
 [ "$FAILS" -eq 0 ]
