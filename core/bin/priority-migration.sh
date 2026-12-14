@@ -179,6 +179,7 @@ done
 
 # ---- 6. ai-dev ----
 AIDEV_DONE=0
+AIDEV_NAME='ai-dev'
 remove_ai_dev() { # remove_ai_dev <issue|pr> <number>
   local err
   if [ "$DRY" = 1 ]; then AIDEV_DONE=$((AIDEV_DONE + 1)); return; fi
@@ -186,7 +187,7 @@ remove_ai_dev() { # remove_ai_dev <issue|pr> <number>
   else AIDEV+=("#$2 failed: ai-dev could not be removed: $(first_line "$err")"); fi
 }
 for n in $(numbers "$(is ai-dev)"); do remove_ai_dev issue "$n"; done
-prs=$(gh pr list --state all --label ai-dev --limit 1000 --json number -q '.[].number' 2>&1) ||
+prs=$(gh pr list --state all --label "$AIDEV_NAME" --limit 1000 --json number -q '.[].number' 2>&1) ||
   { AIDEV+=("pull requests failed: they could not be read: $(first_line "$prs")"); prs=""; }
 for n in $prs; do [[ ! $n =~ ^[0-9]+$ ]] || remove_ai_dev pr "$n"; done
 
