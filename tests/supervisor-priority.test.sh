@@ -550,7 +550,7 @@ expect "#133 TC-003 docs/OPERATING.md gives the tie-break by sub-issue list and 
 p=""
 add page_lacks "priority won't" 'conflicting priority labels' 'factory-hold'
 add page_line 'that a priority:wont request stays open' 'priority:wont' '(stays|remains) open'
-add page_line 'that two or more priority labels launch nothing' 'two or more' 'launch'
+add page_line 'that two or more priority labels launch nothing' 'two or more' 'launch' '\b(none|nothing|no|not)\b'
 add page_line 'that factory-hold sets one use case aside' 'factory-hold' 'use case'
 expect "#133 TC-004 docs/OPERATING.md explains wont (the request stays open), conflicting labels (two or more launch nothing) and factory-hold for one use case" "$p"
 
