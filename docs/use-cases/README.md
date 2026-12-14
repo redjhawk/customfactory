@@ -14,6 +14,8 @@ Specification: `docs/specifications/ai-requests/functional.md`
 - [UC-AIREQ-008](ai-requests/UC-AIREQ-008-rerun-reuses-the-ai-request-of-a-failed-base-bug.md): a rerun reuses the AI request of a base bug whose creation failed (FR-AIREQ-005, 018, 019)
 - [UC-AIREQ-009](ai-requests/UC-AIREQ-009-base-bug-is-linked-before-the-run-can-stop.md): a base bug is linked to its AI request before the run can stop (FR-AIREQ-003, 005, 011, 020)
 - [UC-AIREQ-010](ai-requests/UC-AIREQ-010-later-release-does-not-break-the-release-check.md): a later release does not break the release check of the base bug link (FR-AIREQ-021)
+- [UC-AIREQ-011](ai-requests/UC-AIREQ-011-failed-creation-of-an-ai-request-is-not-retried.md): a failed creation of an AI request is not retried (FR-AIREQ-022, 023)
+- [UC-AIREQ-012](ai-requests/UC-AIREQ-012-ai-request-is-opened-without-a-missing-priority-label.md): an AI request is opened without a priority label that does not exist (FR-AIREQ-022, 023)
 
 ## Testing rules
 
