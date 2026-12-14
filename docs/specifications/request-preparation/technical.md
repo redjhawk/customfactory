@@ -75,7 +75,8 @@ Not affected. `core/bin/tickets.sh:96` creates use cases with only `--label "$TY
 
 - the request file's `Labels:` line has exactly one `priority:` label, `priority:should`;
 - no use case file's `Labels:` line contains `priority:`;
-- in each use case, the `**Documentation**` heading is on a line before `**Depends on**` (a helper compares `grep -n` line numbers), and it exists.
+- in each use case, the `**Documentation**` heading is on a line before `**Depends on**` (a helper compares `grep -n` line numbers), and it exists;
+- the bullets between those two headings name the changelog entry, and at least one other bullet names the user documentation or says `none` followed by its reason (a bare `none` fails).
 
 The checks live in functions that a static test can exercise against fixture files (violating and conforming), so TC-018 and TC-019 run offline.
 

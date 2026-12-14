@@ -21,7 +21,19 @@ documented() {
   doc=$(grep -niE '^\*\*Documentation\*\*' "$1" | head -1 | cut -d: -f1)
   dep=$(grep -niE '^\*\*Depends on\*\*' "$1" | head -1 | cut -d: -f1)
   [ -n "$doc" ] || { fail "$1 has no Documentation section"; return 1; }
-  [ -n "$dep" ] && [ "$doc" -lt "$dep" ] || fail "$1 has its Documentation section after Depends on"
+  [ -n "$dep" ] && [ "$doc" -lt "$dep" ] || { fail "$1 has its Documentation section after Depends on"; return 1; }
+  documentation_listed "$1" "$(sed -n "$((doc + 1)),$((dep - 1))p" "$1" | grep -E '^[[:space:]]*[-*][[:space:]]+[^[:space:]]')"
+}
+# documentation_listed <use case> <bullets of its Documentation section>: the changelog entry, and the user
+# documentation the change updates, or "none" followed by its reason.
+documentation_listed() {
+  local docs
+  grep -qi 'changelog' <<<"$2" || { fail "$1 Documentation section names no changelog entry"; return 1; }
+  docs=$(grep -vi 'changelog' <<<"$2")
+  [ -n "$docs" ] || { fail "$1 Documentation section names no user documentation, nor none with a reason"; return 1; }
+  # shellcheck disable=SC2016 # a literal backquote: `none` in Markdown
+  ! grep -qiE '^[[:space:]]*[-*][[:space:]]+[`"*]*none[`"*]*[[:space:].,:;)-]*$' <<<"$docs" ||
+    { fail "$1 Documentation section says none without a reason"; return 1; }
 }
 check() {
   local files f requests cases req
