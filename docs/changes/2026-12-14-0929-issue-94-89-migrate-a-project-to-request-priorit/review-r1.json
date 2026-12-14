@@ -1,0 +1,74 @@
+[
+  {
+    "file": "core/bin/priority-migration.sh",
+    "line": 189,
+    "category": "spec",
+    "body": "Functional spec, Exclusions: \"Pull requests: never changed.\" FR-PRIOMIG-007 speaks only of issues (\"removed from every open or closed issue\"), and the issue says \"The `ai-dev` label is removed from every issue\". Lines 189-191 also list pull requests labelled ai-dev and run `gh pr edit --remove-label ai-dev` on them, and the count goes into \"ai-dev was removed from N issues\" (line 210), so the notice also miscounts pull requests as issues. The technical spec (step 6), TC-006 (PR #44) and the CHANGELOG/UPDATING text (\"every issue and pull request\") follow the PR behaviour, so the functional spec and the rest of the change contradict each other. Suggested fix: either drop the `gh pr list`/`remove_ai_dev pr` part (and TC-006's #44 expectation, the CHANGELOG and UPDATING wording) to match the functional spec, or get the owner to change the functional spec's exclusion and FR-PRIOMIG-007 to include pull requests and make the notice say \"issues and pull requests\".",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "core/bin/priority-migration.sh",
+    "line": 110,
+    "category": "bug",
+    "body": "Issue: \"`factory update` labels every open request without a priority with one the ranking agent proposes\"; acceptance: \"#11 gets the agent's choice, listed with its reason\". FR-PRIOMIG-005 applies to `factory update` run by hand or by the `factory-update` workflow (functional spec, Actors). That workflow (templates/github/workflows/factory-update.yml, and the copy already installed in projects, which is what runs the 1.1 -> 1.2 update) neither installs `claude` nor passes CLAUDE_CODE_OAUTH_TOKEN, unlike factory.yml/factory-supervisor.yml. So in the default update path `claude` is missing or not authenticated, `rank` always fails, and every request without a priority ends up as `no priority: the ranking agent failed; label it by hand`. The issue's main outcome (\"the queue keeps working without the owner relabelling by hand\") is then not met for most projects, and the tests only use a stub `claude` on PATH, so they cannot catch this. Suggested fix: at minimum, say it in the CHANGELOG upgrade notes and in UPDATING.md (in the workflow, requests without a priority are listed `no priority`; run `factory update` locally with `claude` signed in, or label them by hand). Better: make the agent usable from the update workflow, for example with an install step and the token in the 1.2.0 workflow template, and a rerun of the migration on a later update, which the spec allows.",
+    "axis": "spec",
+    "id": "R1-02"
+  },
+  {
+    "file": "core/bin/priority-migration.sh",
+    "line": 166,
+    "category": "bug",
+    "body": "FR-PRIOMIG-009: \"running the migration again opens no second AI request\"; functional spec: \"No issue gets more than one AI request, including when the migration runs again.\" A rerun only recognises an earlier AI request through its `Work: #<n>` body line (holder) or through the sub-issue link (in_open_request). If both the body edit (lines 163-166, failure only appended to the line) and the link (line 171) fail, as when GitHub refuses edits on that AI request, the next run (for example the factory-update workflow refreshing its PR the next day) opens a second AI request for the same work. Suggested fix: fall back to matching an open `type:ai-request` whose body has the migration's `why` text naming `#<n>` (the body always contains \"for #<n>\" from open_ai_request), or pass the work number into the body at creation, so that idempotency does not depend on a later edit succeeding.",
+    "axis": "spec",
+    "id": "R1-03"
+  },
+  {
+    "file": "core/bin/priority-migration.sh",
+    "line": 122,
+    "category": "simplify",
+    "body": "Duplicated code: the `old=$(labels \"$n\" | grep -xE 'priority:(high|low)' | paste -sd, -)` pipeline appears here and at line 81. Extract a helper `old_priorities <n>`; the pattern is also a magic literal twice (lines 81, 122) while the MoSCoW one is a named variable (MOSCOW).",
+    "axis": "standards",
+    "id": "R1-04"
+  },
+  {
+    "file": "core/bin/priority-migration.sh",
+    "line": 138,
+    "category": "readability",
+    "body": "Duplicated knowledge and inconsistent constants: the jq filter hardcodes `type:ai-request` and re-spells the MoSCoW regex `^priority:(must|should|could|wont)$` (line 140) although `$TYPE_AI_REQUEST` and `$MOSCOW` exist and are used elsewhere in the file (lines 79, 26). Pass them with `--arg` so a rename touches one place.",
+    "axis": "standards",
+    "id": "R1-05"
+  },
+  {
+    "file": "core/bin/priority-migration.sh",
+    "line": 194,
+    "category": "readability",
+    "body": "Mysterious number and hand-built jq: `- .labels | length == 5` relies on the array having exactly 5 entries (the set difference is 'none of them present'). Spelling it as `all(...; (.labels | index(.)) == null)`, or a named `NOT_LOOSE` list whose length is not repeated, avoids the silent breakage when a label is added to the list. Same fragility in `is()` which builds jq source by printf string interpolation.",
+    "axis": "standards",
+    "id": "R1-06"
+  },
+  {
+    "file": "core/bin/priority-migration.sh",
+    "line": 152,
+    "category": "readability",
+    "body": "Primitive obsession/mixed magic strings: `base-bug` and `factory-update` are bare literals (lines 152, 174, 194) while the other labels use `$TYPE_*` constants from lib.sh. Define constants (or reuse lib.sh ones if present) for consistency.",
+    "axis": "standards",
+    "id": "R1-07"
+  },
+  {
+    "file": "install.sh",
+    "line": 356,
+    "category": "nit",
+    "body": "Duplicated invocation: the dry and real branches differ only by the `--dry-run` flag. Build `args=(); [ \"$DRY\" = 1 ] && args+=(--dry-run)` and call `bash \"$FROM/core/bin/priority-migration.sh\" \"${args[@]}\" \"$OLD_VERSION\" \"$VERSION\" || true` once.",
+    "axis": "standards",
+    "id": "R1-08"
+  },
+  {
+    "file": "tests/supervisor-priority.test.sh",
+    "line": 494,
+    "category": "test",
+    "body": "The documentation check now carries an awk regex copy of the 1.2 section matcher from tests/static.test.sh (`1\\.2(\\.0)?([^0-9.]|$)`), plus a comment that it must stay in sync. Duplicated logic across tests, and excluding priority-migration.sh/UPDATING.md wholesale weakens TC-038 (a stray priority:high in the script would pass). Share one helper for the section, or exclude by a narrower marker.",
+    "axis": "standards",
+    "id": "R1-09"
+  }
+]
