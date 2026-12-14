@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.2 — 2026-12-14
+
+### Changes
+
+- A new base bug is named in its AI request's body and linked as its sub-issue right after it is created, before any other write that could fail and stop the run, so a stopped run never leaves the base bug loose (not ordered first) or its `must` AI request without work. A rerun keeps that link and opens nothing new.
+
 ## 1.2.1 — 2026-12-14
 
 ### Changes
