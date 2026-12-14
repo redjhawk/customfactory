@@ -83,7 +83,7 @@ Not needed beyond the new parameters of `requestFocus`, `launchQueue` and `forma
 
 - `core/bin/lib.sh`: `TYPE_AI_REQUEST`, `ensure_type_label`, `ensure_priority_label`, `in_open_request`, `open_ai_request`, `finish_ai_request` (optional title), `find_empty_base_ai_request` (#143), `priority_for_kind`.
 - `core/bin/factory.sh`: `create_followups`, `wait_for_base_fix` (reuse, #143), `base_bug_body` (`Part of #<AI request>`).
-- `CHANGELOG.md`: an unreleased entry for #143 (FR-AIREQ-019); `core/VERSION` is left to the release.
+- `CHANGELOG.md` and `core/VERSION`: the 1.2.1 entry for #143 (FR-AIREQ-019), a patch release.
 - `core/bin/gates.sh`: `validate_triage` (optional `kind`).
 - `core/prompts/triage.md`: the `kind` field.
 - `core/bin/supervisor.mjs`: as above; the header comment.

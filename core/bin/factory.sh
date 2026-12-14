@@ -643,23 +643,29 @@ BASE_BUG_LABEL="base-bug" # no factory: prefix, which set_stage_label replaces o
 # A confirmed bug on the base branch blocks this change: open an issue for the factory to fix it on the base
 # branch, then stop until that issue is closed; the supervisor resumes this one then. Base bugs are fixed one
 # at a time: while a base-bug issue is open, other blocked changes wait for it instead of opening a duplicate.
-# A new base bug is the work of an AI request with priority:must, opened first so the bug's body can name it.
+# A new base bug is the work of an AI request with priority:must, opened first so the bug's body can name it. An AI
+# request left empty by a base bug whose creation failed is reused (retitled), never opened twice.
 wait_for_base_fix() {
-  local bug url ai title
+  local bug url ai title reused=""
   bug=$(gh issue list --state open --label "$BASE_BUG_LABEL" --json number -q 'map(.number) | min // empty')
   if [ -z "$bug" ]; then
     title="Tests fail on $FACTORY_BASE_BRANCH (blocks #$ISSUE)"
-    ai=$(open_ai_request must "a base bug blocks #$ISSUE in the factory" \
-      "the whole test suite fails on \`$FACTORY_BASE_BRANCH\`, which blocks #$ISSUE; its work is the base bug that fixes it" "$title") ||
-      die "could not open the AI request for the base bug: $ai"
-    ai=${ai##*/}
+    ai=$(find_empty_base_ai_request)
+    if [ -n "$ai" ]; then
+      reused=$title
+    else
+      ai=$(open_ai_request must "a base bug blocks #$ISSUE in the factory" \
+        "the whole test suite fails on \`$FACTORY_BASE_BRANCH\`, which blocks #$ISSUE; its work is the base bug that fixes it" "$title") ||
+        die "could not open the AI request for the base bug: $ai"
+      ai=${ai##*/}
+    fi
     gh label create "$BASE_BUG_LABEL" --color D93F0B --description "Tests fail on the base branch; blocks agent factory runs" --force >/dev/null 2>&1 || true
     ensure_type_label "$TYPE_TECHNICAL"
     url=$(gh issue create --title "$title" --label "$BASE_BUG_LABEL" --label "$TYPE_TECHNICAL" --body "$(base_bug_body "$1" "$2")
 
 Part of #$ai.") || die "could not open the base-bug issue: $url"
     bug=${url##*/}
-    finish_ai_request "$ai" "$bug"
+    finish_ai_request "$ai" "$bug" "$reused"
   fi
   stop_for_user waiting base-bug "The developer reports tests that fail outside this change, and the factory confirmed that the whole suite fails on \`$FACTORY_BASE_BRANCH\` too ($(git rev-parse --short "origin/$FACTORY_BASE_BRANCH")). The fix goes to \`$FACTORY_BASE_BRANCH\` first, in #$bug.
 
