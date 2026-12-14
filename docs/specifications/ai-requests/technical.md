@@ -136,6 +136,24 @@ Change #143 (`docs/changes/2026-12-14-1456-issue-143-89-91-reuse-the-ai-request-
 
 Change #144 (`docs/changes/2026-12-14-1919-issue-144-89-91-link-a-base-bug-to-its-ai-request/testcases.md`, its own numbering): TC-001 to TC-005 are in `tests/ai-requests.test.sh`. The fake `gh` gains a switch to fail a named write after the link (the stop comment or the stage-label edit of the change) and one to refuse the sub-issue link, and logs every write in order (TC-003 compares positions). Files to change for #144: `core/bin/factory.sh` (comment and order guard only), `CHANGELOG.md`, `core/VERSION` (1.2.2), this file, `tests/ai-requests.test.sh`.
 
+## Release check that survives later releases (#161, FR-AIREQ-021)
+
+Tier: tests only. Shell, supervisor, prompts and documentation are `not affected`: no product code, no schema, no API change. Refactoring: none (the change replaces two lines of one test). Risk: low.
+
+Design, in `tests/ai-requests.test.sh`, replacing the `core/VERSION` equality check of `#144 TC-003` (the `add is "core/VERSION" ... "1.2.2"` line and its `expect`):
+
+- A function `release_problems <version> <changelog text>` prints one problem per line, nothing when the release is fine. It does not read the repository, so cases feed it literal fixtures.
+- Version: trim all whitespace (`tr -d '[:space:]'`). Empty → problem `core/VERSION is empty`. Otherwise compare with the floor `1.2.2` using `sort -V`: when the lowest of the two is not `1.2.2`, report a problem naming `1.2.2` as the minimum. `sort -V` gives the numeric comparison (`1.2.10` > `1.2.2`) and handles versions with fewer parts (`0.15.1`).
+- Changelog: the existing awk extraction of the `## 1.2.2` section and its `base bug` + `sub-issue|link` grep move into the function unchanged in behaviour; a missing section or a section without that line gives a problem that the 1.2.2 entry is missing. This keeps the check of lines 1203-1207 (the old CHANGELOG expectation is now produced by the function).
+- The test runs the function on the fixtures of TC-001 to TC-008, then once on the real `core/VERSION` and `CHANGELOG.md` (TC-009), each through `expect`.
+- No literal equality to `1.2.2` remains in the file; `1.2.2` appears only as the floor and in the fixtures.
+
+Files to change: `tests/ai-requests.test.sh` only. `CHANGELOG.md` and `core/VERSION` stay as they are: the change touches only a test, and releases are cut separately.
+
+Test files per test case (numbering of `docs/changes/2026-12-14-2031-issue-161-91-144-stop-pinning-core-version-to-1-2/testcases.md`): TC-001 to TC-009 are all in `tests/ai-requests.test.sh`. TC-009 runs the file itself and greps it for the old expectation text.
+
+- **TS-AIREQ-014** (`release_problems`: version at or above the 1.2.2 floor by `sort -V`, whitespace trimmed, empty refused; CHANGELOG `## 1.2.2` section kept as a requirement; no equality pin): FR-AIREQ-021.
+
 ## Manual follow-ups
 
 None. Existing factory issues are converted by #94; `ai-dev` is removed by #92.
