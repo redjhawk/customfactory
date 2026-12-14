@@ -22,6 +22,7 @@ case "$1 $2" in
   "api user") [ "$mode" = bot ] && { echo 'Resource not accessible by integration' >&2; exit 1; }; echo owner ;;
   "issue view")
     if [[ " $* " == *" author "* ]]; then echo owner
+    elif [ "$mode" = could ]; then echo '{"number":5,"title":"Locate the phone","body":"I want to see where my phone is.","author":{"login":"owner"},"labels":[{"name":"type:request"},{"name":"priority:could"}],"comments":[]}'
     else echo '{"number":5,"title":"Locate the phone","body":"I want to see where my phone is.","author":{"login":"owner"},"comments":[]}'; fi ;;
   "issue create") n=$(( $(cat "$GHLOG.n" 2>/dev/null || echo 20) + 1 )); echo $n >"$GHLOG.n"
     echo "https://github.com/owner/repo/issues/$n" ;;
@@ -70,6 +71,14 @@ check "TC-018 or one by one by dispatch or factory run <n>" \
   bash -c "grep -qi dispatch <<<\"\$1\" && grep -qE 'factory run <n>' <<<\"\$1\"" _ "$(uc_list)"
 check "TC-018 and does not tell the owner to add a label" \
   bash -c "! grep -qiE 'ai-dev|(add|put|apply)[^.]{0,30}label' <<<\"\$1\"" _ "$(uc_list)"
+
+# #93 (FR-REQPREP-010): only the request carries a priority; the use cases tickets creates carry none.
+echo "a request labelled priority:could (#93)"
+check "#93 TC-017 the run succeeds" run could
+check "#93 TC-017 two use cases are created" test "$(grep -c '^gh issue create' "$GHLOG")" = 2
+check "#93 TC-017 no use case is created with a priority: label" bash -c "! grep -E '^gh issue create ' '$GHLOG' | grep -qF 'priority:'"
+check "#93 TC-017 no later edit adds a priority: label" bash -c "! grep -E '^gh (issue edit|label create) ' '$GHLOG' | grep -qF 'priority:'"
+check "#93 TC-017 the request keeps its own priority label" bash -c "! grep -qE -- '--remove-label [^ ]*priority:' '$GHLOG'"
 
 echo "the workflow's own token"
 fails() { ! run "$1"; }

@@ -203,5 +203,103 @@ check "AGENTS.md is back to its original content" bash -c "git -C '$R' show \$(g
 check "CLAUDE.md is back to its original content" bash -c "git -C '$R' show \$(git -C '$R' rev-list --max-parents=0 HEAD):CLAUDE.md | cmp -s - '$R/CLAUDE.md'"
 check ".gitignore is back to its original content" bash -c "git -C '$R' show \$(git -C '$R' rev-list --max-parents=0 HEAD):.gitignore | cmp -s - '$R/.gitignore'"
 
+# ---- the installer creates the priority labels of requests (#93, FR-REQPREP-009) ----
+# The catalogue of #93 numbers its cases from TC-001: each name here starts with "#93".
+# GitHub is the system boundary: a stub gh keeps the repository's labels in $GHSTUB/labels (name, colour,
+# description, tab-separated) and records every call in $GHSTUB/calls. $GHSTUB/unauth makes it unauthenticated;
+# $GHSTUB/refuse lists the labels whose creation it refuses. It reaches a repository only through a github.com remote.
+echo "priority labels (#93)"
+GHSTUB=$WORK/ghstub; STUBBIN=$WORK/stubbin; export GHSTUB; mkdir -p "$STUBBIN"
+cat >"$STUBBIN/gh" <<'EOF'
+#!/usr/bin/env bash
+echo "gh $*" >>"$GHSTUB/calls"
+touch "$GHSTUB/labels"
+reach() { [ ! -e "$GHSTUB/unauth" ] && git remote -v 2>/dev/null | grep -q 'github\.com'; }
+case "$1 $2" in
+  "auth status") [ ! -e "$GHSTUB/unauth" ] ;;
+  "repo view") reach && echo "owner/project PUBLIC" ;;
+  "label list") reach && cut -f1 "$GHSTUB/labels" ;;
+  "label create")
+    reach || exit 1
+    name=$3 color="" desc="" force=0; shift 3
+    while [ $# -gt 0 ]; do case $1 in --color|-c) color=$2; shift ;; --description|-d) desc=$2; shift ;; --force|-f) force=1 ;; esac; shift; done
+    ! grep -qxF -- "$name" "$GHSTUB/refuse" 2>/dev/null || { echo "HTTP 403: refused" >&2; exit 1; }
+    if cut -f1 "$GHSTUB/labels" | grep -qxF -- "$name"; then
+      [ "$force" = 1 ] || { echo "label with name \"$name\" already exists; use \`--force\` to update its color and description" >&2; exit 1; }
+      awk -F'\t' -v n="$name" '$1 != n' "$GHSTUB/labels" >"$GHSTUB/labels.new"; mv "$GHSTUB/labels.new" "$GHSTUB/labels"
+    fi
+    printf '%s\t%s\t%s\n' "$name" "$color" "$desc" >>"$GHSTUB/labels" ;;
+  *) exit 1 ;;
+esac
+EOF
+chmod +x "$STUBBIN/gh"
+# A PATH without any gh: every other command of PATH, linked into one folder.
+NOGH=$WORK/nogh; mkdir -p "$NOGH"
+IFS=: read -ra path_dirs <<<"$PATH"
+for d in "${path_dirs[@]}"; do
+  for f in "$d"/*; do n=${f##*/}; [ "$n" = gh ] || [ ! -x "$f" ] || [ -e "$NOGH/$n" ] || ln -s "$f" "$NOGH/$n"; done
+done
+gh_reset() { rm -rf "$GHSTUB"; mkdir -p "$GHSTUB"; : >"$GHSTUB/labels"; : >"$GHSTUB/calls"; }
+stored() { cut -f1 "$GHSTUB/labels" | sort | tr '\n' ' ' | sed 's/ $//'; } # the labels of the repository
+creates() { grep -c '^gh label create ' "$GHSTUB/calls" || true; }
+FOUR="priority:could priority:must priority:should priority:wont"
+new_project() { # new_project <dir> [github]: an empty project, committed; with "github", a GitHub remote
+  mkdir -p "$1"; git -C "$1" init -q -b main; printf '# Project\n' >"$1/README.md"; commit_all "$1" init
+  [ "${2:-}" != github ] || git -C "$1" remote add github https://github.com/owner/project.git
+}
+# install_with <project> <PATH>: the installer from another folder, with that PATH; sets OUT and RC.
+install_with() { RC=0; OUT=$(cd "$WORK" && PATH=$2 "$ROOT/install.sh" --from "$ROOT" --target "$1" 2>&1) || RC=$?; }
+notes() { grep -i 'priority label' <<<"$OUT" | grep -i 'not created' || true; } # the installer's note lines
+one_note() { [ "$(notes | grep -c .)" = 1 ] && notes | grep -q 'factory doctor'; }
+installed() { [ "$RC" = 0 ] && [ -f "$1/.factory/core/bin/factory.sh" ] && [ -f "$1/.agents/skills/factory-request/SKILL.md" ]; }
+
+P=$WORK/labels-new; new_project "$P" github; gh_reset
+install_with "$P" "$STUBBIN:$PATH"
+check "#93 TC-014 the installer exits 0" test "$RC" = 0
+check "#93 TC-014 the four priority labels exist on the project's repository" test "$(stored)" = "$FOUR"
+check "#93 TC-014 a successful installation prints no note about the priority labels" test -z "$(notes)"
+commit_all "$P" install; : >"$GHSTUB/calls"
+install_with "$P" "$STUBBIN:$PATH"
+check "#93 TC-014 a rerun of the installer creates no label" test "$(creates)" = 0
+check "#93 TC-014 a rerun leaves each priority label once" test "$(stored)" = "$FOUR"
+
+P=$WORK/labels-existing; new_project "$P" github; gh_reset
+printf 'priority:should\t00ff00\tOurs\n' >"$GHSTUB/labels"
+install_with "$P" "$STUBBIN:$PATH"
+check "#93 TC-015 the three missing priority labels are created" test "$(creates)" = 3
+check "#93 TC-015 the four priority labels exist" test "$(stored)" = "$FOUR"
+check "#93 TC-015 priority:should keeps its colour and description" grep -qxF $'priority:should\t00ff00\tOurs' "$GHSTUB/labels"
+
+P=$WORK/labels-nogh; new_project "$P" github; gh_reset
+install_with "$P" "$NOGH"
+check "#93 TC-016 (a) without gh, the installer exits 0 and installs its files" installed "$P"
+check "#93 TC-016 (a) without gh, one line says the priority labels were not created and factory doctor creates them" one_note
+P=$WORK/labels-unauth; new_project "$P" github; gh_reset; touch "$GHSTUB/unauth"
+install_with "$P" "$STUBBIN:$PATH"
+check "#93 TC-016 (b) with gh not authenticated, the installer exits 0 and installs its files" installed "$P"
+check "#93 TC-016 (b) with gh not authenticated, one line says the priority labels were not created and factory doctor creates them" one_note
+check "#93 TC-016 (b) with gh not authenticated, no label is created" test -z "$(stored)"
+P=$WORK/labels-noremote; new_project "$P"; gh_reset
+install_with "$P" "$STUBBIN:$PATH"
+check "#93 TC-016 (c) without a GitHub remote, the installer exits 0 and installs its files" installed "$P"
+check "#93 TC-016 (c) without a GitHub remote, one line says the priority labels were not created and factory doctor creates them" one_note
+P=$WORK/labels-refused; new_project "$P" github; gh_reset; echo 'priority:could' >"$GHSTUB/refuse"
+install_with "$P" "$STUBBIN:$PATH"
+check "#93 TC-016 (d) with a refused label, the installer exits 0 and installs its files" installed "$P"
+check "#93 TC-016 (d) with a refused label, one line says the priority labels were not created and factory doctor creates them" one_note
+
+# The whole preparation of a project: install, then factory doctor, then the skill the owner runs.
+P=$WORK/labels-e2e; new_project "$P" github; gh_reset
+install_with "$P" "$STUBBIN:$PATH"
+check "#93 TC-023 the installer creates the four priority labels" test "$(stored)" = "$FOUR"
+commit_all "$P" install; : >"$GHSTUB/calls"
+doctor_out=$(cd "$P" && PATH="$STUBBIN:$PATH" .factory/core/bin/factory doctor 2>&1) || true
+present() { local l; for l in must should could wont; do grep -E '^  ok ' <<<"$doctor_out" | grep -F "label priority:$l" | grep -qF exists || return 1; done; }
+check "#93 TC-023 factory doctor then reports the four priority labels present" present
+check "#93 TC-023 factory doctor creates no label" test "$(creates)" = 0
+skill=$P/.agents/skills/factory-request/SKILL.md
+check "#93 TC-023 the installed /factory-request asks the priority, must to wont" bash -c "awk -v RS= '{gsub(/\n/, \" \"); print}' '$skill' | grep -i priority | grep -w must | grep -w should | grep -w could | grep -qw wont"
+check "#93 TC-023 the installed /factory-request never mentions ai-dev" bash -c "! grep -q ai-dev '$skill'"
+
 printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
 [ "$FAILS" -eq 0 ]
