@@ -665,6 +665,8 @@ wait_for_base_fix() {
 
 Part of #$ai.") || die "could not open the base-bug issue: $url"
     bug=${url##*/}
+    # Name and link the bug right after its creation, before any other write that can fail or stop the run
+    # (FR-AIREQ-020): a rerun finds the open base bug and never comes back here to link it.
     finish_ai_request "$ai" "$bug" "$reused"
   fi
   stop_for_user waiting base-bug "The developer reports tests that fail outside this change, and the factory confirmed that the whole suite fails on \`$FACTORY_BASE_BRANCH\` too ($(git rev-parse --short "origin/$FACTORY_BASE_BRANCH")). The fix goes to \`$FACTORY_BASE_BRANCH\` first, in #$bug.

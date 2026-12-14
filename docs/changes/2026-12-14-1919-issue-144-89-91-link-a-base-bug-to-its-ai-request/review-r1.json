@@ -1,0 +1,10 @@
+[
+  {
+    "file": "tests/ai-requests.test.sh",
+    "line": 1209,
+    "category": "test",
+    "body": "The test pins core/VERSION to exactly 1.2.2. It fails at the next release even though nothing regressed, so it is coupled to the release number rather than to behaviour. The CHANGELOG 1.2.2 check just above already covers the release entry. Suggested fix: assert only that core/VERSION is >= 1.2.2, or that its latest CHANGELOG heading matches core/VERSION, and drop the literal.",
+    "axis": "standards",
+    "id": "R1-01"
+  }
+]

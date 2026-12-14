@@ -54,6 +54,19 @@ Reason: a base bug whose creation failed after its AI request was opened left th
 - Resuming: the AI request number needs no record in the change folder; the marker, the missing `Work:` line and the missing sub-issue are the record, so another change finding the base branch failing reuses it too. When the sub-issue link failed but the `Work:` line was written, the AI request is no longer eligible (it names work), and the base bug is open, so the open `base-bug` check handles the next run.
 - Concurrency: runs are serialized as today (one base bug at a time).
 
+### Link before anything that can stop the run (#144, FR-AIREQ-020)
+
+Reason: the base bug must be a sub-issue of its AI request, and named in its body, whatever happens afterwards; otherwise a run that stops after creating the bug leaves it loose (not ordered first, FR-AIREQ-011) and its `must` AI request with no work. Scope: the order of the steps in `wait_for_base_fix`, tests, docs. Risk: low, no new write. No migration, nothing hard to undo.
+
+Order of the writes in `wait_for_base_fix` when no `base-bug` issue is open (the order of the Base bug section above is amended to this one):
+
+1. Open or reuse the AI request (`open_ai_request` or `find_empty_base_ai_request`).
+2. `gh issue create` of the base bug (labels `base-bug`, `type:technical`, body with `Part of #<AI request>.`). The labels are set by this same call: no `gh issue edit` of the base bug follows.
+3. `finish_ai_request "$ai" "$bug" "$reused"`: the AI request body edit (`Work: #<bug>`, plus the title when reused) and `link_sub_issue`.
+4. Only then `stop_for_user waiting base-bug`, which marks the change `factory:waiting` (`set_stage_label`, failures ignored) and posts the stop comment.
+
+Nothing that can fail or die sits between steps 2 and 3, and no write on the base bug precedes step 3. The factory label is never added to the base bug by `wait_for_base_fix` (the supervisor and `factory run` add it when the bug is launched), so the failing write that tests inject is the first write after the link (the stop comment or the stage label of the change). A future edit of the base bug (a label, a comment) goes after step 3. `finish_ai_request` failures stay logged only (UC-AIREQ-009 1b). On a rerun the open `base-bug` check wins and opens nothing; the link already exists.
+
 ### Supervisor side (`core/bin/supervisor.mjs`)
 
 All rules stay pure exported functions.
@@ -118,6 +131,10 @@ Change #143 (`docs/changes/2026-12-14-1456-issue-143-89-91-reuse-the-ai-request-
 - **TS-AIREQ-011** (documentation, changelog, version): FR-AIREQ-017.
 
 - **TS-AIREQ-012** (`find_empty_base_ai_request`, reuse in `wait_for_base_fix`, `finish_ai_request` with a title, changelog): FR-AIREQ-005, 018, 019.
+
+- **TS-AIREQ-013** (link of the base bug right after its creation, before any other write; order documented; `core/bin/factory.sh` `wait_for_base_fix` keeps `finish_ai_request` directly after `gh issue create`, with a comment saying why; changelog 1.2.2 patch entry): FR-AIREQ-003, 005, 011, 020.
+
+Change #144 (`docs/changes/2026-12-14-1919-issue-144-89-91-link-a-base-bug-to-its-ai-request/testcases.md`, its own numbering): TC-001 to TC-005 are in `tests/ai-requests.test.sh`. The fake `gh` gains a switch to fail a named write after the link (the stop comment or the stage-label edit of the change) and one to refuse the sub-issue link, and logs every write in order (TC-003 compares positions). Files to change for #144: `core/bin/factory.sh` (comment and order guard only), `CHANGELOG.md`, `core/VERSION` (1.2.2), this file, `tests/ai-requests.test.sh`.
 
 ## Manual follow-ups
 
