@@ -1,7 +1,8 @@
 {
   "issue": 93,
-  "stage": "review",
-  "round": 0,
+  "stage": "triage",
+  "round": 1,
   "series_start": 0,
-  "pr": 153
+  "pr": 153,
+  "reviewed_head": "7b5196805a6a012d2c6c2ded45167c3c4d0d95af"
 }

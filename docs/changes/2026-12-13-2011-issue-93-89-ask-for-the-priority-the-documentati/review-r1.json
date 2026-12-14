@@ -1,0 +1,42 @@
+[
+  {
+    "file": "evals/scenarios/skill-request-writes-issues/scenario.sh",
+    "line": 9,
+    "category": "test",
+    "body": "TC-006 (FR-REQPREP-004: \"Each message of the /factory-request interview asks exactly one question ... and the skill waits for the answer before asking the next one\"; acceptance: \"A need with three open decisions → three messages, one question each\") is mapped by the technical specification to this evaluation, but nothing in the diff checks the session behaviour. The scenario runs unattended (\"the owner ... accepts every other recommended answer\"), so the model never sends interview messages, and check() only inspects the published issue files. The only coverage is the offline static check of the ❓ block in SKILL.md (tests/static.test.sh '#93 TC-006 (offline part...)'), which would pass with a skill that still asks several questions per message in practice. Suggested fix: add a scenario (or extend this one) that captures the agent's messages with scripted owner answers for a need with three open decisions, and asserts each message holds one ❓ question with one ➡️ recommendation and that the priority question is one of them; or, if the owner accepts that this is unverifiable deterministically (Risks section of technical.md), record TC-006 as covered only by the static text check in the test case catalogue.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "evals/scenarios/skill-request-writes-issues/scenario.sh",
+    "line": 17,
+    "category": "test",
+    "body": "TC-009 (FR-REQPREP-005/006: the Documentation section lists \"the user documentation the change updates and what each must say, or none with the reason; and the changelog entry\") expects that \"both name the changelog entry\" and that a use case with no documentation impact says `none` with a reason. documented() only checks that a **Documentation** heading exists before **Depends on**; an empty section, or one without a changelog line, passes. Suggested fix: in documented(), extract the lines between **Documentation** and the next ** heading and require a non-empty bullet list that mentions the changelog (e.g. grep -qi changelog), and either a document path or `none` followed by a reason.",
+    "axis": "spec",
+    "id": "R1-02"
+  },
+  {
+    "file": "install.sh",
+    "line": 338,
+    "category": "simplify",
+    "body": "Duplicated code: the priority label loop (colour BFD4F2, description 'The priority of a request (MoSCoW)', list of must/should/could/wont, create-when-missing) exists both here and in core/bin/doctor.sh (lines 114-122), so a change of colour or levels needs two edits (shotgun surgery). Suggest one place, e.g. install.sh calling `factory doctor`'s label step or a shared helper in core/lib, or at least a single constant for the description and colour.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "core/bin/doctor.sh",
+    "line": 114,
+    "category": "simplify",
+    "body": "Same label list, colour and description are repeated in install.sh (create_priority_labels) and in skills/factory-request/SKILL.md. Extract one shared definition so the three do not drift.",
+    "axis": "standards",
+    "id": "R1-04"
+  },
+  {
+    "file": "tests/static.test.sh",
+    "line": 479,
+    "category": "test",
+    "body": "TC-009 is near-tautological: it runs the default conforming fixture (identical to TC-019's first check) and then greps the fixture file that the test itself wrote for '**Documentation**'. The second assertion verifies the test helper, not the scenario check, and the first duplicates TC-019 (factory-testing-rules: a test must be able to fail on a defect of the code under test). Drop it, or assert that a use case whose Documentation says 'none' without a reason is handled as specified.",
+    "axis": "standards",
+    "id": "R1-05"
+  }
+]
