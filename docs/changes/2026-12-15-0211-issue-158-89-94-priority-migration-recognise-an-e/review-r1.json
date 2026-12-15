@@ -1,0 +1,34 @@
+[
+  {
+    "file": "core/bin/priority-migration.sh",
+    "line": 139,
+    "category": "simplify",
+    "body": "Duplicated knowledge (shotgun surgery): CREATED copies the literal first-line text of the body that open_ai_request writes in core/bin/lib.sh:530. If someone rewords it there, recognition silently breaks and the migration opens duplicates again. Suggested fix: share the text, e.g. a constant or helper in lib.sh used by both open_ai_request and holder, or at least a comment at lib.sh:530 saying that priority-migration.sh matches this line.",
+    "axis": "standards",
+    "id": "R1-01"
+  },
+  {
+    "file": "core/bin/priority-migration.sh",
+    "line": 143,
+    "category": "readability",
+    "body": "The holder jq filter now mixes two matching rules in one long expression ((index($w) != null) or (.[0] as $first | ... )) with a nested pipe precedence that is hard to read. Suggested fix: name the two conditions (jq def or two --arg-driven helper functions, e.g. names_work / created_for) and combine them.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "tests/priority-migration.test.sh",
+    "line": 505,
+    "category": "nit",
+    "body": "TC-108 repeats the inline jq count of open AI requests with a title, which the new open_ai_titled_count helper (defined later in the #158 block) does for TC-103..TC-105. Same inline jq is repeated again at the TC-110 count. Suggested fix: define the helper before its first use (near the other helpers) and call it here.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "tests/priority-migration.test.sh",
+    "line": 816,
+    "category": "test",
+    "body": "fixture_g asserts and depends on the exact first-run implementation details (hard-coded fake issue numbers 500..519 in refuse_ai_edits, and hand-listed refuse_links 7 76 133 760). The fixture is coupled to the fake GitHub numbering; a change of the starting number makes edits silently not refused while the G_PROBLEMS check might still pass for the wrong reason. Suggested fix: have the fake gh refuse edits by a type:ai-request label switch (e.g. refuse-edit-ai) instead of enumerating numbers.",
+    "axis": "standards",
+    "id": "R1-04"
+  }
+]
