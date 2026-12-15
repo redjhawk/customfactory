@@ -133,10 +133,16 @@ if [ ${#TO_RANK[@]} -gt 0 ]; then
 fi
 
 # ---- 5. AI requests for factory work outside a request ----
-# holder <work>: the open AI request whose body names it as its work ("Work: #<n>"), with its priority
+# WHY_PREFIX: the start of the reason open_for gives each AI request it opens, followed by "#<work>"
+WHY_PREFIX="it was opened when migrating the project to request priorities, for"
+# CREATED: the first line open_ai_request writes in the body, up to "#<work>" (then "." or ", formerly ...")
+CREATED="The agent factory opened this AI request for work of its own: $WHY_PREFIX"
+# holder <work>: the open AI request that holds the work, with its priority: its body has the line "Work: #<n>", or
+# its first line is the creation text of the migration's AI request for #<n> (#158: kept when the later edits fail)
 holder() {
-  jq -r --arg w "Work: #$1" '[.[] | select(.state == "OPEN" and (.labels | index("type:ai-request")) and
-      (.body | split("\n") | map(rtrimstr("\r")) | index($w)))
+  jq -r --arg w "Work: #$1" --arg c "$CREATED #$1" '[.[] | select(.state == "OPEN" and (.labels | index("type:ai-request")) and
+      (.body | split("\n") | map(rtrimstr("\r")) | (index($w) != null) or
+        ((.[0] // "") as $first | $first == $c + "." or ($first | startswith($c + ",")))))
     | "\(.number)\t\((.labels | map(select(test("^priority:(must|should|could|wont)$"))) | if length == 1 then .[0] | ltrimstr("priority:")
       else null end) // (.body | capture("factory-priority: (?<p>[a-z]+)").p? // "none"))"][0] // empty' "$ISSUES"
 }
@@ -152,7 +158,7 @@ open_for() { # open_for <work>
   if has "$n" base-bug; then priority=must rule="it is a base bug"
   else priority=could rule="it is factory work that belonged to no open request"; fi
   if [ "$DRY" = 1 ]; then AI_LINES+=("ai-request ($priority) for #$n"); return; fi
-  why="it was opened when migrating the project to request priorities, for #$n"
+  why="$WHY_PREFIX #$n"
   parent=$(parent_issue "$n")
   [[ ! $parent =~ ^[0-9]+$ ]] || why+=", formerly a sub-issue of #$parent"
   if ! url=$(open_ai_request "$priority" "$rule" "$why" "$(title "$n")"); then
