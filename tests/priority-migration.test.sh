@@ -765,5 +765,43 @@ p=""
 [ -z "$notes_at" ] || [ -z "$section_at" ] || [ "$section_at" -gt "$notes_at" ] || p+="the migration section comes before the upgrade notes"$'\n'
 expect "TC-028 the summary of the update holds the migration section after the release's upgrade notes" "$p"
 
+# ==== #157: the update workflow has no ranking agent, and the documentation says so ====
+# The catalogue of #157 numbers its cases from TC-001, already used above: the names here start with "#157". The
+# factory-update workflow installs no claude: the update runs with a PATH that has no claude (the stub gh, every
+# other command), on the release of this repository.
+echo "the update without claude, as in the factory-update workflow (#157)"
+NOCLAUDE=$TMP/noclaude
+mkdir -p "$NOCLAUDE"
+for d in "${path_dirs[@]}"; do
+  for f in "$d"/*; do n=${f##*/}; [ "$n" = claude ] || [ ! -x "$f" ] || [ -e "$NOCLAUDE/$n" ] || ln -s "$f" "$NOCLAUDE/$n"; done
+done
+fixture_f
+PW=$(project 1.1.0)
+UPATH=$NOCLAUDE UREL=$TMP/rel-repo update "$PW" "v$RV"
+SW=$(section "$OUT")
+# The section "From 1.1 to 1.2" of the UPDATING.md the project got, one line per sentence of its prose.
+doc_sentences() {
+  awk '/^## / {on = ($0 ~ /^## From 1\.1 to 1\.2([^0-9.]|$)/)} on' "$PW/.factory/core/docs/UPDATING.md" 2>/dev/null |
+    awk '/^[[:space:]]*```/ {code = !code; next} !code && !/^#/' | sed -E 's/`//g; s/\*\*//g' |
+    sed -E 's/([.!?])[[:space:]]+/\1\n/g'
+}
+DOC=$(doc_sentences)
+p=""
+add ran_ok
+add is "runs of the ranking agent" "$(agent_runs)" 0
+add is "MoSCoW labels of #11" "$(moscow_of 11)" ""
+add line_re "$SW" '^#11 no priority: .+'
+expect "#157 TC-012 factory update without claude leaves #11 without a MoSCoW label and lists it #11 no priority: with a reason" "$p"
+p=""
+[ -n "$DOC" ] || p+="the project's .factory/core/docs/UPDATING.md has no section From 1.1 to 1.2"$'\n'
+grep -iE 'factory-update|workflow' <<<"$DOC" | grep -i 'ranking agent' |
+  grep -qiE "cannot|can not|can't|does not run|doesn't run|never runs|is not run|will not run|won't run" ||
+  p+="the project's UPDATING.md does not say that the factory-update workflow cannot run the ranking agent"$'\n'
+grep -i 'factory update' <<<"$DOC" | grep -i 'local' | grep -i 'claude' | grep -qi 'before' ||
+  p+="the project's UPDATING.md does not advise running factory update locally with claude before the merge"$'\n'
+grep -i 'by hand' <<<"$DOC" | grep -qi 'no priority' ||
+  p+="the project's UPDATING.md does not advise labelling the requests listed no priority by hand"$'\n'
+expect "#157 TC-012 the project's UPDATING.md, shipped by the release, says the workflow cannot run the ranking agent and what to do instead" "$p"
+
 printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
 [ "$FAILS" -eq 0 ]
