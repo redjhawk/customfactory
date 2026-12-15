@@ -1,8 +1,9 @@
 {
   "issue": 157,
-  "stage": "implement",
+  "stage": "tests",
   "round": 2,
   "series_start": 0,
   "pr": 168,
-  "reviewed_head": "0dbf5b588c888d5b6b44c6c15c6b07defce20d2a"
+  "reviewed_head": "0dbf5b588c888d5b6b44c6c15c6b07defce20d2a",
+  "test_problem_returns": 1
 }
