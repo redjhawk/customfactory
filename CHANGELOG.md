@@ -1,11 +1,5 @@
 # Changelog
 
-## 1.2.5 — 2026-12-15
-
-### Changes
-
-- The creation of an AI request is no longer retried without its priority label: the factory creates it once, and leaves `priority:<x>` out only when it read the repository's labels and the label is missing. A timeout or server error after GitHub created the issue no longer opens a second, unprioritised AI request.
-
 ## 1.2.4 — 2026-12-14
 
 ### Changes

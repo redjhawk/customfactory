@@ -1325,12 +1325,13 @@ add is "issues opened (number, labels, parent)" "$(opened | tr '\n' ' ')" "200 p
 add stopped_waiting_on 201
 expect "#145 TC-010 after a failed creation left no AI request, the rerun opens one AI request #200 with priority:must holding base bug #201" "$p"
 
-# The entry belongs to the top section of CHANGELOG.md, the release of #145.
-top=$(awk '/^## / {if (on) exit; on = 1} on' CHANGELOG.md)
+# The entry belongs to a release after 1.2.4 (the base of #145): any section above "## 1.2.4",
+# so later releases that add their own sections on top keep passing.
+after_124=$(awk '/^## 1\.2\.4( |$)/ {exit} /^## / {on = 1} on' CHANGELOG.md)
 p=""
-grep -qiF 'no longer retried without its priority label' <<<"$top" ||
-  p="the top section of CHANGELOG.md does not say the AI request creation is no longer retried without its priority label:"$'\n'"$top"
-expect "#145 TC-011 CHANGELOG.md's top section says the creation of an AI request is no longer retried without its priority label" "$p"
+grep -qiF 'no longer retried without its priority label' <<<"$after_124" ||
+  p="no section above 1.2.4 in CHANGELOG.md says the AI request creation is no longer retried without its priority label"
+expect "#145 TC-011 a CHANGELOG.md section above 1.2.4 says the creation of an AI request is no longer retried without its priority label" "$p"
 
 echo "documentation"
 # doc_problems <file> <text>: what the text lacks of the AI request rules
