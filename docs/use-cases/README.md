@@ -130,6 +130,7 @@ Specification: `docs/specifications/priority-migration/functional.md`
 - [UC-PRIOMIG-007](priority-migration/UC-PRIOMIG-007-migration-cannot-run-or-a-change-is-refused.md): GitHub cannot be read or a change is refused (FR-PRIOMIG-015, 017)
 - [UC-PRIOMIG-008](priority-migration/UC-PRIOMIG-008-later-updates-and-repeated-updates.md): later and repeated updates migrate nothing twice (FR-PRIOMIG-001, 009, 012)
 - [UC-PRIOMIG-009](priority-migration/UC-PRIOMIG-009-learn-the-migration-from-the-documentation.md): learn the migration from the documentation (FR-PRIOMIG-018)
+- [UC-PRIOMIG-010](priority-migration/UC-PRIOMIG-010-earlier-ai-request-is-recognised-without-later-edits.md): an earlier AI request is recognised even when its later edits failed (FR-PRIOMIG-009, 012, 019)
 
 ## Setup
 
