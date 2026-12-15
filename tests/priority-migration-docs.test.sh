@@ -42,7 +42,9 @@ all_of() {
 # The words of the case catalogue.
 WF='factory-update|workflow'
 NEG_RUN="cannot|can not|can't|does not run|doesn't run|never runs|is not run|will not run|won't run"
-NEGATED="(^|[^a-z])(not|cannot|never|neither|nor|without|unlike|instead|local|locally)([^a-z]|$)|n't"
+# A sentence about the ranking agent in the workflow counts as negated only when a negation applies to the run itself:
+# words such as "local", "instead" or "unlike" elsewhere in the sentence do not negate it.
+NEGATED="$NEG_RUN|unable to run|not able to run|cannot be run|can not be run"
 LOCAL_ADVICE=('factory update' 'local' 'claude' 'signed in|logged in|authenticated' 'before' 'merg')
 
 # ---- the checks, each on an UPDATING.md given as a file (so that they can be tried on planted copies) ----
@@ -88,6 +90,8 @@ planted() { # planted <name> <text of the file>: a planted UPDATING.md; prints i
 GOOD=$'# Updating\n\n## From 1.1 to 1.2: migration to request priorities\n\nThe migration runs once.\n\nThe `factory-update` workflow cannot run the ranking agent (it installs neither `claude` nor its token).\n\n## What an update changes\n\nNothing.'
 OUTSIDE=$'# Updating\n\n## Update through a pull request (recommended)\n\nThe `factory-update` workflow cannot run the ranking agent.\n\n## From 1.1 to 1.2: migration to request priorities\n\nThe migration runs once.\n\n## What an update changes\n\nNothing.'
 POSITIVE=$'# Updating\n\n## From 1.1 to 1.2: migration to request priorities\n\nThe `factory-update` workflow cannot run the ranking agent.\n\nIn the `factory-update` workflow, the ranking agent gives each request its priority.\n\n## Next\n\nNothing.'
+UNLIKE=$'# Updating\n\n## From 1.1 to 1.2: migration to request priorities\n\nThe `factory-update` workflow cannot run the ranking agent.\n\nUnlike a local update, the `factory-update` workflow runs the ranking agent.\n\n## Next\n\nNothing.'
+INSTEAD=$'# Updating\n\n## From 1.1 to 1.2: migration to request priorities\n\nThe `factory-update` workflow cannot run the ranking agent.\n\nIn the workflow the ranking agent gives the priorities instead.\n\n## Next\n\nNothing.'
 
 UPD=core/docs/UPDATING.md
 
@@ -109,6 +113,10 @@ p=""
 [ -z "$(never_says_workflow_ranks "$(planted good5 "$GOOD")")" ] || p+="the check refuses a negated sentence"$'\n'
 grep -qF 'gives each request its priority' <<<"$(never_says_workflow_ranks "$(planted positive "$POSITIVE")")" ||
   p+="the check does not find a planted sentence saying the workflow's ranking agent gives a priority"$'\n'
+grep -qF 'Unlike a local update' <<<"$(never_says_workflow_ranks "$(planted unlike "$UNLIKE")")" ||
+  p+="the check does not find a planted positive sentence that contains \"unlike\" and \"local\""$'\n'
+grep -qF 'gives the priorities instead' <<<"$(never_says_workflow_ranks "$(planted instead "$INSTEAD")")" ||
+  p+="the check does not find a planted positive sentence that contains \"instead\""$'\n'
 expect "TC-005 the check finds a sentence that says the workflow's ranking agent gives requests a priority" "$p"
 
 S=$(section_of "$UPD")
