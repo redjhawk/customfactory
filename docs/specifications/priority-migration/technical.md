@@ -52,6 +52,21 @@ Steps, in this order:
 - Rerun safety: priorities (a request with one MoSCoW label is kept), `ai-dev` (none left), AI requests (the `Work: #n` check) are idempotent.
 - Compatibility: the script needs `gh` and `jq`, which the factory already requires.
 
+### Recognising an earlier AI request (#158, FR-PRIOMIG-019)
+
+Reason: step 5 recognises an AI request only by its `Work: #<n>` body line, which the migration writes in a later edit that can fail; with the sub-issue link also failing (`in_open_request` false), a rerun opens a second AI request (FR-PRIOMIG-009).
+
+`holder()` in `core/bin/priority-migration.sh` matches an open `type:ai-request` when either:
+
+1. its body has a line equal to `Work: #<n>` (as before; keeps an owner-written or `finish_ai_request` request recognised), or
+2. the first line of its body is the creation text written by `open_ai_request` with the migration's `why`: `The agent factory opened this AI request for work of its own: it was opened when migrating the project to request priorities, for #<n>` followed by `.` or `,` (`, formerly a sub-issue of #<p>.`). The match is on that whole prefix with the number followed by `.` or `,`, never a substring `for #<n>`: so #76 is not held by a request for #760 (`#760,` / `#760.`), nor #7 by one for #76, and free prose such as "for #76" in an owner request does not match (TC-107).
+
+Implementation: in the `jq` of `holder`, `$w` stays; add `$c = "…priorities, for #" + n` and test `(.body | split("\n") | map(rtrimstr("\r")) | .[0]) as $first | ($first == $c + "." or ($first | startswith($c + ",")))`. The creation text is a constant shared with `open_for`'s `why` (one variable in the script, so the two cannot drift). `open_ai_request` in `lib.sh` is not changed: its first line already ends the sentence after `$why`.
+
+No change to the order of reads, to the notice format (`ai-request #<n> (<priority>) already holds #<work>`), or to errors: a failed read of bodies already makes the first list read fail (FR-PRIOMIG-015/017). Closed AI requests are not held (the `OPEN` check stays). A request found this way is not repaired: no body edit, link or label change is made on rerun (the issue's "changes neither issue").
+
+Risk: low; only the recognition predicate changes. If the owner edits the first line of an unlinked AI request, the migration opens a new one (same as before this change). Not a hard-to-undo change.
+
 ## Refactoring
 
 Not needed. The existing helpers are reused unchanged (`ensure_type_label`, `ensure_priority_label`, `in_open_request`, `open_ai_request`, `parent_issue`).
@@ -75,6 +90,7 @@ The tests build a stub `gh` on `PATH` (state in files: issues, labels, parents, 
 | TC-001 to TC-025, TC-027 | `tests/priority-migration.test.sh` |
 | TC-026 | `tests/static.test.sh` |
 | TC-028 | `tests/priority-migration.test.sh` (release tarball built from the repository, `--summary`) |
+| TC-101 to TC-110 (#158) | `tests/priority-migration.test.sh` (new cases appended; TC-110 builds the release tarball as TC-028 does) |
 
 TC-025 relies on `update.sh` failing before the installer runs, so no migration is reached.
 
@@ -88,6 +104,9 @@ TC-025 relies on `update.sh` failing before the installer runs, so no migration 
 - **TS-PRIOMIG-006** (notice, `--summary`, `--dry-run`): FR-PRIOMIG-012, 014.
 - **TS-PRIOMIG-007** (failure flows; never an exit code): FR-PRIOMIG-015, 017.
 - **TS-PRIOMIG-008** (documentation, changelog, version): FR-PRIOMIG-018.
+- **TS-PRIOMIG-009** (`holder()` recognises an AI request by its creation text as well as `Work: #<n>`; exact number boundary): FR-PRIOMIG-019, FR-PRIOMIG-009.
+
+Files for #158: `core/bin/priority-migration.sh` (`holder`, shared creation-text constant used by `open_for`), `tests/priority-migration.test.sh`, `CHANGELOG.md` (entry under the next release). `core/docs/UPDATING.md` and `lib.sh`: not changed.
 
 ## Manual follow-ups
 
