@@ -66,6 +66,7 @@ For each open owner request:
 - Each open issue labelled `type:technical` or `base-bug` that belongs to no open request becomes the work of a new AI request, as in FR-AIREQ: the AI request is labelled `type:ai-request` and one priority label, `priority:must` when the issue is labelled `base-bug`, `priority:could` otherwise; its title is the issue's title; the issue becomes its sub-issue, and gets `type:technical` when it did not carry it.
 - The AI request's body says that the factory opened it when migrating to request priorities, names its work issue and, when the issue had one, its former parent issue, the priority given with its rule (base bug: `must`; other work: `could`), and that the owner may change the priority label.
 - An issue that already is the work of an open request (directly or through parent issues) is not changed. No issue gets more than one AI request, including when the migration runs again.
+- A later run recognises the AI request an earlier run opened for an issue from what the AI request's body says when it is opened (that the migration opened it, for that issue), even when the earlier run could neither add `Work: #<n>` to its body nor link the issue as its sub-issue. The issue is then listed as already held by that AI request (`ai-request #140 (could) already holds #76`), no AI request is opened for it, and neither issue is changed. An AI request opened for #76 is never taken as the AI request of #7 or #760. A closed AI request is not recognised.
 - The factory creates the labels `type:ai-request` and the four MoSCoW labels when they are missing, and leaves existing labels as they are.
 
 ### Issues already in the factory
@@ -121,6 +122,7 @@ The notice, in the printed output and the `--summary` file, has a section `## Mi
 - **FR-PRIOMIG-016**: When the ranking agent fails, the requests it should have labelled stay without a MoSCoW label and are listed `no priority` with the reason; the rest of the migration is done.
 - **FR-PRIOMIG-017**: A refused change on GitHub is listed as failed with its issue, the other changes are made, and `factory update` exits as it would without the migration.
 - **FR-PRIOMIG-018**: `core/docs/UPDATING.md` says what the update to the migration release changes on GitHub (priorities given, old priority labels replaced, `ai-dev` removed, AI requests opened, loose issues listed), what the owner should review afterwards, and how to do the migration by hand when it did not run; `CHANGELOG.md` has an entry for the change, with upgrade notes saying the same in short.
+- **FR-PRIOMIG-019**: An open AI request that a run of the migration opened for an issue is recognised by a later run as that issue's AI request from the body it was opened with, even when that run's edit naming the work in its body (`Work: #<n>`) and its sub-issue link both failed: the later run opens no AI request for the issue, changes neither issue, and lists `ai-request #<AI request> (<priority>) already holds #<n>`. An AI request opened for one issue is never recognised as the AI request of another issue whose number shares digits with it (for #76: not #7, not #760).
 
 ## Acceptance criteria
 
@@ -133,6 +135,7 @@ The notice, in the printed output and the `--summary` file, has a section `## Mi
 - Issue #42 at `factory:implement` with `ai-dev` → `ai-dev` is removed, `factory:implement` stays, its run goes on.
 - AI request #131 with no priority label (the owner removed it) → still none after the migration.
 - The same update run a second time → no label changed, no AI request opened; #10 and #11 are listed as kept.
+- A first run opens AI request #140 for #76, but adding `Work: #76` to its body and linking #76 as its sub-issue both fail; the same update run again → no second AI request, #140 and #76 unchanged, listed `ai-request #140 (could) already holds #76`; open `type:technical` #7, outside any request, still gets its own AI request.
 - An update from the migration release to a later one → no change on GitHub, no migration section.
 - `factory update --dry-run` → nothing changes on GitHub, no agent runs, and the section lists `#11 priority to be proposed by the ranking agent`.
 - The ranking agent fails → #11 stays without a priority, listed `no priority: the ranking agent failed; label it by hand`; #10 is still migrated.
