@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.5 — 2026-12-15
+
+### Upgrade notes
+
+- The `factory-update` workflow cannot run the ranking agent (it installs neither `claude` nor its token), so an update to 1.2 made there lists every open request without a priority as `no priority`, without a MoSCoW label; this is expected. To have them ranked, run `factory update` locally with `claude` signed in before merging the update pull request. Otherwise label those requests by hand with one MoSCoW label.
+
+### Changes
+
+- `core/docs/UPDATING.md` ("From 1.1 to 1.2") says that the `factory-update` workflow cannot run the ranking agent, that its requests without a priority are then listed `no priority`, and what to do instead: run `factory update` locally with `claude` signed in before merging, or label them by hand. Documentation only.
+
 ## 1.2.4 — 2026-12-14
 
 ### Changes
