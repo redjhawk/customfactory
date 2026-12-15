@@ -1,0 +1,16 @@
+[
+  {
+    "id": "R2-01",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Confirmed: `git diff main -- tests/run.sh` is empty and the loop at tests/run.sh:19 does not list tests/priority-migration-docs.test.sh, so CI (which only calls tests/run.sh) never runs TC-001 to TC-011. tests/run.sh does not match the locked test-file pattern, so the developer adds the entry.",
+    "followup": "none"
+  },
+  {
+    "id": "R2-02",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Same defect as R2-01: tests/priority-migration-docs.test.sh exists but is missing from the `for t in ...` list at tests/run.sh:19. One fix resolves both.",
+    "followup": "none"
+  }
+]
