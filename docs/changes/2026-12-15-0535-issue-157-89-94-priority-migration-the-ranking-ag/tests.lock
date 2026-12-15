@@ -1,0 +1,3 @@
+4ed60a563c30cbc7ea045c3a26fa498d94844b413518fa4b135413b85dce3fc3  tests/priority-migration-docs.test.sh
+8c114ef9bbca387173bfdbbdc767f7fd2be1835465bc5e02867f6534c1abd66d  tests/priority-migration.test.sh
+d58c2230b02cd677eeae3e1366d07bf74b4ae703b0b5ebc42eec17733e2ec6eb  tests/run.sh
