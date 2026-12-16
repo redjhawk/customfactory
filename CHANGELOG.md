@@ -4,7 +4,7 @@
 
 ### Upgrade notes
 
-- Only when updating from a version before 1.2.0, as in 1.2.5: the `factory-update` workflow cannot run the ranking agent, so the priority migration lists every open request without a priority as `no priority`; this is expected. To have them ranked, run `factory update` locally with `claude` signed in before merging the update pull request. Otherwise label those requests by hand with one MoSCoW label.
+- Nothing to do for this release. Only for a project still updating from a version before 1.2, as said in 1.2.5: the `factory-update` workflow cannot run the ranking agent, so it lists open requests without a priority as `no priority`. Run `factory update` locally with `claude` signed in before merging the update pull request, or label those requests by hand.
 
 ### Changes
 
