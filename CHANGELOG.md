@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.6 — 2026-12-16
+
+### Upgrade notes
+
+- Only when updating from a version before 1.2.0, as in 1.2.5: the `factory-update` workflow cannot run the ranking agent, so the priority migration lists every open request without a priority as `no priority`; this is expected. To have them ranked, run `factory update` locally with `claude` signed in before merging the update pull request. Otherwise label those requests by hand with one MoSCoW label.
+
+### Changes
+
+- The creation of an AI request is no longer retried without its priority label: the factory creates it once, and leaves `priority:<x>` out only when it read the repository's labels and the label is missing. A timeout or server error after GitHub created the issue no longer opens a second, unprioritised AI request.
+
 ## 1.2.5 — 2026-12-15
 
 ### Upgrade notes
@@ -9,7 +19,6 @@
 ### Changes
 
 - `core/docs/UPDATING.md` ("From 1.1 to 1.2") says that the `factory-update` workflow cannot run the ranking agent, that its requests without a priority are then listed `no priority`, and what to do instead: run `factory update` locally with `claude` signed in before merging, or label them by hand. Documentation only.
-- The creation of an AI request is no longer retried without its priority label: the factory creates it once, and leaves `priority:<x>` out only when it read the repository's labels and the label is missing. A timeout or server error after GitHub created the issue no longer opens a second, unprioritised AI request.
 
 ## 1.2.4 — 2026-12-14
 
