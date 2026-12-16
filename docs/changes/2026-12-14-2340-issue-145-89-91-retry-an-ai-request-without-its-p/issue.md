@@ -10,3 +10,9 @@ Part of #91. From review finding R1-03 on #142 (`docs/changes/2026-12-13-1309-is
 
 ## Comments by trusted authors
 
+### redjhawk at 2026-12-16T20:29:00Z
+
+The evals check of PR #164 did not fail on this change. Its log was not empty; the factory (then 0.11.2) could not read it. The full log shows 36 of 37 scenarios passed: only `review-standards-finds-smells` was below its bar, in one run, and it covers `prompt:review-standards`, which this change does not touch. It is the agent's variance, not a defect to fix.
+
+Resume without changing the code for that check: bring the branch up to date with `main` (PR #164 conflicts with it now, after the update to factory 1.2.5 in #170) and let the checks run again.
+
