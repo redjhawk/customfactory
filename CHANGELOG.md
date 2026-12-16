@@ -1,15 +1,5 @@
 # Changelog
 
-## 1.2.6 — 2026-12-16
-
-### Upgrade notes
-
-- Nothing to do for this release. Only for a project still updating from a version before 1.2, as said in 1.2.5: the `factory-update` workflow cannot run the ranking agent, so it lists open requests without a priority as `no priority`. Run `factory update` locally with `claude` signed in before merging the update pull request, or label those requests by hand.
-
-### Changes
-
-- The creation of an AI request is no longer retried without its priority label: the factory creates it once, and leaves `priority:<x>` out only when it read the repository's labels and the label is missing. A timeout or server error after GitHub created the issue no longer opens a second, unprioritised AI request.
-
 ## 1.2.5 — 2026-12-15
 
 ### Upgrade notes
