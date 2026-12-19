@@ -25,3 +25,13 @@ Non-blocking review findings. Issues were opened only for those with a named con
 **Problem:** `refuse_ai_edits` in `tests/priority-migration.test.sh:779` depends on the fake GitHub numbering AI requests from 500, and `refuse_links` lists issue numbers by hand.
 
 **Suggested work:** add a switch to the fake `gh` (e.g. `refuse-edit-ai`) that refuses body edits and sub-issue links of any issue labelled `type:ai-request`, and use it instead of the number range.
+
+## R2-01 Fix TS-PRIOMIG-011 traceability to FR-PRIOMIG-021
+
+Issue: https://github.com/redjhawk/customfactory/issues/176
+
+**Problem:** `docs/specifications/priority-migration/technical.md:107` lists `FR-PRIOMIG-019, FR-PRIOMIG-009` for TS-PRIOMIG-011; after the merge of main, #158's requirement was renumbered to FR-PRIOMIG-021 (heading at line 55 and testcases.md already use it). FR-PRIOMIG-019 is #157's UPDATING.md requirement.
+
+**Suggested work:** change line 107 to `FR-PRIOMIG-021, FR-PRIOMIG-009`.
+
+**If left as is:** FR-PRIOMIG-021 stays covered by no TS-* entry and TS-PRIOMIG-011 points at an unrelated requirement, so anyone changing FR-PRIOMIG-019 or tracing FR-PRIOMIG-021 is led to the wrong technical section.
