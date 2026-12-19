@@ -62,7 +62,16 @@ When the supervisor gives up (a repair could not fix the cause), the issue gets 
 
 It runs whenever a factory or repair run ends and about every 15 minutes. Its summary (in the workflow run) lists each issue, what it decided and why, the queue, and the issues it left out. `factory supervise --dry-run` prints the same decisions locally without acting.
 
-- **Off**: repository variable `FACTORY_SUPERVISOR=off`. **No new launches**: `FACTORY_MAX_ACTIVE=0`. **More at once**: `FACTORY_MAX_ACTIVE=2` (changes can then conflict with each other).
+Three repository variables slow or stop it, and only one stops it:
+
+| Variable | Launches new issues | Resumes stopped runs | Use it to |
+|---|---|---|---|
+| `FACTORY_SUPERVISOR=off` | no | no | stop the factory doing anything on its own: an emergency brake while something goes wrong, near the AI account's limit, or to launch every issue by hand |
+| `FACTORY_MAX_ACTIVE=0` | no | yes | let the work in progress finish without starting anything new |
+| `FACTORY_SUPERVISOR_LOOP=off` | yes | yes | save Actions minutes on a private repository: the supervisor still runs whenever a run ends and on GitHub's 15-minute schedule (best effort), only the job that sleeps 13 minutes to dispatch the next pass goes |
+
+`FACTORY_SUPERVISOR_LOOP=off` costs only punctuality: a wait with no run ending in between, such as a usage limit's reset, then depends on GitHub's schedule, which can run late or skip. On a public repository the loop costs no billed minutes, so keep it on. **More at once**: `FACTORY_MAX_ACTIVE=2` (changes can then conflict with each other).
+
 - **Repairs**: a technical stop that a relaunch would not cure starts a repair agent, which fixes the cause on the base branch (this project's code, tests, docs or `.factory/local/`) and merges it only when the whole suite passes. Repairs show up as pull requests `fix(factory): repair the stop of #<n>`; read them, they say what agents got wrong.
 
 ## Health and cost

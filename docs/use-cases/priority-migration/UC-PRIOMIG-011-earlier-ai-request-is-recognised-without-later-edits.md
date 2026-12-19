@@ -1,6 +1,6 @@
-# UC-PRIOMIG-010: an earlier AI request is recognised even when its later edits failed
+# UC-PRIOMIG-011: an earlier AI request is recognised even when its later edits failed
 
-**Covers:** FR-PRIOMIG-009, FR-PRIOMIG-012, FR-PRIOMIG-019
+**Covers:** FR-PRIOMIG-009, FR-PRIOMIG-012, FR-PRIOMIG-021
 
 ## Actor
 

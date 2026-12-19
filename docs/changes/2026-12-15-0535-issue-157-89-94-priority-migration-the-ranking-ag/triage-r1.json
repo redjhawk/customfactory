@@ -1,0 +1,35 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": false,
+    "reason": "core/docs/UPDATING.md:211 says 'every open request without a priority'. FR-PRIOMIG-019 says 'every open owner request that needs the ranking agent'. The bullet at line 204 already says that a request with neither or both old labels goes to the ranking agent, and that the old labels are removed. So after the migration a request with both old labels also has no priority, and the requirement is met in substance. Using the requirement's own wording would still be clearer.",
+    "followup": "note",
+    "todo": "**Problem:** `core/docs/UPDATING.md:211` says \"every open request without a priority\". It does not clearly include a request that had both `priority:high` and `priority:low`, which also goes to the ranking agent (line 204, TO_RANK in `core/bin/priority-migration.sh`).\n\n**Suggested work:** Use the wording of FR-PRIOMIG-019, \"every open request that needs the ranking agent (no priority label, or both old ones)\"."
+  },
+  {
+    "id": "R1-02",
+    "blocking": true,
+    "fix": "tests",
+    "reason": "TC-005 says that every mention of the ranking agent in the workflow must be negated (`cannot`, `does not`, `not`). But NEGATED at tests/priority-migration-docs.test.sh:45 also accepts `local`, `locally`, `instead`, `unlike` and `without`. So a wrong sentence like 'Unlike a local update, the factory-update workflow runs the ranking agent' passes, and the planted POSITIVE sentence contains none of these words. The test does not prove the negative case.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "tests/priority-migration.test.sh:798 repeats the negation regex NEG_RUN from tests/priority-migration-docs.test.sh:44. This is a deliberate check of TC-012 on the UPDATING.md that the release ships, not on the repository copy. It is duplication, not a defect.",
+    "followup": "note",
+    "todo": "**Problem:** `tests/priority-migration.test.sh:798` repeats the negation regex NEG_RUN of `tests/priority-migration-docs.test.sh:44`, so a change to the wording rules has to be made in both files.\n\n**Suggested work:** Share the regex through a small helper sourced by both tests, or keep the prose check in the docs test only and let TC-012 check only the behaviour and that the shipped file matches the repository copy."
+  },
+  {
+    "id": "R1-04",
+    "blocking": false,
+    "reason": "FR-PRIOMIG-020 says the 1.2.0 entry is not rewritten, and TC-010 asks for it to be byte-identical. The heredoc is the only check when the checkout has no base branch (tests/priority-migration-docs.test.sh:191-192), so it proves the case the spec states. The reviewer's suggestion would weaken it.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-05",
+    "blocking": false,
+    "reason": "This is the same weakness as R1-02: NEGATED treats `local` and `instead` as negations. The fix for R1-02 narrows or replaces this regex, so it already deals with this finding.",
+    "followup": "none"
+  }
+]

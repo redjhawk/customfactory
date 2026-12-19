@@ -1,0 +1,42 @@
+[
+  {
+    "file": "core/docs/UPDATING.md",
+    "line": 211,
+    "category": "spec",
+    "body": "FR-PRIOMIG-019 says the section must state that, in the workflow, \"every open owner request that needs the ranking agent is listed `no priority`\". The new paragraph narrows this to \"every open request without a priority\". But the bullet on line 204 and `core/bin/priority-migration.sh` (TO_RANK) also send a request that carries both `priority:high` and `priority:low` to the ranking agent. In the workflow that request also ends up `no priority`, and an owner reading \"without a priority\" may not expect it. Suggested fix: write \"every open request the ranking agent should rank (no priority label, or both old ones)\", or use the requirement's wording \"every open request that needs the ranking agent\".",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "tests/priority-migration-docs.test.sh",
+    "line": 44,
+    "category": "test",
+    "body": "TC-005 must prove that \"no sentence says or suggests that the workflow gives requests a priority\". NEGATED counts any sentence containing `local`, `locally`, `instead` or `unlike` as negated. So a wrong sentence such as \"Unlike a local update, the factory-update workflow runs the ranking agent\" or \"In the workflow the ranking agent gives the priorities instead\" passes the check, and the planted-sentence test only plants a sentence that has none of these words. Suggested fix: count a sentence as negated only when a negation (`not`, `cannot`, `never`, `neither`/`nor`, `n't`) applies to the run, for example by requiring NEG_RUN, or `neither ... nor` with `claude`. Also add a planted positive sentence that contains `local` or `instead`.",
+    "axis": "spec",
+    "id": "R1-02"
+  },
+  {
+    "file": "tests/priority-migration.test.sh",
+    "line": 798,
+    "category": "simplify",
+    "body": "The negation regex (cannot|can not|can't|does not run|...) duplicates NEG_RUN of tests/priority-migration-docs.test.sh:44, and the check duplicates TC-001/TC-003 of that file on the same UPDATING.md wording. Two files will have to change together if the wording rules change (shotgun surgery). Keep one copy of the prose check (the docs test) and let this file check only the behaviour (#11 listed `no priority`, no MoSCoW label), or share the regex.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "tests/priority-migration-docs.test.sh",
+    "line": 162,
+    "category": "test",
+    "body": "TC-010 pins the whole 1.2.0 entry byte for byte as a heredoc, plus a diff of every entry from 1.2.4 down against main. This copies the released text into the test and is coupled to prose, not to the behaviour; a legitimate typo fix in an old entry fails it. Consider checking only that the entries below the new one are unchanged against the base (the git show comparison already does it) and drop the heredoc.",
+    "axis": "standards",
+    "id": "R1-04"
+  },
+  {
+    "file": "tests/priority-migration-docs.test.sh",
+    "line": 45,
+    "category": "readability",
+    "body": "NEGATED is a keyword heuristic (not|never|instead|local|locally|...) applied to find sentences that wrongly say the workflow ranks; `local`/`instead` count as negations, so a positive sentence containing them passes. The check is fragile and its intent is not obvious from the name. Rename to something like NEGATION_OR_ALTERNATIVE_WORDS and comment why local/instead are accepted, or narrow the regex.",
+    "axis": "standards",
+    "id": "R1-05"
+  }
+]

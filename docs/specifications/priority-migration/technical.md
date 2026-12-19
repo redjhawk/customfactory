@@ -52,7 +52,7 @@ Steps, in this order:
 - Rerun safety: priorities (a request with one MoSCoW label is kept), `ai-dev` (none left), AI requests (the `Work: #n` check) are idempotent.
 - Compatibility: the script needs `gh` and `jq`, which the factory already requires.
 
-### Recognising an earlier AI request (#158, FR-PRIOMIG-019)
+### Recognising an earlier AI request (#158, FR-PRIOMIG-021)
 
 Reason: step 5 recognises an AI request only by its `Work: #<n>` body line, which the migration writes in a later edit that can fail; with the sub-issue link also failing (`in_open_request` false), a rerun opens a second AI request (FR-PRIOMIG-009).
 
@@ -104,11 +104,51 @@ TC-025 relies on `update.sh` failing before the installer runs, so no migration 
 - **TS-PRIOMIG-006** (notice, `--summary`, `--dry-run`): FR-PRIOMIG-012, 014.
 - **TS-PRIOMIG-007** (failure flows; never an exit code): FR-PRIOMIG-015, 017.
 - **TS-PRIOMIG-008** (documentation, changelog, version): FR-PRIOMIG-018.
-- **TS-PRIOMIG-009** (`holder()` recognises an AI request by its creation text as well as `Work: #<n>`; exact number boundary): FR-PRIOMIG-019, FR-PRIOMIG-009.
+- **TS-PRIOMIG-011** (`holder()` recognises an AI request by its creation text as well as `Work: #<n>`; exact number boundary): FR-PRIOMIG-019, FR-PRIOMIG-009.
 
 Files for #158: `core/bin/priority-migration.sh` (`holder`, shared creation-text constant used by `open_for`), `tests/priority-migration.test.sh`, `CHANGELOG.md` (entry under the next release). `core/docs/UPDATING.md` and `lib.sh`: not changed.
 
+## Change #157: the update workflow cannot run the ranking agent
+
+Functional: FR-PRIOMIG-019, FR-PRIOMIG-020, UC-PRIOMIG-010. Documentation only.
+
+### Tiers
+
+- **Bash scripts, supervisor, prompts, skills**: not affected. `core/bin/priority-migration.sh` already ends with `no priority` for requests when the agent cannot run; that outcome is what the documentation now explains.
+- **Workflow templates**: not affected. `templates/github/workflows/factory-update.yml` gets no `claude` install step or token (out of scope, FR-PRIOMIG non-goal). A later migration that needs an agent in the workflow is a separate issue.
+- **Persistence, API contract, components**: not affected. One component, no contract file.
+- **Documentation**: affected, below.
+
+### Design
+
+- `core/docs/UPDATING.md`, section `## From 1.1 to 1.2: migration to request priorities`: add a short paragraph (inside the section, after the existing paragraph about the ranking agent) saying, in this order: (1) the `factory-update` workflow cannot run the ranking agent (it installs neither `claude` nor its token); (2) so in a project updated by the workflow, every open request without a priority stays without a MoSCoW label and is listed `no priority`; this is expected; (3) to have the requests ranked, run `factory update` locally with `claude` signed in before merging the update pull request; (4) otherwise label each request listed `no priority` by hand with one MoSCoW label (the existing `gh issue edit` commands); (5) after the merge the migration does not run again, so only labelling by hand remains. Every mention of the agent in the workflow is negated. Existing text of the section is kept; `priority:high` / `priority:low` stay named only in this section.
+- `CHANGELOG.md`: new entry `## 1.2.5 — 2026-12-15` above 1.2.4 with `### Changes` (one line: UPDATING.md and upgrade notes explain that the workflow cannot rank) and `### Upgrade notes` saying the same as the section in short form: in the `factory-update` workflow the ranking agent does not run and requests without a priority are listed `no priority`; run `factory update` locally with `claude` signed in before merging the update, or label those requests by hand. The 1.2.0 entry and all others stay byte-identical.
+- `core/VERSION`: `1.2.5` (the new entry's version; a release is cut from `core/VERSION` and the changelog).
+- Errors, concurrency, compatibility, migrations: none; no data at risk, nothing hard to undo.
+
+### Files to change
+
+- `core/docs/UPDATING.md`
+- `CHANGELOG.md`
+- `core/VERSION`
+- Tests: `tests/priority-migration-docs.test.sh` (new), `tests/priority-migration.test.sh` (one added case).
+- `tests/static.test.sh` and the version checks of existing tests must keep passing with 1.2.5 (they check "at least" versions, see 1.2.3).
+
+### Test files per test case
+
+| TC | File |
+|---|---|
+| TC-001 to TC-011 | `tests/priority-migration-docs.test.sh` (greps on the section extracted by heading up to the next `## `, and on the first changelog entry; case-insensitive; TC-006 and TC-010 compare with `git show main:<file>` when `main` is available in the checkout, else with the literal lines kept in the test) |
+| TC-012 | `tests/priority-migration.test.sh` (release tarball built from the repository, install at 1.1.0, real `factory update`, stub `gh`, no `claude`) |
+
+### Technical IDs
+
+- **TS-PRIOMIG-009** (UPDATING.md section: workflow cannot rank, `no priority` expected, local update or hand labelling, nothing after the merge): FR-PRIOMIG-019.
+- **TS-PRIOMIG-010** (CHANGELOG 1.2.5 upgrade notes, `core/VERSION`, 1.2.0 entry untouched): FR-PRIOMIG-020.
+
 ## Manual follow-ups
+
+- Optional, not done: install `claude` and pass its token in `templates/github/workflows/factory-update.yml` so that later migrations can use an agent in the workflow (#157 suggestion). Needs a token secret decision by the owner.
 
 - `factory update` of 1.1.0 uses the installed `update.sh`, so the notice appears under "What the installer did" of the summary, not as its own section. Later updates can lift it into the summary body; not needed now.
 - A project that updates by hand with `install.sh` directly gets the same migration (same trigger).

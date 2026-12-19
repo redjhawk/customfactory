@@ -520,13 +520,24 @@ priority_for_kind() {
   if [ "$1" = bug ]; then echo should; else echo could; fi
 }
 
+# priority_label_missing <must|should|could>: 0 only when the repository's labels were read and priority:<x> is not
+# among them. Labels that cannot be read count as existing. --search is a substring match, hence the exact grep.
+priority_label_missing() {
+  local names
+  names=$(gh label list --search "priority:$1" --limit 100 --json name -q '.[].name' 2>/dev/null) || return 1
+  ! grep -qxF "priority:$1" <<<"$names"
+}
+
 # open_ai_request <priority> <rule> <why> <title>: opens an AI request for one piece of the factory's own work and
 # prints its URL; returns 1 when it cannot be opened. The body records the priority the factory gave in a marker, so
-# the supervisor tells it from the owner's. A label that cannot be created is left out (the owner sees no priority).
+# the supervisor tells it from the owner's. The issue is created once; the priority label is left out only when the
+# labels were read and it is missing (it could not be created), never as a retry after a failed creation.
 open_ai_request() {
-  local priority=$1 rule=$2 why=$3 title=$4 body url
+  local priority=$1 rule=$2 why=$3 title=$4 body url label_args
   ensure_type_label "$TYPE_AI_REQUEST"
   ensure_priority_label "$priority"
+  label_args=(--label "$TYPE_AI_REQUEST")
+  priority_label_missing "$priority" || label_args+=(--label "priority:$priority")
   body="The agent factory opened this AI request for work of its own: $why.
 
 Its work is its \`$TYPE_TECHNICAL\` sub-issue, which the factory develops; the factory never develops this issue itself.
@@ -534,8 +545,7 @@ Its work is its \`$TYPE_TECHNICAL\` sub-issue, which the factory develops; the f
 **Priority:** \`priority:$priority\`, given by the factory because $rule. The owner may change or remove the priority label: the factory never changes it again. At the same priority, the owner's requests go before AI requests; a base bug goes before everything.
 
 <!-- factory-priority: $priority -->"
-  url=$(gh issue create --title "$title" --label "$TYPE_AI_REQUEST" --label "priority:$priority" --body "$body" 2>&1) ||
-    url=$(gh issue create --title "$title" --label "$TYPE_AI_REQUEST" --body "$body" 2>&1) || { printf '%s\n' "$url"; return 1; }
+  url=$(gh issue create --title "$title" "${label_args[@]}" --body "$body" 2>&1) || { printf '%s\n' "$url"; return 1; }
   printf '%s\n' "$url"
 }
 

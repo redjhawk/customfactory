@@ -14,6 +14,8 @@ Specification: `docs/specifications/ai-requests/functional.md`
 - [UC-AIREQ-008](ai-requests/UC-AIREQ-008-rerun-reuses-the-ai-request-of-a-failed-base-bug.md): a rerun reuses the AI request of a base bug whose creation failed (FR-AIREQ-005, 018, 019)
 - [UC-AIREQ-009](ai-requests/UC-AIREQ-009-base-bug-is-linked-before-the-run-can-stop.md): a base bug is linked to its AI request before the run can stop (FR-AIREQ-003, 005, 011, 020)
 - [UC-AIREQ-010](ai-requests/UC-AIREQ-010-later-release-does-not-break-the-release-check.md): a later release does not break the release check of the base bug link (FR-AIREQ-021)
+- [UC-AIREQ-011](ai-requests/UC-AIREQ-011-failed-creation-of-an-ai-request-is-not-retried.md): a failed creation of an AI request is not retried (FR-AIREQ-022, 023)
+- [UC-AIREQ-012](ai-requests/UC-AIREQ-012-ai-request-is-opened-without-a-missing-priority-label.md): an AI request is opened without a priority label that does not exist (FR-AIREQ-022, 023)
 
 ## Testing rules
 
@@ -130,7 +132,8 @@ Specification: `docs/specifications/priority-migration/functional.md`
 - [UC-PRIOMIG-007](priority-migration/UC-PRIOMIG-007-migration-cannot-run-or-a-change-is-refused.md): GitHub cannot be read or a change is refused (FR-PRIOMIG-015, 017)
 - [UC-PRIOMIG-008](priority-migration/UC-PRIOMIG-008-later-updates-and-repeated-updates.md): later and repeated updates migrate nothing twice (FR-PRIOMIG-001, 009, 012)
 - [UC-PRIOMIG-009](priority-migration/UC-PRIOMIG-009-learn-the-migration-from-the-documentation.md): learn the migration from the documentation (FR-PRIOMIG-018)
-- [UC-PRIOMIG-010](priority-migration/UC-PRIOMIG-010-earlier-ai-request-is-recognised-without-later-edits.md): an earlier AI request is recognised even when its later edits failed (FR-PRIOMIG-009, 012, 019)
+- [UC-PRIOMIG-010](priority-migration/UC-PRIOMIG-010-update-workflow-cannot-rank-requests.md): the update workflow cannot rank requests, and the documentation says what to do (FR-PRIOMIG-005, 016, 019, 020)
+- [UC-PRIOMIG-011](priority-migration/UC-PRIOMIG-011-earlier-ai-request-is-recognised-without-later-edits.md): an earlier AI request is recognised even when its later edits failed (FR-PRIOMIG-009, 012, 021)
 
 ## Setup
 

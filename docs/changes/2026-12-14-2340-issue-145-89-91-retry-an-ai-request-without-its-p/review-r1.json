@@ -1,0 +1,42 @@
+[
+  {
+    "file": "tests/ai-requests.test.sh",
+    "line": 1329,
+    "category": "test",
+    "body": "FR-AIREQ-023: \"`CHANGELOG.md` has an entry for the fix.\" TC-011 takes only the top `## ` section of CHANGELOG.md (`awk '/^## / {if (on) exit; on = 1} on'`) and greps it for 'no longer retried without its priority label'. The next release puts its own section above `## 1.2.5`, and then this test fails even though the entry is still there. FR-AIREQ-021 / #161 was opened to fix this exact problem for the 1.2.2 check (\"never require ... pass unchanged when a later release sets core/VERSION above ... with a matching CHANGELOG.md section\"), so this brings that regression back. Suggested fix: look for the phrase in the `## 1.2.5` section, or anywhere in CHANGELOG.md, and do not tie it to the top section, in the same way as the #161 `release_problems` check. The test file is locked, so TC-011 in testcases.md also needs changing (it says \"in the top section only\").",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "core/bin/lib.sh",
+    "line": 540,
+    "category": "readability",
+    "body": "`priority_label_missing \"$priority\" || label_args+=(...)` reads inverted: the label is added when the function fails, and the function's return 1 means both 'label exists' and 'labels unreadable'. A name such as `priority_label_known_missing`, or an explicit `if priority_label_missing ...; then :; else ...` form, would show the intent. Nit: ensure_priority_label already reads or creates the label, so the extra `gh label list` call repeats that lookup. Consider having ensure_priority_label report whether the label exists.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "tests/ai-requests.test.sh",
+    "line": 1331,
+    "category": "test",
+    "body": "TC-011 greps CHANGELOG.md for an exact phrase ('no longer retried without its priority label'). That ties the test to the wording of the prose, not to behaviour, and it breaks when the entry is reworded or a later release becomes the top section. See factory-testing-rules. Drop it, or check only that the top section is the version in core/VERSION.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "tests/ai-requests.test.sh",
+    "line": 1174,
+    "category": "test",
+    "body": "Most new cases verify through a side channel: they assert on the recorded `gh issue create` argument lines (ai_creates, creates_are, with_priority), a view of how the code calls gh. Where the outcome can be observed in the fake GitHub state (issues opened, their labels, the count), assert on that. TC-002 and TC-010 already do. The calls log is acceptable for 'exactly one creation'. The regexes that parse `--label`/`-l` forms duplicate the fake's own argument parsing.",
+    "axis": "standards",
+    "id": "R1-04"
+  },
+  {
+    "file": "tests/ai-requests.test.sh",
+    "line": 1318,
+    "category": "nit",
+    "body": "Two cases both carry the ID 'TC-010' and differ only in the rerun precondition. Give the second its own ID, or fold both under one named case, so a failure can be traced to one test case.",
+    "axis": "standards",
+    "id": "R1-05"
+  }
+]

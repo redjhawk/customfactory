@@ -31,7 +31,9 @@ G() { git -c user.name=t -c user.email=t@t "$@"; }
 # issue labelled type:ai-request), refuse-create-work (creating any other issue), refuse-create-work-once (the next
 # creation of any other issue only), refuse-view-<n> (reading issue n), refuse-label-create, refuse-link (sub-issue
 # links), refuse-writes-after-link (every write, an issue or label write or an API call other than GET, once a sub-issue
-# link was made: the first write that follows the link fails).
+# link was made: the first write that follows the link fails), refuse-label-list (reading the repository's labels,
+# by gh label list or gh api .../labels/<name>). The file fail-after-create-ai makes the creation of an issue labelled
+# type:ai-request create it, then exit non-zero (a timeout after GitHub created it).
 cat >"$BIN/gh" <<'EOF'
 #!/usr/bin/env bash
 S=$FAKE_GH
@@ -85,6 +87,12 @@ if [ "$1" = api ]; then
   out='{}'
   path=${path%%\?*}
   if [ "$path" = user ]; then out='{"login": "owner"}'
+  elif [[ $path =~ /labels/([^/]+)$ ]]; then
+    refused label-list && fail 'gh: error connecting to api.github.com'
+    lname=${BASH_REMATCH[1]//%3A/:}
+    lname=${lname//%3a/:}
+    label_exists "$lname" || fail 'gh: Not Found (HTTP 404)'
+    out=$(jq -c --arg n "$lname" '.[] | select(.name == $n) | {name, color, description}' "$L")
   elif [[ $path =~ issues/([0-9]+)/parent$ ]]; then
     n=${BASH_REMATCH[1]}
     par=$(jq --argjson n "$n" '[.[] | select(.number == $n) | .parent][0] // empty' "$I")
@@ -129,7 +137,7 @@ sub="$1 $2"
 shift 2
 num=""
 if [[ ${1:-} =~ ^[0-9]+$ ]]; then num=$1; shift; fi
-title="" body="" has_body=0 jsonf="" filter="" state=open labels=() removes=() name="${num:-}" color="" desc="" force=0
+title="" body="" has_body=0 jsonf="" filter="" state=open labels=() removes=() name="${num:-}" color="" desc="" force=0 search=""
 if [ "$sub" = "label create" ]; then name=$1; shift; fi
 while [ $# -gt 0 ]; do
   case $1 in
@@ -144,6 +152,7 @@ while [ $# -gt 0 ]; do
     -c|--color) color=$2; shift ;;
     -d|--description) desc=$2; shift ;;
     -f|--force) force=1 ;;
+    -S|--search) search=$2; shift ;;
     -R|--repo|-L|--limit|--comment|--workflow|--head|--base|--match-head-commit) shift ;;
   esac
   shift
@@ -153,6 +162,10 @@ check_labels() { local l; for l in "$@"; do label_exists "$l" || fail "could not
 
 case $sub in
   "repo view") if [ -n "$filter" ]; then echo o/r; else echo '{"nameWithOwner": "o/r"}'; fi ;;
+  "label list") # --search is a substring match, as on GitHub
+    refused label-list && fail 'gh: error connecting to api.github.com'
+    jq -c --arg s "$search" '[.[] | select(.name | ascii_downcase | contains($s | ascii_downcase)) | {name, color, description}]' "$L" |
+      pick "$jsonf" "$filter" ;;
   "label create")
     refused label-create && fail 'gh: Resource not accessible by integration (HTTP 403)'
     if label_exists "$name"; then
@@ -162,7 +175,8 @@ case $sub in
       jq --arg n "$name" --arg c "$color" --arg d "$desc" '. + [{name: $n, color: $c, description: $d}]' "$L" >"$L.tmp" && mv "$L.tmp" "$L"
     fi ;;
   "issue create")
-    if printf '%s\n' "${labels[@]}" | grep -qx 'type:ai-request'; then refused create-ai && fail 'gh: HTTP 502 (refused by the test)'
+    ai=0
+    if printf '%s\n' "${labels[@]}" | grep -qx 'type:ai-request'; then ai=1; refused create-ai && fail 'gh: HTTP 502 (refused by the test)'
     else
       refused create-work && fail 'gh: HTTP 502 (refused by the test)'
       refused create-work-once && { rm -f "$S/refuse-create-work-once"; fail 'gh: HTTP 502 (refused once by the test)'; }
@@ -171,6 +185,7 @@ case $sub in
     n=$(cat "$S/next" 2>/dev/null || echo 200); echo $((n + 1)) >"$S/next"
     put --argjson n "$n" --arg t "$title" --arg b "$body" --argjson l "$(labels_json "${labels[@]}")" --arg at "$(now)" \
       '. + [{number: $n, title: $t, body: $b, labels: $l, state: "OPEN", parent: null, author: "owner", createdAt: $at, comments: []}]'
+    [ "$ai" = 0 ] || [ ! -e "$S/fail-after-create-ai" ] || fail 'gh: HTTP 504 (timeout after the issue was created, by the test)'
     echo "https://github.com/o/r/issues/$n" ;;
   "issue edit")
     exists "$num" || fail "could not resolve to an issue with the number of $num"
@@ -1154,6 +1169,169 @@ add is "parent of the base bug #201" "$(parent_of 201)" "-"
 add is "the stop marker on #148" "$(waits_on 148 | jq -r '"\(.reason) \(.waiting_on)"' 2>/dev/null)" "base-bug 201"
 add has "the labels of #148" "$(labels_of 148)" 'factory:waiting'
 expect "#144 TC-005 when the link is refused, the failure is logged, #201 says Part of #200 and the run of #148 still stops waiting for it" "$p"
+
+echo "#145: an AI request is created once, without its priority label only when the label is missing"
+ai_creates() { # the calls that create an AI request, one per line
+  grep -E '^issue create ' "$GH/calls" | grep -E -- '(--label|-l) ([^ ]*,)?type:ai-request(,| |$)'
+}
+creates_are() { # creates_are <n>: exactly n calls create an AI request
+  local c
+  c=$(ai_creates | grep -c .)
+  [ "$c" = "$1" ] || printf '%s calls create an AI request, expected %s:\n%s\n' "$c" "$1" "$(ai_creates)"
+}
+with_priority() { # with_priority <priority>: every AI request creation carries priority:<priority>
+  local line
+  while IFS= read -r line; do
+    grep -qE -- "(--label|-l) ([^ ]*,)?priority:$1(,| |\$)" <<<"$line" || printf 'an AI request creation without priority:%s:\n%s\n' "$1" "$line"
+  done < <(ai_creates)
+}
+without_priority() { # no AI request creation carries a priority label
+  local w
+  w=$(ai_creates | grep -E -- '(--label|-l) ([^ ]*,)?priority:')
+  [ -z "$w" ] || printf 'an AI request creation with a priority label:\n%s\n' "$w"
+}
+failed() { [ "$(cat "$GH/rc")" != 0 ] || { echo "open_ai_request returned success:"; cat "$GH/out"; }; }
+no_number() { hasnt "the output of open_ai_request" "$(cat "$GH/out")" 'issues/[0-9]+'; }
+open_ai() { fx 140 open_ai_request "$1" "the test asks" "a test needs it" "[#67] Fix X"; } # open_ai <priority>
+
+new_github
+gh_labels type:ai-request priority:should
+touch "$GH/refuse-create-ai"
+open_ai should
+p=""
+add failed
+add no_number
+add creates_are 1
+add with_priority should
+expect "#145 TC-001 with priority:should present and the creation failing, open_ai_request fails, outputs no number and creates once, with priority:should" "$p"
+
+new_github
+gh_labels type:ai-request priority:should
+touch "$GH/fail-after-create-ai"
+open_ai should
+p=""
+add creates_are 1
+add with_priority should
+add is "issues opened (number, labels, parent)" "$(opened | tr '\n' ' ')" "200 priority:should,type:ai-request - "
+expect "#145 TC-002 when GitHub creates #200 and then fails, no second creation is made: #200 with priority:should is the only issue" "$p"
+
+missing_could() { # priority:could missing and impossible to create, the labels readable
+  new_github
+  gh_labels type:ai-request
+  touch "$GH/refuse-label-create"
+}
+missing_could
+open_ai could
+p=""
+add ran_ok
+add creates_are 1
+add without_priority
+add has "the output of open_ai_request" "$(cat "$GH/out")" 'issues/200$'
+add is "labels of AI request #200" "$(labels_of 200)" "type:ai-request"
+expect "#145 TC-003 with priority:could missing, uncreatable and the labels readable, the AI request #200 is created once, labelled type:ai-request only" "$p"
+open_ai could
+p=""
+add ran_ok
+add creates_are 2
+add is "AI requests" "$(ai_requests)" "200 201"
+expect "#145 TC-003 a second call in the same state creates once more, no retry: two creations for two AI requests" "$p"
+
+missing_could
+touch "$GH/refuse-create-ai"
+open_ai could
+p=""
+add failed
+add no_number
+add creates_are 1
+expect "#145 TC-004 with priority:could missing and the creation failing, open_ai_request fails after a single creation" "$p"
+
+new_github
+gh_labels type:ai-request
+touch "$GH/refuse-label-create" "$GH/refuse-label-list"
+open_ai should
+p=""
+add creates_are 1
+add with_priority should
+expect "#145 TC-005 when the labels cannot be read, priority:should counts as existing: one creation carrying priority:should" "$p"
+
+new_github
+gh_labels type:ai-request priority:should
+touch "$GH/refuse-label-list" "$GH/refuse-create-ai"
+open_ai should
+p=""
+add failed
+add creates_are 1
+expect "#145 TC-006 with the labels unreadable and the creation failing, open_ai_request fails after a single creation" "$p"
+
+new_github
+gh_labels type:ai-request priority:must
+echo 207 >"$GH/next"
+open_ai must
+p=""
+add ran_ok
+add creates_are 1
+add has "the output of open_ai_request" "$(cat "$GH/out")" 'issues/207$'
+add is "labels of AI request #207" "$(labels_of 207)" "priority:must,type:ai-request"
+expect "#145 TC-007 with priority:must present, the AI request #207 is created once with priority:must and type:ai-request, and its URL is output" "$p"
+
+new_github
+gh_labels type:ai-request priority:must
+gh_issue 140 type:use-case,factory:implement
+touch "$GH/refuse-create-ai"
+base_bug 140
+p=""
+[ "$(cat "$GH/rc")" != 0 ] || p+="the run went on although the AI request could not be opened"$'\n'
+add has "the run's output" "$(cat "$GH/out")" 'could not open the AI request|AI request could not be opened'
+add creates_are 1
+add is "issues opened" "$(created)" 0
+expect "#145 TC-008 when the AI request of a base bug fails with priority:must present, the run stops saying so after one creation and opens no base bug" "$p"
+
+new_github
+gh_labels type:ai-request priority:should
+gh_issue 67 bug
+touch "$GH/refuse-create-ai"
+followup 67 '{"id": "R1-01", "title": "Fix X", "kind": "bug"}'
+p=""
+add ran_ok
+add creates_are 1
+add is "issues opened" "$(created)" 0
+add has "followups.md" "$(cat "$GH/change/followups.md")" '^Issue creation failed:'
+expect "#145 TC-009 when the AI request of a follow-up fails with priority:should present, one creation, the failure is recorded, no work is opened and the run goes on" "$p"
+
+new_github
+gh_labels type:ai-request priority:must
+gh_issue 140 type:use-case,factory:implement
+touch "$GH/fail-after-create-ai"
+base_bug 140
+rm -f "$GH/fail-after-create-ai"
+base_bug 140
+p=""
+add ran_ok
+add is "AI requests" "$(ai_requests)" "200"
+add is "issues opened (number, labels, parent)" "$(opened | tr '\n' ' ')" "200 priority:must,type:ai-request - 201 base-bug,type:technical 200 "
+add stopped_waiting_on 201
+expect "#145 TC-010 after GitHub created AI request #200 and then failed, the rerun reuses empty #200 for base bug #201, no second AI request" "$p"
+
+new_github
+gh_labels type:ai-request priority:must
+gh_issue 140 type:use-case,factory:implement
+touch "$GH/refuse-create-ai"
+base_bug 140
+rm -f "$GH/refuse-create-ai"
+base_bug 140
+p=""
+add ran_ok
+add is "issues opened (number, labels, parent)" "$(opened | tr '\n' ' ')" "200 priority:must,type:ai-request - 201 base-bug,type:technical 200 "
+add stopped_waiting_on 201
+expect "#145 TC-010 after a failed creation left no AI request, the rerun opens one AI request #200 with priority:must holding base bug #201" "$p"
+
+# The entry belongs to a release after 1.2.4 (the base of #145): any section above "## 1.2.4",
+# so later releases that add their own sections on top keep passing.
+after_124=$(awk '/^## 1\.2\.4( |$)/ {exit} /^## / {on = 1} on' CHANGELOG.md)
+p=""
+grep -qiF 'no longer retried without its priority label' <<<"$after_124" ||
+  p="no section above 1.2.4 in CHANGELOG.md says the AI request creation is no longer retried without its priority label"
+expect "#145 TC-011 a CHANGELOG.md section above 1.2.4 says the creation of an AI request is no longer retried without its priority label" "$p"
 
 echo "documentation"
 # doc_problems <file> <text>: what the text lacks of the AI request rules

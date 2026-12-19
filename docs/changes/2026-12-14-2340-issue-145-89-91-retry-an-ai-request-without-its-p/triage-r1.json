@@ -1,0 +1,37 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": true,
+    "fix": "tests",
+    "reason": "Confirmed: tests/ai-requests.test.sh:1329 greps only the top `## ` section of CHANGELOG.md, now `## 1.2.5`. The next release adds a section above it and TC-011 fails although the entry is still there. FR-AIREQ-021 (#161) removed exactly this kind of release-pinned check, so this test will break the suite on the next release.",
+    "followup": "none",
+    "todo": "Check the phrase in the `## 1.2.5` section (or anywhere in CHANGELOG.md), not the top section, like `release_problems` of #161. Update TC-011 in testcases.md, which says \"in the top section only\"."
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "The behaviour is correct (core/bin/lib.sh:540: the label is added unless it is known to be missing, and unreadable labels count as existing, as FR-AIREQ-022 says). The inverted reading and the extra `gh label list` call are a matter of readability and cost one API call.",
+    "followup": "note",
+    "todo": "**Problem:** `priority_label_missing \"$priority\" || label_args+=(...)` in `core/bin/lib.sh:540` reads inverted, and `ensure_priority_label` (line 500) already tries the label before a second `gh label list` lookup.\n\n**Suggested work:** rename the function to something like `priority_label_known_missing`, or use an explicit `if`. Consider letting `ensure_priority_label` report whether the label exists, which saves the extra call."
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "The top-section part is covered by R1-01. The literal phrase is a choice that TC-011 in testcases.md writes down (\"checked against a literal phrase fixed by the test\"), so it is the specified test case and not a defect.",
+    "followup": "note",
+    "todo": "**Problem:** TC-011 (`tests/ai-requests.test.sh:1331`) ties the CHANGELOG check to the exact wording 'no longer retried without its priority label'.\n\n**Suggested work:** when changelog checks are next revised, consider a looser match (for example a few key words in the release's section) so that rewording the entry does not break the test."
+  },
+  {
+    "id": "R1-04",
+    "blocking": false,
+    "reason": "The calls log is the only way to observe the number of creation attempts and the labels of a creation that failed (TC-001, TC-004, TC-006 leave no issue in the fake state). Where an issue exists, the cases also assert on the fake state (labels_of, opened, ai_requests in TC-002, TC-003, TC-007, TC-010). The cases prove what they claim.",
+    "followup": "note",
+    "todo": "**Problem:** the #145 helpers `ai_creates`/`with_priority`/`without_priority` (`tests/ai-requests.test.sh:1174-1192`) parse `--label`/`-l` from the recorded gh calls, which repeats the fake's own argument parsing.\n\n**Suggested work:** have the fake gh record the labels of each create attempt (successful or not) in a structured file, and assert on that file."
+  },
+  {
+    "id": "R1-05",
+    "blocking": false,
+    "reason": "TC-010 in testcases.md defines both preconditions as one case (\"TC-008's failure left no AI request; or an empty AI request exists\"). The two tests are its two branches, and their expect messages tell them apart, so a failure can still be traced.",
+    "followup": "none"
+  }
+]

@@ -36,6 +36,7 @@ Since #90, #91 and #92 the supervisor launches only the use cases of a request w
 - Loose issues are listed, never converted, relabelled or commented on.
 - Pull requests: never changed.
 - Updates from a version that already is the migration release or later: no priority migration.
+- Running the ranking agent in the `factory-update` workflow (installing `claude` or giving it a token there): not done (#157); the documentation says what to do instead (FR-PRIOMIG-019, FR-PRIOMIG-020).
 
 ## Behaviour
 
@@ -102,6 +103,13 @@ The notice, in the printed output and the `--summary` file, has a section `## Mi
 - **An AI request is opened but its work cannot be linked as its sub-issue**: listed as failed; the AI request's body still names its work.
 - A migration failure never makes `factory update` exit with an error, and never stops the update pull request from being opened.
 
+### The ranking agent in the `factory-update` workflow (#157)
+
+The `factory-update` workflow has no ranking agent (it installs neither `claude` nor its credentials). When the migration runs there, every open owner request that needs the ranking agent is listed `no priority` and keeps no MoSCoW label: this is the expected result of that path, not a fault. The documentation tells the owner so, and gives the two ways out:
+
+- run `factory update` locally, with `claude` installed and signed in, while the installed version on the base branch is still older than the migration release (that is, before merging the update pull request); the ranking agent then proposes the priorities;
+- or label each request listed `no priority` by hand with one MoSCoW label, which is the only way once the update pull request is merged (the migration does not run again, ADR 0007).
+
 ## Requirements
 
 - **FR-PRIOMIG-001**: `factory update` makes the priority migration only when the installed version is older than the migration release and the version it installs is the migration release or later; an update from the migration release or later makes no change on GitHub and its notice has no migration section.
@@ -122,7 +130,9 @@ The notice, in the printed output and the `--summary` file, has a section `## Mi
 - **FR-PRIOMIG-016**: When the ranking agent fails, the requests it should have labelled stay without a MoSCoW label and are listed `no priority` with the reason; the rest of the migration is done.
 - **FR-PRIOMIG-017**: A refused change on GitHub is listed as failed with its issue, the other changes are made, and `factory update` exits as it would without the migration.
 - **FR-PRIOMIG-018**: `core/docs/UPDATING.md` says what the update to the migration release changes on GitHub (priorities given, old priority labels replaced, `ai-dev` removed, AI requests opened, loose issues listed), what the owner should review afterwards, and how to do the migration by hand when it did not run; `CHANGELOG.md` has an entry for the change, with upgrade notes saying the same in short.
-- **FR-PRIOMIG-019**: An open AI request that a run of the migration opened for an issue is recognised by a later run as that issue's AI request from the body it was opened with, even when that run's edit naming the work in its body (`Work: #<n>`) and its sub-issue link both failed: the later run opens no AI request for the issue, changes neither issue, and lists `ai-request #<AI request> (<priority>) already holds #<n>`. An AI request opened for one issue is never recognised as the AI request of another issue whose number shares digits with it (for #76: not #7, not #760).
+- **FR-PRIOMIG-019**: The section "From 1.1 to 1.2" of `core/docs/UPDATING.md` says that the `factory-update` workflow cannot run the ranking agent, so that, when the migration runs there, every open owner request that needs the ranking agent is listed `no priority` and stays without a MoSCoW label, and that this is expected; it advises either running `factory update` locally with `claude` signed in before the update pull request is merged, or labelling by hand each request listed `no priority`, and says that after the merge only labelling by hand remains. It no longer suggests that the workflow gives these requests a priority.
+- **FR-PRIOMIG-020**: `CHANGELOG.md` has a new release entry whose upgrade notes say, in short, the same as FR-PRIOMIG-019: in the `factory-update` workflow the ranking agent does not run and requests without a priority are listed `no priority`; run `factory update` locally with `claude` signed in before merging the update, or label those requests by hand. The 1.2.0 entry is not rewritten.
+- **FR-PRIOMIG-021**: An open AI request that a run of the migration opened for an issue is recognised by a later run as that issue's AI request from the body it was opened with, even when that run's edit naming the work in its body (`Work: #<n>`) and its sub-issue link both failed: the later run opens no AI request for the issue, changes neither issue, and lists `ai-request #<AI request> (<priority>) already holds #<n>`. An AI request opened for one issue is never recognised as the AI request of another issue whose number shares digits with it (for #76: not #7, not #760).
 
 ## Acceptance criteria
 
@@ -139,3 +149,5 @@ The notice, in the printed output and the `--summary` file, has a section `## Mi
 - An update from the migration release to a later one → no change on GitHub, no migration section.
 - `factory update --dry-run` → nothing changes on GitHub, no agent runs, and the section lists `#11 priority to be proposed by the ranking agent`.
 - The ranking agent fails → #11 stays without a priority, listed `no priority: the ranking agent failed; label it by hand`; #10 is still migrated.
+- An owner reads "From 1.1 to 1.2" in `core/docs/UPDATING.md` → it says the `factory-update` workflow cannot run the ranking agent, that requests without a priority are then listed `no priority`, and to run `factory update` locally with `claude` signed in before merging, or to label them by hand.
+- An owner reads the newest release's upgrade notes in `CHANGELOG.md` → they say the same in short.

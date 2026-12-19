@@ -1,0 +1,3 @@
+2102747570c7f2d108f6c92eb5b24ccabca76d7aa55469b168537b5818cf3b1d  tests/ai-requests.test.sh
+05c917b532cfc9c0420fa1d778629d48dd3e6fab00f254153d29da2a68e42682  tests/priority-migration-docs.test.sh
+d58c2230b02cd677eeae3e1366d07bf74b4ae703b0b5ebc42eec17733e2ec6eb  tests/run.sh

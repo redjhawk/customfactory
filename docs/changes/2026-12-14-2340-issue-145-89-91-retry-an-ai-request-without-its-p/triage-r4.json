@@ -1,0 +1,18 @@
+[
+  {
+    "id": "R4-01",
+    "blocking": true,
+    "fix": "tests",
+    "reason": "Confirmed. CHANGELOG.md:5-7 keeps `### Upgrade notes` in 1.2.6, which breaks docs/RELEASING.md:30. It also makes the factory-update workflow hold a project already on 1.2.5 for a patch with nothing to do (install.test.sh:173-174). The developer cannot remove the section yet: locked tests/priority-migration-docs.test.sh:136 takes `new_entry` as the first entry above `## 1.2.4`, so TC-008/TC-009 need the newest entry to carry the 1.2.5 upgrade notes. The test must change first.",
+    "followup": "none",
+    "todo": "In tests/priority-migration-docs.test.sh:135-154, have `new_entry` read the `## 1.2.5` entry by its version instead of 'the first section above 1.2.4'. Make TC-007 check that entry's heading format and that its version is at most core/VERSION, rather than equal to it. TC-008/TC-009 then check the 1.2.5 upgrade notes. After that, the code side (R4-02) deletes CHANGELOG.md lines 5-8 so that 1.2.6 has only `### Changes`."
+  },
+  {
+    "id": "R4-02",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Same defect as R4-01, raised on the standards axis. CHANGELOG.md:5-7 keeps an Upgrade notes section in 1.2.6 that starts 'Nothing to do' and then repeats the 1.2.5 note, against docs/RELEASING.md:30. The CHANGELOG edit is a developer change, made once the test from R4-01 no longer requires the newest entry to hold the 1.2.5 notes.",
+    "followup": "none",
+    "todo": "Delete the `### Upgrade notes` heading and its bullet from the 1.2.6 entry (CHANGELOG.md:5-8) and keep only `### Changes`."
+  }
+]

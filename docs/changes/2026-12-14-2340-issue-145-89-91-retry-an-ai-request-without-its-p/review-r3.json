@@ -1,0 +1,10 @@
+[
+  {
+    "file": "CHANGELOG.md",
+    "line": 7,
+    "category": "spec",
+    "body": "docs/RELEASING.md: \"Leave out *Upgrade notes* when there is nothing to do. `factory update` shows every section between the installed and the new version.\" This change (create the AI request once, no retry without the priority label) asks nothing of a project. The `### Upgrade notes` added to 1.2.6 only repeats the 1.2.5 note, which belongs to #157 (the factory-update workflow cannot run the ranking agent). A project updating from before 1.2.5 therefore sees the same action twice, and the 1.2.6 entry claims an action for a change that needs none. Suggested fix: remove the `### Upgrade notes` section from 1.2.6 and keep only `### Changes`. The version step is correct: 1.2.5 on main to 1.2.6 is a patch for a fix, one step up.",
+    "axis": "spec",
+    "id": "R3-01"
+  }
+]
