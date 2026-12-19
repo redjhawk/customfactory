@@ -1,0 +1,9 @@
+[
+  {
+    "id": "R3-01",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Confirmed: CHANGELOG.md:5-7 adds an `### Upgrade notes` section to 1.2.6 that only repeats the 1.2.5 note (CHANGELOG.md:15-17, from #157), while this fix asks nothing of a project. docs/RELEASING.md:30 says to leave out Upgrade notes when there is nothing to do, and `factory update` shows every section to installed projects, so they would see a duplicate, misattributed action. Remove the `### Upgrade notes` section from the 1.2.6 entry and keep only `### Changes`; no test references 1.2.6.",
+    "followup": "none"
+  }
+]

@@ -2,7 +2,7 @@
 # #157 (FR-PRIOMIG-019, FR-PRIOMIG-020, TS-PRIOMIG-009, TS-PRIOMIG-010): the documentation of the priority migration
 # says that the factory-update workflow cannot run the ranking agent, that its requests without a priority are then
 # listed `no priority` (expected), and what the owner does instead. Static checks of core/docs/UPDATING.md (section
-# "From 1.1 to 1.2") and of the newest CHANGELOG.md entry. Offline.
+# "From 1.1 to 1.2") and of the CHANGELOG.md entry of its release, 1.2.5 (read by version). Offline.
 set -uo pipefail
 unset -v FACTORY_HOME
 
@@ -132,39 +132,52 @@ expect "TC-006 the section keeps its bullets, --dry-run, Review afterwards and g
 
 # ---- CHANGELOG.md (FR-PRIOMIG-020) ----
 echo "CHANGELOG.md (FR-PRIOMIG-020)"
-# new_entry: the first section above "## 1.2.4", heading included; empty when 1.2.4 is the newest.
-new_entry() { awk '/^## 1\.2\.4( |$)/ {exit} /^## / {n++} n == 1' CHANGELOG.md; }
-# upgrade_notes: the "### Upgrade notes" subsection of the new entry, without its heading.
-upgrade_notes() { new_entry | awk '/^### Upgrade notes[[:space:]]*$/ {on = 1; next} /^##/ {on = 0} on'; }
-ENTRY=$(new_entry)
-NOTES=$(upgrade_notes)
+# The release of #157 is 1.2.5. Its entry is read by version, so that later releases, with their own entries on top
+# (and no upgrade notes when there is nothing to do), keep passing.
+# entry_of <version> (stdin: a changelog): the section "## <version> …", heading included.
+entry_of() { awk -v h="## $1" '$0 == h || index($0, h " ") == 1 {on = 1; print; next} on && /^## / {exit} on'; }
+# upgrade_notes (stdin: an entry): its "### Upgrade notes" subsection, without its heading.
+upgrade_notes() { awk '/^### Upgrade notes[[:space:]]*$/ {on = 1; next} /^##/ {on = 0} on'; }
+ENTRY=$(entry_of 1.2.5 <CHANGELOG.md)
+NOTES=$(upgrade_notes <<<"$ENTRY")
 VERSION=$(tr -d '[:space:]' <core/VERSION)
 
-p=""
-heading=$(head -n 1 <<<"$ENTRY")
-if [ -z "$ENTRY" ]; then
-  p="CHANGELOG.md has no entry above ## 1.2.4"
-elif [[ ! $heading =~ ^##\ ([0-9]+\.[0-9]+\.[0-9]+)\ —\ [0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
-  p="the new entry's heading is not \"## <version> — <date>\": $heading"
-else
-  v=${BASH_REMATCH[1]}
-  [ "$v" != 1.2.4 ] && [ "$(printf '%s\n%s\n' "$v" 1.2.4 | sort -V | tail -n 1)" = "$v" ] || p+="the new entry's version $v is not above 1.2.4"$'\n'
-  [ "$v" = "$VERSION" ] || p+="the new entry's version $v is not core/VERSION ($VERSION)"$'\n'
-fi
-expect "TC-007 CHANGELOG.md has a new entry \"## <version> — <date>\" above 1.2.4, its version above 1.2.4 and equal to core/VERSION" "$p"
+# release_entry_problems <version in core/VERSION> (stdin: a changelog): what is wrong with its 1.2.5 entry.
+release_entry_problems() {
+  local entry heading
+  entry=$(entry_of 1.2.5)
+  heading=$(head -n 1 <<<"$entry")
+  if [ -z "$entry" ]; then
+    echo "CHANGELOG.md has no entry ## 1.2.5"
+  elif [[ ! $heading =~ ^##\ 1\.2\.5\ —\ [0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+    echo "the 1.2.5 entry's heading is not \"## 1.2.5 — <date>\": $heading"
+  fi
+  [[ $1 =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && [ "$(printf '%s\n%s\n' "$1" 1.2.5 | sort -V | head -n 1)" = 1.2.5 ] ||
+    echo "core/VERSION ($1) is not at least 1.2.5"
+}
+p=$(release_entry_problems "$VERSION" <CHANGELOG.md)
+CL_LATER=$'# Changelog\n\n## 1.2.6 — 2026-12-16\n\n### Changes\n\n- Something else.\n\n## 1.2.5 — 2026-12-15\n\n### Upgrade notes\n\n- Notes.\n\n## 1.2.4 — 2026-12-14\n'
+[ -z "$(release_entry_problems 1.2.6 <<<"$CL_LATER")" ] ||
+  p+=$'\n'"the check refuses a later release 1.2.6 with its own entry on top of 1.2.5"
+! entry_of 1.2.5 <<<"$CL_LATER" | grep -qF '1.2.6' && grep -qF -- '- Notes.' <<<"$(entry_of 1.2.5 <<<"$CL_LATER" | upgrade_notes)" ||
+  p+=$'\n'"the 1.2.5 entry is not read by its version when a later entry is on top"
+[ -n "$(release_entry_problems 1.2.4 <<<"$CL_LATER")" ] || p+=$'\n'"the check accepts core/VERSION 1.2.4, below 1.2.5"
+[ -n "$(release_entry_problems 1.2.6 <<<$'# Changelog\n\n## 1.2.6 — 2026-12-16\n\n## 1.2.4 — 2026-12-14\n')" ] ||
+  p+=$'\n'"the check accepts a changelog without a 1.2.5 entry"
+expect "TC-007 CHANGELOG.md has the entry \"## 1.2.5 — <date>\", read by its version, and core/VERSION is at least 1.2.5" "${p#$'\n'}"
 
 p=""
-[ -n "$NOTES" ] || p+="the new entry has no ### Upgrade notes"$'\n'
+[ -n "$NOTES" ] || p+="the 1.2.5 entry has no ### Upgrade notes"$'\n'
 [ -n "$(sentences <<<"$NOTES" | all_of "$WF" 'ranking agent' "$NEG_RUN")" ] ||
   p+="the upgrade notes do not say that in the factory-update workflow the ranking agent does not run"$'\n'
 grep -qi 'no priority' <<<"$NOTES" || p+="the upgrade notes do not say that requests without a priority are listed no priority"$'\n'
-expect "TC-008 the new entry's upgrade notes say that the workflow does not run the ranking agent and requests are listed no priority" "$p"
+expect "TC-008 the 1.2.5 entry's upgrade notes say that the workflow does not run the ranking agent and requests are listed no priority" "$p"
 
 p=""
 [ -n "$(sentences <<<"$NOTES" | all_of "${LOCAL_ADVICE[@]}")" ] ||
   p+="the upgrade notes do not advise running factory update locally with claude signed in before merging the update"$'\n'
 grep -qi 'by hand' <<<"$NOTES" || p+="the upgrade notes do not advise labelling those requests by hand"$'\n'
-expect "TC-009 the upgrade notes advise running factory update locally with claude signed in before the merge, or labelling by hand" "$p"
+expect "TC-009 the 1.2.5 entry's upgrade notes advise running factory update locally with claude signed in before the merge, or labelling by hand" "$p"
 
 entry_120() { awk '/^## 1\.2\.0( |$)/ {on = 1; print; next} on && /^## / {exit} on' "$1"; }
 EXPECTED_120=$(
@@ -203,9 +216,9 @@ fi
 p=""
 for word in 'factory update' 'claude' 'no priority' 'by hand'; do
   grep -qiF -- "$word" <<<"$(paragraphs <<<"$S")" || p+="the UPDATING.md section does not name: $word"$'\n'
-  grep -qiF -- "$word" <<<"$(paragraphs <<<"$ENTRY")" || p+="the new CHANGELOG.md entry does not name: $word"$'\n'
+  grep -qiF -- "$word" <<<"$(paragraphs <<<"$ENTRY")" || p+="the 1.2.5 CHANGELOG.md entry does not name: $word"$'\n'
 done
-expect "TC-011 the UPDATING.md section and the new CHANGELOG.md entry both name factory update, claude, no priority and by hand" "$p"
+expect "TC-011 the UPDATING.md section and the 1.2.5 CHANGELOG.md entry both name factory update, claude, no priority and by hand" "$p"
 
 printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
 [ "$FAILS" -eq 0 ]

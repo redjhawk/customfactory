@@ -154,6 +154,26 @@ Test files per test case (numbering of `docs/changes/2026-12-14-2031-issue-161-9
 
 - **TS-AIREQ-014** (`release_problems`: version at or above the 1.2.2 floor by `sort -V`, whitespace trimmed, empty refused; CHANGELOG `## 1.2.2` section kept as a requirement; no equality pin): FR-AIREQ-021.
 
+## One creation per AI request (#145, FR-AIREQ-022, 023)
+
+Tiers: only `core/bin/lib.sh` (shell side) is affected. Supervisor, prompts, `factory.sh` callers, installer: not affected (callers already treat a failed `open_ai_request` as "not opened"). Persistence, migration, API contract, components: not affected; nothing is hard to undo. Refactoring: none. Risk: low (one read added, one write removed).
+
+Reason: `open_ai_request` retried `gh issue create` without the priority label after any failure; a timeout or 5xx after GitHub created the issue produced a second, unprioritised AI request.
+
+Design, in `core/bin/lib.sh`:
+
+- New helper `priority_label_missing <priority>`: returns 0 only when the repository was read and has no `priority:<priority>`. It runs `gh label list --search "priority:<priority>" --limit 100 --json name -q '.[].name'`; a failed call returns 1 (unreadable counts as "exists", so the label is requested); otherwise it returns 0 when no output line equals `priority:<priority>` exactly (`grep -qxF`, since `--search` is a substring match).
+- `open_ai_request`: after `ensure_priority_label`, builds `label_args=(--label "$TYPE_AI_REQUEST")` and appends `--label "priority:$priority"` unless `priority_label_missing` returns 0. It then calls `gh issue create` exactly once; on failure it prints the output and returns 1. The second `gh issue create` and its `||` chain are removed. The comment above the function says the label is left out only when the read proves it missing.
+- `ensure_priority_label` is unchanged (create only, failure ignored), so the label is created when possible and the read then finds it.
+- Concurrency and errors: no state is kept; each call reads and creates once. A creation that fails after GitHub created the issue leaves at most that one issue (reported as not opened; the owner or the empty-AI-request reuse of #143 handles it).
+- Compatibility: callers (`create_followups`, `wait_for_base_fix`, `core/bin/priority-migration.sh`) keep the same contract: URL on stdout, return 1 on failure.
+
+Files to change: `core/bin/lib.sh`, `CHANGELOG.md` (new top section `1.2.5`, patch, saying the creation of an AI request is no longer retried without its priority label), `core/VERSION` (`1.2.5`), `tests/ai-requests.test.sh`, this file.
+
+Test files per test case (numbering of `docs/changes/2026-12-14-2340-issue-145-89-91-retry-an-ai-request-without-its-p/testcases.md`): TC-001 to TC-011 are all in `tests/ai-requests.test.sh`. Its fake `gh` gains: a switch to fail `issue create`, one to create the issue and then exit non-zero, one to refuse `label create`, a `label list` answer (readable with a set of names, or failing), and a count of `issue create` calls in its log. TC-011 greps the top section of `CHANGELOG.md` for the literal phrase the test fixes (no retry without the priority label).
+
+- **TS-AIREQ-015** (`open_ai_request` creates once; `priority_label_missing` read, unreadable means exists; no retry; changelog): FR-AIREQ-022, 023.
+
 ## Manual follow-ups
 
 None. Existing factory issues are converted by #94; `ai-dev` is removed by #92.
