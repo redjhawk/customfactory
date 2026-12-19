@@ -10,3 +10,9 @@ Part of #94. From review finding R1-03 on #155 (`docs/changes/2026-12-14-0929-is
 
 ## Comments by trusted authors
 
+### redjhawk at 2026-12-19T08:53:57Z
+
+The evals check of PR #167 did not fail on this change. Its log (run 49451910095) was not empty; the factory, then 0.11.2, could not read it. The job hit the Claude account's 5-hour usage limit (`INFRA: ... stopped by the Claude usage limit`), and the scenarios it cut short counted as below their bar. The empty `blocking.md` has no finding to fix.
+
+Resume without changing the code for that check: bring the branch up to date with `main` (PR #167 conflicts with it now, after the factory updates up to 1.2.5) and let the checks run again.
+
