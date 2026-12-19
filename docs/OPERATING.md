@@ -41,7 +41,7 @@ Every stop is a comment on the issue that says why, and a label. **Any comment o
 | | `test-problem` | the developer reported, a second time, that a locked test is wrong | say who is right: the test or the specification |
 | | `verify` | the feature path still fails on the running system after two returns to implementation | read the findings; clarify the behaviour or the feature path |
 | | `max-rounds` | blocking review findings after six review rounds | say how to resolve the findings |
-| | `checks` | the pull request's own checks still fail, or never finish | fix the CI or the code, then comment |
+| | `checks` | the pull request's own checks still fail, never finish, or failed with a log the factory could not read | open each check's link and read its log, then see [A check the factory could not read](#a-check-the-factory-could-not-read) |
 | | `security` | `project_security_scan` failed | fix the vulnerability or the scanner, then comment |
 | | `agent-limit` | an agent reached its turn limit (`FACTORY_MAX_TURNS`) or its budget (`FACTORY_MAX_BUDGET_USD`) before finishing; it is not retried, since the same session would reach it again | read its log in the run's artifact: split the issue if the change is too large, or raise the limit if the agent was making progress; then comment |
 | `factory:needs-human` | `dependency` | the change needs something from outside the repository: a package, or third-party files to add as published (agents have no network) | add it on the base branch (manifests are yours), then comment |
@@ -55,6 +55,21 @@ Every stop is a comment on the issue that says why, and a label. **Any comment o
 | `factory:waiting` | `base-bug` | the whole suite fails on the base branch too; an issue was opened to fix it | nothing: it resumes when that issue is closed |
 | `factory:waiting-limit` | `usage-limit` | the AI account hit a limit | nothing: it resumes after the reset |
 | `factory:failed` | `error` | anything else (a crash, a failed command) | nothing at first: the supervisor retries three times, then repairs; read the run's log if it gives up |
+
+### A check the factory could not read
+
+At the merge stage the factory reads the log of every failed check of the pull request. When it reads it, it decides alone: a failure of the change goes back to implementation, and a check stopped by the AI account's usage limit waits for the reset (`factory:waiting-limit`) and is re-run. When it cannot read it, the stop comment says `its log could not be read` and gives the check's link; only you can tell which case it is.
+
+1. Open the link, or read the log from a terminal: `gh api repos/<owner>/<repo>/actions/jobs/<job>/logs`, where `<job>` is the number after `/job/` in the link. `gh run view --log` can print nothing for a run that the API still serves.
+2. Decide from the log:
+   - **The change is at fault** (a test or a scenario that fails on this change): say so in a comment on the issue, with the failing lines; the next run reads the checks again and sends the failure back to implementation.
+   - **The check could not run** (the AI account's limit, `You've hit your … limit`; a runner or network error; a cancelled job): wait for the limit's reset if there is one, re-run the check, and wait until it passes. Re-run it with **Re-run failed jobs** on the check's page, or `gh run rerun <run> --failed`, where `<run>` is the number after `/runs/` in the link.
+   - **The check failed by chance** (the `evals` check, whose agents vary: one scenario below its bar in one run, on a prompt the change does not touch): re-run it the same way.
+3. Comment on the issue once the checks pass, for example `the evals failed on the usage limit; re-run, they pass now`. The comment resumes the merge stage, which reads the checks again. Comment only after the re-run ends: a check still running when the merge stage reads it makes the stage wait, and one that does not end within `FACTORY_CHECKS_TIMEOUT` stops the run again.
+
+In the `evals` check, scenarios cut short by the usage limit print `INFRA:` lines (`stopped by the Claude usage limit`, `agent … failed`) and then count as `0/1 ← BELOW`, so many scenarios fail at once at a cost near `0.00$`. That is the limit, not the change.
+
+If the branch also conflicts with the base branch, comment anyway: the factory merges the base branch first and its merge agent resolves the conflict, or stops with `merge-conflict`.
 
 When the supervisor gives up (a repair could not fix the cause), the issue gets `factory:needs-human` and a comment with the repair agent's diagnosis: what it found and what you have to do.
 
