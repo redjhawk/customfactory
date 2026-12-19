@@ -21,6 +21,7 @@
 ### Changes
 
 - `core/docs/UPDATING.md` ("From 1.1 to 1.2") says that the `factory-update` workflow cannot run the ranking agent, that its requests without a priority are then listed `no priority`, and what to do instead: run `factory update` locally with `claude` signed in before merging, or label them by hand. Documentation only.
+
 ## 1.2.4 — 2026-12-14
 
 ### Changes

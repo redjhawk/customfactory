@@ -16,3 +16,9 @@ The evals check of PR #167 did not fail on this change. Its log (run 49451910095
 
 Resume without changing the code for that check: bring the branch up to date with `main` (PR #167 conflicts with it now, after the factory updates up to 1.2.5) and let the checks run again.
 
+### redjhawk at 2026-12-19T09:03:25Z
+
+I resolved the merge conflict with `main` on `ai-dev/issue-158` (commit 603d6b7, `chore(factory): merge main into #158 (tests relocked)`). Both sides had appended to the same places, so both are kept. #157 had already taken FR-PRIOMIG-019, UC-PRIOMIG-010, TS-PRIOMIG-009 and release 1.2.5, so this change now uses FR-PRIOMIG-021, UC-PRIOMIG-011, TS-PRIOMIG-011 and release 1.2.7 (`core/VERSION` and `CHANGELOG.md`). `tests.lock` is recomputed. `tests/priority-migration.test.sh`, `tests/priority-migration-docs.test.sh` and `tests/static.test.sh` pass.
+
+The empty `blocking.md` is not a finding: the earlier evals failure was the Claude account's usage limit. Continue: let the checks run again and merge.
+
