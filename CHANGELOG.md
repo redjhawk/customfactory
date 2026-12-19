@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.7 — 2026-12-19
+
+### Changes
+
+- The priority migration of `factory update` recognises an AI request it opened earlier by the first line of its body, even when naming the work in that body and linking the work as its sub-issue both failed: a rerun (such as the refreshed update pull request) lists it as already holding its work and opens no second AI request.
+
 ## 1.2.6 — 2026-12-16
 
 ### Changes

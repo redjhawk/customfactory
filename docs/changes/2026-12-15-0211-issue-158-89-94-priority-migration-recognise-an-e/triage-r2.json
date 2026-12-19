@@ -1,0 +1,12 @@
+[
+  {
+    "id": "R2-01",
+    "blocking": false,
+    "reason": "Confirmed: technical.md:107 traces TS-PRIOMIG-011 to FR-PRIOMIG-019 (now #157's UPDATING.md requirement, also traced by TS-PRIOMIG-009 at line 146), while the section heading at line 55 says FR-PRIOMIG-021. It is a traceability slip in the specification only; code, tests and changelog are consistent, and docs/specifications/** is outside the code stages' editable paths, so it cannot block this pull request.",
+    "followup": "issue",
+    "consequence": "FR-PRIOMIG-021 stays covered by no TS-* entry and TS-PRIOMIG-011 points at an unrelated requirement, so anyone changing FR-PRIOMIG-019 or tracing FR-PRIOMIG-021 is led to the wrong technical section.",
+    "kind": "documentation",
+    "title": "Fix TS-PRIOMIG-011 traceability to FR-PRIOMIG-021",
+    "todo": "**Problem:** `docs/specifications/priority-migration/technical.md:107` lists `FR-PRIOMIG-019, FR-PRIOMIG-009` for TS-PRIOMIG-011; after the merge of main, #158's requirement was renumbered to FR-PRIOMIG-021 (heading at line 55 and testcases.md already use it). FR-PRIOMIG-019 is #157's UPDATING.md requirement.\n\n**Suggested work:** change line 107 to `FR-PRIOMIG-021, FR-PRIOMIG-009`."
+  }
+]

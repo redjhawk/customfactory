@@ -31,7 +31,8 @@ G() { git -c user.name=t -c user.email=t@t "$@"; }
 # adding a label that does not exist fails, and an issue that has a parent becomes the sub-issue of another only with
 # replace_parent=true. Switches: down (every call fails, as without network), unauth (every call fails, as without
 # login), refuse-edit-<n> (editing issue n fails), refuse-link-<n> (making n a sub-issue fails), refuse-create (the
-# titles, one per line, of the issues whose creation fails). Without a github.com remote, a call without -R fails.
+# titles, one per line, of the issues whose creation fails), refuse-bodies (every `gh issue list` or `gh issue view`
+# that reads bodies fails). Without a github.com remote, a call without -R fails.
 cat >"$BIN/gh" <<EOF
 #!/usr/bin/env bash
 S=$GH
@@ -144,6 +145,9 @@ listing() { # listing <true for pull requests, false for issues>
     "[.[] | select((.pr // false) == \$pr) | select(\$s == \"all\" or (.state | ascii_downcase) == \$s) |
       select(. as \$i | all(\$l[]; . as \$x | \$i.labels | index(\$x))) | $VIEW]" "$I" | pick "$jsonf" "$filter"
 }
+if [ -e "$S/refuse-bodies" ] && [[ $sub == "issue list" || $sub == "issue view" ]] && [[ ,$jsonf, == *,body,* ]]; then
+  fail 'HTTP 403: Resource not accessible by integration (bodies refused by the test)'
+fi
 
 case $sub in
   "repo view") if [ -n "$filter" ]; then jq -rn "{nameWithOwner: \"owner/project\", name: \"project\", owner: {login: \"owner\"}} | $filter"
@@ -498,6 +502,10 @@ add line_re "$S2" '^#11 should: kept'
 add line "$S2" "ai-request #${AI76:-?} (could) already holds #76"
 add line "$S2" "ai-request #${AI133:-?} (must) already holds #133"
 expect "TC-017 the second notice lists #10 must and #11 should as kept, and the AI requests of the first run as already holding their work" "$p"
+p=""
+add is "open AI requests titled as #76" "$(jq '[.[] | select(.state == "OPEN" and (.labels | index("type:ai-request")) and .title == "[#67] Guard the empty cart")] | length' "$GH/issues.json")" 1
+add line "$S2" "ai-request #${AI76:-?} (could) already holds #76"
+expect "TC-108 when the first run's body edit and link succeeded, a rerun opens no AI request for #76 and lists it as already held" "$p"
 
 p=""
 add is "labels of AI request #131" "$(labels_of 131)" "type:ai-request"
@@ -765,6 +773,192 @@ p=""
 [ -z "$notes_at" ] || [ -z "$section_at" ] || [ "$section_at" -gt "$notes_at" ] || p+="the migration section comes before the upgrade notes"$'\n'
 expect "TC-028 the summary of the update holds the migration section after the release's upgrade notes" "$p"
 
+# ==== #158: an earlier AI request is recognised without its later edits ====
+echo "an earlier AI request whose later edits failed (#158)"
+# The fake GitHub numbers the AI requests from 500: refusing edits from 500 refuses every edit of an AI request opened.
+refuse_ai_edits() { local n; for n in $(seq 500 519); do touch "$GH/refuse-edit-$n"; done; }
+refuse_links() { local n; for n in "$@"; do touch "$GH/refuse-link-$n"; done; }
+accept_all() { rm -f "$GH"/refuse-edit-* "$GH"/refuse-link-*; }
+# rerun <project> <tag> [args]: the update again, as the refreshed update pull request runs it (from 1.1.0)
+rerun() {
+  (cd "$1" && git reset -q --hard && git clean -fdq)
+  : >"$GH/changes"
+  update "$@"
+}
+open_ai_count() { jq '[.[] | select(.state == "OPEN" and (.labels | index("type:ai-request")))] | length' "$GH/issues.json"; }
+open_ai_titled_count() { jq --arg t "$1" '[.[] | select(.state == "OPEN" and (.labels | index("type:ai-request")) and .title == $t)] | length' "$GH/issues.json"; }
+open_ai_titled() { jq -r --arg t "$1" '[.[] | select(.state == "OPEN" and (.labels | index("type:ai-request")) and .title == $t) | .number][0] // ""' "$GH/issues.json"; }
+numbers_named() { grep -oE '#[0-9]+' <<<"$(body_of "$1")" | sort -u | grep -vxF "#$1" | tr '\n' ' '; }
+snapshot_all() { jq -S -c 'map({number, labels: (.labels | sort), parent, body, state}) | sort_by(.number)' "$GH/issues.json"; }
+# fixture_g [tag]: fixture F and a first update to 1.2.0 (or tag) in project PG, with the body edit and the sub-issue
+# link of every AI request it opens refused; then GitHub accepts everything again. G76 and G133: the AI requests of
+# #76 and #133; GS1: the first run's section; G_PROBLEMS: what differs from that state.
+fixture_g() {
+  fixture_f
+  refuse_ai_edits
+  refuse_links 7 76 133 760
+  PG=$(project 1.1.0)
+  update "$PG" "${1:-v1.2.0}"
+  GS1=$(section "$OUT")
+  G76=$(ai_titled '[#67] Guard the empty cart')
+  G133=$(ai_titled 'Tests fail on main')
+  accept_all
+  G_PROBLEMS=""
+  [ -n "$G76" ] && [ -n "$G133" ] || G_PROBLEMS+="the first run opened no AI request for #76 or #133"$'\n'
+  ! grep -qE '^Work: #' <<<"$(body_of "${G76:-0}")$(body_of "${G133:-0}")" || G_PROBLEMS+="the first run named the work in a body"$'\n'
+  [ "$(parent_of 76) $(parent_of 133)" = "67 -" ] || G_PROBLEMS+="the first run linked #76 or #133: $(parent_of 76) $(parent_of 133)"$'\n'
+  grep -qxF "ai-request #$G76 (could) opened for #76; link of #76 failed: gh: Resource not accessible by integration (HTTP 403)" <<<"$GS1" ||
+    G_PROBLEMS+="the first run did not print the AI request of #76 as opened (could):"$'\n'"$GS1"$'\n'
+}
+
+fixture_g
+B76=$(body_of "${G76:-0}") B133=$(body_of "${G133:-0}")
+rerun "$PG" v1.2.0 --summary "$TMP/summary-g.md"
+S=$(section "$OUT")
+p="$G_PROBLEMS"
+add ran_ok
+add no_changes
+add is "open AI requests" "$(open_ai_count)" 4
+add is "the body of the AI request of #76" "$(body_of "${G76:-0}")" "$B76"
+add is "the body of the AI request of #133" "$(body_of "${G133:-0}")" "$B133"
+add is "parents of #76 and #133" "$(parent_of 76) $(parent_of 133)" "67 -"
+add is "labels of #76 and #133" "$(labels_of 76) $(labels_of 133)" "type:technical base-bug,type:technical"
+expect "TC-101 a rerun after both later edits failed opens no AI request and changes neither the AI requests nor #76 and #133" "$p"
+p="$G_PROBLEMS"
+add line "$S" "ai-request #${G76:-?} (could) already holds #76"
+add line "$S" "ai-request #${G133:-?} (must) already holds #133"
+expect "TC-101 the rerun's notice lists the first run's AI requests as already holding #76 (could) and #133 (must)" "$p"
+SUMG=$(section "$(cat "$TMP/summary-g.md" 2>/dev/null)")
+p="$G_PROBLEMS"
+add line "$(part "$SUMG" 'AI requests opened')" "ai-request #${G76:-?} (could) already holds #76"
+add is "the already holds #76 lines of the summary file" "$(grep -F 'already holds #76' <<<"$SUMG")" "$(grep -F 'already holds #76' <<<"$S")"
+expect "TC-102 the --summary file's migration section has the same already holds #76 line as the printed output" "$p"
+
+fixture_g
+issue 7 OPEN - type:technical 'Tidy the logs'
+issue 760 OPEN - type:technical 'Cache the catalogue'
+rerun "$PG" v1.2.0
+S=$(section "$OUT")
+A7=$(open_ai_titled 'Tidy the logs') A760=$(open_ai_titled 'Cache the catalogue')
+p="$G_PROBLEMS"
+add ran_ok
+add is "open AI requests titled as #7" "$(open_ai_titled_count 'Tidy the logs')" 1
+add is "open AI requests titled as #760" "$(open_ai_titled_count 'Cache the catalogue')" 1
+add is "open AI requests titled as #76" "$(open_ai_titled_count '[#67] Guard the empty cart')" 1
+expect "TC-103 #7 and #760 each get exactly one AI request, not held by the AI request of #76, and #76 gets none" "$p"
+p="$G_PROBLEMS"
+add is "issues the body of the AI request of #7 names" "$(numbers_named "${A7:-0}")" "#7 "
+add is "issues the body of the AI request of #760 names" "$(numbers_named "${A760:-0}")" "#760 "
+expect "TC-103 the body of each new AI request names only its own work, #7 or #760" "$p"
+p="$G_PROBLEMS"
+add line "$S" "ai-request #${A7:-?} (could) holds #7"
+add line "$S" "ai-request #${A760:-?} (could) holds #760"
+add line "$S" "ai-request #${G76:-?} (could) already holds #76"
+expect "TC-103 the notice lists the AI requests of #7 and #760 as opened and that of #76 as already holding it" "$p"
+
+fixture_f
+jq 'map(select(.number != 76))' "$GH/issues.json" >"$GH/i.json" && mv "$GH/i.json" "$GH/issues.json"
+issue 760 OPEN - type:technical 'Cache the catalogue'
+refuse_ai_edits
+refuse_links 133 760
+PV=$(project 1.1.0)
+update "$PV" v1.2.0
+A760=$(ai_titled 'Cache the catalogue')
+accept_all
+issue 76 OPEN 67 type:technical '[#67] Guard the empty cart'
+rerun "$PV" v1.2.0
+S=$(section "$OUT")
+A76=$(open_ai_titled '[#67] Guard the empty cart')
+p=""
+[ -n "$A760" ] || p+="the first run opened no AI request for #760"$'\n'
+add ran_ok
+add is "open AI requests titled as #760" "$(open_ai_titled_count 'Cache the catalogue')" 1
+add is "open AI requests titled as #76" "$(open_ai_titled_count '[#67] Guard the empty cart')" 1
+add line "$S" "ai-request #${A76:-?} (could) holds #76"
+add line "$S" "ai-request #${A760:-?} (could) already holds #760"
+expect "TC-103 an AI request opened first for #760 is not taken for that of #76: #76 gets its own, #760 none" "$p"
+
+for refused in link edit; do
+  fixture_f
+  if [ "$refused" = link ]; then refuse_links 76 133; else refuse_ai_edits; fi
+  PW=$(project 1.1.0)
+  update "$PW" v1.2.0
+  A=$(ai_titled '[#67] Guard the empty cart')
+  accept_all
+  p=""
+  [ -n "$A" ] || p+="the first run opened no AI request for #76"$'\n'
+  if [ "$refused" = link ]; then
+    grep -qxF 'Work: #76' <<<"$(body_of "${A:-0}")" || p+="the first run did not name #76 in the body of its AI request"$'\n'
+    [ "$(parent_of 76)" = 67 ] || p+="the first run linked #76"$'\n'
+  else
+    ! grep -qxF 'Work: #76' <<<"$(body_of "${A:-0}")" || p+="the first run named #76 in the body of its AI request"$'\n'
+    [ "$(parent_of 76)" = "${A:-?}" ] || p+="the first run did not link #76"$'\n'
+  fi
+  rerun "$PW" v1.2.0
+  S=$(section "$OUT")
+  add ran_ok
+  add is "open AI requests titled as #76" "$(open_ai_titled_count '[#67] Guard the empty cart')" 1
+  add line "$S" "ai-request #${A:-?} (could) already holds #76"
+  if [ "$refused" = link ]; then what="only the body edit succeeded"; else what="only the sub-issue link succeeded"; fi
+  expect "TC-104 when $what, a rerun opens no AI request for #76 and lists it as already held" "$p"
+done
+
+fixture_g
+jq --argjson n "${G76:-0}" 'map(if .number == $n then .state = "CLOSED" else . end)' "$GH/issues.json" >"$GH/i.json" && mv "$GH/i.json" "$GH/issues.json"
+rerun "$PG" v1.2.0
+S=$(section "$OUT")
+A=$(open_ai_titled '[#67] Guard the empty cart')
+p="$G_PROBLEMS"
+add ran_ok
+add is "open AI requests titled as #76" "$(open_ai_titled_count '[#67] Guard the empty cart')" 1
+[ "${A:-x}" != "${G76:-y}" ] || p+="the open AI request of #76 is the closed one, #$A"$'\n'
+add line "$S" "ai-request #${A:-?} (could) holds #76"
+add hasnt "the migration section" "$S" 'already holds #76$'
+expect "TC-105 when the first run's AI request of #76 is closed, a rerun opens a new one for #76, listed as opened" "$p"
+
+fixture_g
+rerun "$PG" v1.2.0
+SNAP2=$(snapshot_all)
+rerun "$PG" v1.2.0
+p="$G_PROBLEMS"
+add ran_ok
+add is "issues after the third run" "$(snapshot_all)" "$SNAP2"
+add is "open AI requests after the third run" "$(open_ai_count)" 4
+expect "TC-106 a second and a third run leave every issue's labels, parent and body and the AI requests as the first run left them" "$p"
+
+fixture_f
+issue 300 OPEN - type:ai-request,priority:could 'Handle the empty cart'
+jq 'map(if .number == 300 then .body = "Please do the work for #76 when you can." else . end)' "$GH/issues.json" >"$GH/i.json" &&
+  mv "$GH/i.json" "$GH/issues.json"
+update "$(project 1.1.0)" v1.2.0
+S=$(section "$OUT")
+A=$(open_ai_titled '[#67] Guard the empty cart')
+p=""
+add ran_ok
+[ -n "$A" ] || p+="no AI request opened for #76"$'\n'
+add is "parent of #76" "$(parent_of 76)" "${A:-?}"
+add line "$S" "ai-request #${A:-?} (could) holds #76"
+add hasnt "the migration section" "$S" '^ai-request #300 '
+expect "TC-107 an owner's AI request that mentions for #76 in prose does not hold #76: the migration opens its own" "$p"
+
+fixture_g
+touch "$GH/refuse-bodies"
+rerun "$PG" v1.2.0
+p="$G_PROBLEMS"
+add ran_ok
+add installed_at "$PG" 1.2.0
+add is "open AI requests" "$(open_ai_count)" 4
+expect "TC-109 when the bodies of AI requests cannot be read, the update exits 0, the files are updated and no AI request is opened" "$p"
+
+UREL=$TMP/rel-repo fixture_g "v$RV"
+UREL=$TMP/rel-repo rerun "$PG" "v$RV"
+S=$(section "$OUT")
+p="$G_PROBLEMS"
+add ran_ok
+add installed_at "$PG" "$RV"
+add is "open AI requests whose body names #76" "$(jq '[.[] | select(.state == "OPEN" and (.labels | index("type:ai-request")) and (.body | test("#76([^0-9]|$)")))] | length' "$GH/issues.json")" 1
+add line "$S" "ai-request #${G76:-?} (could) already holds #76"
+expect "TC-110 factory update to the release of this repository, twice, the first with edits and links refused: #76 has one AI request" "$p"
 # ==== #157: the update workflow has no ranking agent, and the documentation says so ====
 # The catalogue of #157 numbers its cases from TC-001, already used above: the names here start with "#157". The
 # factory-update workflow installs no claude: the update runs with a PATH that has no claude (the stub gh, every

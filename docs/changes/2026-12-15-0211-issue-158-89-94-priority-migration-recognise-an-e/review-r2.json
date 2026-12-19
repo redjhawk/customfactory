@@ -1,0 +1,10 @@
+[
+  {
+    "file": "docs/specifications/priority-migration/technical.md",
+    "line": 107,
+    "category": "spec",
+    "body": "The merge of main renumbered this change's requirement from FR-PRIOMIG-019 to FR-PRIOMIG-021 (owner's comment in issue.md: \"this change now uses FR-PRIOMIG-021, UC-PRIOMIG-011, TS-PRIOMIG-011\"), but the traceability line of TS-PRIOMIG-011 still says `FR-PRIOMIG-019, FR-PRIOMIG-009`. FR-PRIOMIG-019 is now #157's requirement about the UPDATING.md section on the factory-update workflow, so TS-PRIOMIG-011 traces to the wrong requirement and FR-PRIOMIG-021 is covered by no TS-* entry. The section heading at line 55 and testcases.md already use FR-PRIOMIG-021. Fix: change line 107 to `FR-PRIOMIG-021, FR-PRIOMIG-009`. Not blocking for the behaviour; the code, tests, version step (patch, 1.2.7 after main's 1.2.6, which fits a bug fix that needs no action from a project) and changelog entry are consistent after the merge.",
+    "axis": "spec",
+    "id": "R2-01"
+  }
+]

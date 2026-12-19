@@ -133,6 +133,7 @@ Specification: `docs/specifications/priority-migration/functional.md`
 - [UC-PRIOMIG-008](priority-migration/UC-PRIOMIG-008-later-updates-and-repeated-updates.md): later and repeated updates migrate nothing twice (FR-PRIOMIG-001, 009, 012)
 - [UC-PRIOMIG-009](priority-migration/UC-PRIOMIG-009-learn-the-migration-from-the-documentation.md): learn the migration from the documentation (FR-PRIOMIG-018)
 - [UC-PRIOMIG-010](priority-migration/UC-PRIOMIG-010-update-workflow-cannot-rank-requests.md): the update workflow cannot rank requests, and the documentation says what to do (FR-PRIOMIG-005, 016, 019, 020)
+- [UC-PRIOMIG-011](priority-migration/UC-PRIOMIG-011-earlier-ai-request-is-recognised-without-later-edits.md): an earlier AI request is recognised even when its later edits failed (FR-PRIOMIG-009, 012, 021)
 
 ## Setup
 
