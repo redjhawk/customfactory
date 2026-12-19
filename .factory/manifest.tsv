@@ -1,15 +1,15 @@
 # agent factory manifest: the files and blocks the installer manages (kind, path, sha256 as installed)
-# version 1.2.5
-# source https://github.com/redjhawk/customfactory@v1.2.5
+# version 1.2.7
+# source https://github.com/redjhawk/customfactory@v1.2.7
 # repo https://github.com/redjhawk/customfactory
-file	.factory/core/VERSION	fe2b7c237b5a6e42818aa3e4f7fc5820f49c32289c32c96260ef89a8c8f6d3d7
+file	.factory/core/VERSION	d9e8e8429c6a7d0b965e4fac26a5efff7103f055faa98cceb5bd4731fd24603a
 file	.factory/core/bin/doctor.sh	0559fc8a9bc22c2e4b75b65a9498327423dcedc5aa14335072684ded617ee8e3
 file	.factory/core/bin/factory	729979300fa97afe37bbbdf39ae3f49079e7cf39097e6621e0d2759f560c7e58
 file	.factory/core/bin/factory.sh	8e13f50de18cfd3c7206757f9657c3b704c305af2441d846151964283efc0f97
 file	.factory/core/bin/gates.sh	eaaa3c36d280f65a86a23636f2ee24541955238b7e5abe29a9ebe92ce638194d
-file	.factory/core/bin/lib.sh	2a32beb15a1f70aeabf72a3240b8f97f53ccdd16c34cf05845f79778105a71b5
+file	.factory/core/bin/lib.sh	947ff3cdf974e0b3c7ca0401800b48319ef5f3d02c933def6d430270bd2a0172
 file	.factory/core/bin/migrate.sh	856bd91efbb2de141d4ddfa51b2ab103d30492c4a943d3a98a0af7ac1b328e69
-file	.factory/core/bin/priority-migration.sh	d870fe6177b0c1a2a343da0b9652f64100a974ee0489cf91e4f607fc47aa7366
+file	.factory/core/bin/priority-migration.sh	3d76c3769a0f35ea1f390fc9393983e153129cf1ad5e059b89e5b5040688a7fe
 file	.factory/core/bin/progress.sh	349bb6ec793d0e8d04c1f99b0ac662ee8d6b19cd38af8431a75ab0307722b1c8
 file	.factory/core/bin/repair.sh	3a9f0f2bc837c244c790110b35bd64ac1669072a1db92b0978f9250f4208e779
 file	.factory/core/bin/runsummary.sh	8013828258d24f6fec08dd089f2a1d144d8de9ee4e82ecea62c50e5ebafa270b
