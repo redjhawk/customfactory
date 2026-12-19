@@ -16,3 +16,7 @@ The evals check of PR #164 did not fail on this change. Its log was not empty; t
 
 Resume without changing the code for that check: bring the branch up to date with `main` (PR #164 conflicts with it now, after the update to factory 1.2.5 in #170) and let the checks run again.
 
+### redjhawk at 2026-12-19T08:58:45Z
+
+The evals check of PR #164 failed on the Claude account's 5-hour usage limit, not on this change (`INFRA: ... stopped by the Claude usage limit`, then the scenarios cut short counted as below their bar). It has been re-run and passes now (run 49924913954). All checks are green: resume the merge.
+
