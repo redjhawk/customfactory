@@ -214,7 +214,7 @@ A turn without ❓ in the middle of the session is not an error by itself (the p
 | `tests/static.test.sh` | TC-018, TC-020, TC-021 |
 | `tests/run.sh` | add `tests/interview.test.sh` to the test list (TC-012); `evals/*.sh` is already in the syntax and shellcheck globs |
 
-`tests/run.sh` and the fixtures do not match the locked test-file pattern, so the tests stage creates the fixtures with the test file, and the implementation stage adds the `run.sh` entry. No manual follow-up: every path is in the editable set.
+The fixtures do not match the locked test-file pattern; the tests stage creates them with the test file. `tests/run.sh` does not match the pattern either, but `FACTORY_LOCKED_EXTRA` in `.factory/config.sh` locks it, so the tests stage adds the `run.sh` entry too. No manual follow-up: every path is in the editable set.
 
 ## Test files per test case (issue #154)
 
