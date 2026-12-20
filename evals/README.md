@@ -25,6 +25,16 @@ Options: `--model`, `--effort` (default: the factory's `FACTORY_MODEL`, `FACTORY
 
 Every scenario has a twin that guards against the opposite failure where one exists: asking when the request is ambiguous and not asking when it is clear; finding the broken flow and passing the working one; a review that finds planted problems and one that stays quiet on a clean diff; a decision recorded and a trivial one declined.
 
+## Multi-turn scenarios
+
+A skill that interviews its user, such as `/factory-request`, is evaluated over a whole session with [interview.sh](interview.sh); `skill-request-interview` is the one scenario that does so.
+
+- `interview_play <workdir> "<first message>"` sends the first message, then answers every turn that holds a ❓ with the scripted owner answer `yes`, in the same session resumed with `--resume`. The session stops at the first turn without ❓, or after 12 answers (the 13th turn is played, not answered).
+- It writes `transcript.md` after every turn: one `=== assistant <turn>` section per assistant message and one `=== owner <turn>` section per answer, in order. With the run folder as workdir, the transcript lands in the results, `results/<timestamp>/<scenario>/<run>/transcript.md`, next to each call's output (`session-<turn>.jsonl`). A call that fails is an infrastructure error; the partial transcript stays.
+- `interview_check <transcript>` reports every defect with its turn and reason: more than one ❓ or ➡️ in a turn, a ❓ without ➡️, a ➡️ without ❓, fewer than three question turns, no priority question naming `must`, `should`, `could` and `wont`.
+
+The offline tests (`tests/interview.test.sh`) run both without a model: `INTERVIEW_CLAUDE` names a stub that stands in for `claude`.
+
 ## Adding one
 
 Copy a scenario close to what you need, run `evals/run.sh --setup-only <name>` until the fixture builds, then `evals/run.sh --runs 3 <name>`. Read the agent's output in `results/` before trusting a pass: a check that passes for the wrong reason is worse than none.
