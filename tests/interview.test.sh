@@ -4,7 +4,7 @@
 # that answers from scripted replies and logs every call. Offline: no GitHub, no Claude; a `claude` first on PATH
 # records any call, and the file fails when one happened.
 set -uo pipefail
-unset -v FACTORY_HOME FACTORY_LABEL FACTORY_EVENT INTERVIEW_CLAUDE
+unset -v FACTORY_HOME FACTORY_LABEL FACTORY_EVENT INTERVIEW_CLAUDE LOG_DIR
 
 ROOT=$(cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$ROOT" || exit 1
@@ -163,8 +163,8 @@ expect "TC-011 several defects are each reported, every one with its turn or rea
 
 # ---- the session player ----
 # The stub session: call n answers with the lines of $STUB_DIR/reply-<n> (else reply-default), one assistant message
-# per line, in stream-json under the session id sess-1; it fails when $STUB_DIR/fail-<n> exists. Each call is one
-# line of $STUB_DIR/calls, its arguments quoted.
+# per line, in stream-json under the session id sess-1, then a result line costing 0.25; it fails when
+# $STUB_DIR/fail-<n> exists. Each call is one line of $STUB_DIR/calls, its arguments quoted.
 STUB=$TMP/stub-session
 cat >"$STUB" <<'EOF'
 #!/usr/bin/env bash
@@ -178,7 +178,7 @@ f=$d/reply-$n
 while IFS= read -r line; do
   jq -cn --arg t "$line" '{type: "assistant", session_id: "sess-1", message: {content: [{type: "text", text: $t}]}}'
 done <"$f"
-jq -cn '{type: "result", subtype: "success", session_id: "sess-1", is_error: false, result: ""}'
+jq -cn '{type: "result", subtype: "success", session_id: "sess-1", is_error: false, result: "", total_cost_usd: 0.25}'
 EOF
 chmod +x "$STUB"
 export INTERVIEW_CLAUDE=$STUB
@@ -256,6 +256,29 @@ $CLOSING"
 got=$(grep -v '^[[:space:]]*$' "$W/transcript.md" 2>/dev/null)
 [ "$got" = "$want" ] || p+="the transcript differs:"$'\n'"$(diff <(echo "$want") <(echo "$got"))"$'\n'
 expect "TC-015 the transcript holds each assistant message and each owner answer in order, by turn, both messages of turn 2 kept" "$p"
+
+# The run's cost (evals/run.sh adds .total_cost_usd over logs/*.json) counts every call of the session.
+session cost
+printf '%s\n' "$QUESTION" >"$STUB_DIR/reply-1"
+printf '%s\n' "$PRIORITY" >"$STUB_DIR/reply-2"
+printf '%s\n' "$CLOSING" >"$STUB_DIR/reply-3"
+LOG_DIR=$TMP/cost/logs play
+p=""
+add played
+logs=$(find "$TMP/cost/logs" -name '*.json' -printf '%f\n' 2>/dev/null | sort | tr '\n' ' ')
+[ "$logs" = "session-1.json session-2.json session-3.json " ] ||
+  p+="the logs hold [$logs], expected session-1.json session-2.json session-3.json"$'\n'
+for n in 1 2 3; do
+  f=$TMP/cost/logs/session-$n.json
+  [ "$(jq -r '"\(.type) \(.session_id) \(.total_cost_usd)"' "$f" 2>/dev/null)" = "result sess-1 0.25" ] ||
+    p+="session-$n.json does not hold the result line of call $n: $(head -c 200 "$f" 2>/dev/null)"$'\n'
+done
+expect "TC-015 with LOG_DIR set, each turn's result line goes to \$LOG_DIR/session-<turn>.json, so the run's cost counts the whole session" "$p"
+
+p=""
+stray=$(find "$TMP/three" "$TMP/transcript" -name 'session-*.json' 2>/dev/null)
+[ -z "$stray" ] || p+="result lines were written without LOG_DIR: $stray"$'\n'
+expect "TC-015 without LOG_DIR, no session-<turn>.json is written" "$p"
 
 session no-start
 : >"$STUB_DIR/fail-1"
