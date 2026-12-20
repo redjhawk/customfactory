@@ -15,6 +15,10 @@ The supervisor launches only use cases of a request with a priority (FR-QUEUEPRI
 
 - **Priority labels**: `priority:must`, `priority:should`, `priority:could`, `priority:wont` (glossary: Priority).
 - **Documentation section**: the `**Documentation**` section of a use case (glossary).
+- **Interview turn**: everything the skill says between two owner answers (glossary).
+- **Question turn**: an interview turn that holds at least one ❓ question.
+- **Priority question**: a question that names the four levels `must`, `should`, `could` and `wont`.
+- **Maintainer**: whoever runs the factory's behavioural evaluations (`evals/run.sh`) and offline tests (`tests/run.sh`).
 
 ## Scope
 
@@ -22,6 +26,7 @@ The supervisor launches only use cases of a request with a priority (FR-QUEUEPRI
 - Creation of the four priority labels by the installer and by `factory doctor`.
 - `factory tickets`: no priority label on the use cases it creates.
 - The skill's evaluation, `docs/OPERATING.md` and `README.md` where they describe preparing a request, and `CHANGELOG.md`.
+- An evaluation of the interview itself (issue #154): a session of several interview turns, where a scripted owner answers each question, and checks of every turn.
 
 ## Exclusions
 
@@ -29,6 +34,8 @@ The supervisor launches only use cases of a request with a priority (FR-QUEUEPRI
 - The priority of AI requests (FR-AIREQ) and how the supervisor reads priorities (FR-QUEUEPRIO): unchanged.
 - The use cases that `factory tickets` writes keep their current sections; only the skill's use case template gets the Documentation section.
 - The installed copies of the skill under `.agents/skills/` and `.claude/skills/` are refreshed by installing or updating the factory, not edited by hand.
+- Issue #154 changes no text of the skill, and does not change the evaluation that publishes the issues (`skill-request-writes-issues`) nor the offline text check of the message block (TC-006, offline part): both stay.
+- The interview evaluation does not slice or publish issues: it stops when the interview ends.
 
 ## Behaviour
 
@@ -62,11 +69,30 @@ The supervisor launches only use cases of a request with a priority (FR-QUEUEPRI
 - The installer creates the four priority labels that are missing, under the same rule, when `gh` is authenticated for the project's GitHub repository.
 - `factory tickets` adds no priority label to the use cases it creates.
 
+### Evaluating the interview (issue #154)
+
+The maintainer runs the evaluations of the `factory-request` skill (`evals/run.sh`, or only those covering a changed skill). Besides the scenario that publishes the issues, an interview scenario now plays a real interview:
+
+- The owner's first message is `/factory-request` with a need about the evaluation's shop that leaves three functional decisions open and says nothing about the priority.
+- After each interview turn the scripted owner answers `yes` (accepting the recommendation), and the same session goes on with that answer, as a person typing in the same conversation would.
+- The session ends at the first interview turn that holds no ❓ question (the interview is done), or after 12 owner answers, whichever comes first. Then the checks run.
+- The checks read every assistant message of every turn, not only the last message of a turn:
+  - each question turn holds exactly one ❓ question and exactly one ➡️ recommendation, so no turn asks a second question before the owner answered the first;
+  - a turn without a ❓ question holds no ➡️ recommendation;
+  - the session has at least three question turns;
+  - one of the question turns asks the priority question.
+- A failed check prints which turn failed and why (for example "turn 2 holds 2 questions"), like the other evaluations.
+- The evaluation's results keep the transcript of the session, turn by turn: every assistant message and each owner answer, in order, so the maintainer can read why a run passed or failed.
+- The offline tests (`tests/run.sh`) run the same turn checks against recorded transcripts without any agent: a conforming transcript passes, and each of these fails with its reason: two questions in one message; two questions in two messages of the same turn; a question without a recommendation; no priority question; fewer than three question turns.
+- `evals/README.md` says how a scenario plays a session of several turns with scripted owner answers.
+
 ## Failure flows
 
 - The installer cannot create the labels (no `gh`, `gh` not authenticated, no GitHub repository, GitHub refuses): the installation completes, and the installer prints one line saying the priority labels were not created and that `factory doctor` creates them.
 - `factory doctor` cannot create a missing priority label: it warns with the label's name and the `gh label create` command to run; the other checks go on.
 - `/factory-request` cannot add the priority label to the request: it says so in its report, with the label to add by hand, and goes on creating the use cases.
+- The interview session cannot start or cannot go on with an owner answer (usage limit, missing CLI, the session cannot be resumed): the evaluation reports an infrastructure error, as for any agent that could not run (exit status 2 of `evals/run.sh`), not a failed scenario.
+- The session reaches 12 owner answers without ending the interview: it stops and the checks run on the turns gathered; a long interview is not by itself a failure.
 
 ## Requirements
 
@@ -82,6 +108,11 @@ The supervisor launches only use cases of a request with a priority (FR-QUEUEPRI
 - **FR-REQPREP-010**: `factory tickets` adds no priority label to the use cases it creates.
 - **FR-REQPREP-011**: The evaluation of the `factory-request` skill checks that the request carries exactly one priority label, that no use case carries one, and that every use case has a Documentation section before its Depends on section.
 - **FR-REQPREP-012**: `docs/OPERATING.md` and `README.md`, where they describe preparing a request, say that `/factory-request` asks the request's priority and labels the request with it, and that `factory doctor` and the installer create the four priority labels; `docs/OPERATING.md` no longer mentions `priority:high` or `priority:low`. `CHANGELOG.md` has an entry for the change.
+- **FR-REQPREP-013**: An evaluation scenario covering `skill:factory-request` runs one `/factory-request` session over several interview turns: the owner's first message is a need that leaves three functional decisions open and states no priority; after each turn a scripted owner answers `yes` in the same session; the session ends at the first turn without a ❓ question or after 12 owner answers.
+- **FR-REQPREP-014**: That scenario passes only when, reading every assistant message of every turn: each question turn holds exactly one ❓ and exactly one ➡️; a turn without ❓ holds no ➡️; there are at least three question turns; and one question turn asks the priority question (names `must`, `should`, `could` and `wont`). A failure names the turn and the reason.
+- **FR-REQPREP-015**: The scenario's results keep the session's transcript turn by turn, every assistant message and every owner answer in order; a session that cannot start or be resumed is reported as an infrastructure error, not a failure.
+- **FR-REQPREP-016**: The offline tests run the turn checks of FR-REQPREP-014 against recorded transcripts: a conforming transcript passes; a transcript with two questions in one message, two questions in two messages of one turn, a question without a recommendation, no priority question, or fewer than three question turns each fails with its reason.
+- **FR-REQPREP-017**: `evals/README.md` describes how a scenario plays a session of several turns with scripted owner answers.
 
 ## Acceptance criteria
 
@@ -92,3 +123,7 @@ The supervisor launches only use cases of a request with a priority (FR-QUEUEPRI
 - Install the factory in a new project with `gh` authenticated → the four priority labels exist on its repository.
 - A project with `priority:must` already present in another colour → `factory doctor` creates the three others and leaves `priority:must` as it was.
 - `factory tickets` on a request labelled `priority:could` → the use cases it creates have no priority label.
+- The interview evaluation with the current skill → a session of at least three question turns, each with one ❓ and one ➡️, one of them the priority question; the scenario passes and its results hold the transcript.
+- The skill changed to ask its questions in rounds (two ❓ in one turn) → the interview evaluation fails, naming the turn with two questions.
+- A recorded transcript where one turn has two assistant messages, each with one ❓ → the offline check fails, naming that turn.
+- A recorded transcript with three question turns, none naming the four priority levels → the offline check fails: no priority question.

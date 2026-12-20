@@ -1,0 +1,12 @@
+# Issue #154 [#89 › #93] Evaluate the one-question-per-message interview of /factory-request
+
+**Problem**: TC-006 (FR-REQPREP-004) is mapped to `evals/scenarios/skill-request-writes-issues/` in `docs/specifications/request-preparation/technical.md:106`. The scenario runs unattended through `skill_agent` (`evals/lib.sh:127`), a single `claude -p` call, so it never sees an interview message. The only coverage is the static text check at `tests/static.test.sh:401`.
+
+**Suggested work**: add multi-turn support to `evals/lib.sh` (for example `--resume` with scripted owner answers, keeping each assistant message). Then add a scenario with a need that has three open decisions. It asserts that each message holds exactly one ❓ question with one ➡️ recommendation, that the next question comes only after the answer, and that one of the questions is the priority question. If that cannot be done, record in the test case catalogue that TC-006 is covered only by the static check.
+
+**If left as is:** A change to the skill or the model that makes /factory-request ask several questions in one message again (FR-REQPREP-004) passes every test and evaluation, because nothing observes the interview messages.
+
+Part of #93. From review finding R1-01 on #153 (`docs/changes/2026-12-13-2011-issue-93-89-ask-for-the-priority-the-documentati/followups.md`).
+
+## Comments by trusted authors
+
