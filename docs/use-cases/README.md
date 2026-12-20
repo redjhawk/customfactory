@@ -125,13 +125,13 @@ Specification: `docs/specifications/priority-migration/functional.md`
 
 - [UC-PRIOMIG-001](priority-migration/UC-PRIOMIG-001-requests-get-their-priority-on-update.md): open requests keep or get a priority on update (FR-PRIOMIG-001 to 004, 006, 012)
 - [UC-PRIOMIG-002](priority-migration/UC-PRIOMIG-002-ranking-agent-proposes-a-priority.md): the ranking agent proposes a priority for a request without one (FR-PRIOMIG-005, 012, 016)
-- [UC-PRIOMIG-003](priority-migration/UC-PRIOMIG-003-ai-dev-label-removed-runs-go-on.md): the `ai-dev` label is removed and runs in progress go on (FR-PRIOMIG-007, 011, 012)
+- [UC-PRIOMIG-003](priority-migration/UC-PRIOMIG-003-ai-dev-label-removed-runs-go-on.md): the `ai-dev` label is removed from issues and pull requests and runs in progress go on (FR-PRIOMIG-007, 011, 012, 022)
 - [UC-PRIOMIG-004](priority-migration/UC-PRIOMIG-004-factory-work-outside-a-request-gets-an-ai-request.md): factory work outside a request gets an AI request (FR-PRIOMIG-006, 008 to 010, 012)
 - [UC-PRIOMIG-005](priority-migration/UC-PRIOMIG-005-loose-issues-are-listed-for-the-owner.md): loose issues are listed for the owner to turn into requests (FR-PRIOMIG-012, 013)
 - [UC-PRIOMIG-006](priority-migration/UC-PRIOMIG-006-preview-the-migration-with-dry-run.md): preview the migration with `--dry-run` (FR-PRIOMIG-014)
-- [UC-PRIOMIG-007](priority-migration/UC-PRIOMIG-007-migration-cannot-run-or-a-change-is-refused.md): GitHub cannot be read or a change is refused (FR-PRIOMIG-015, 017)
+- [UC-PRIOMIG-007](priority-migration/UC-PRIOMIG-007-migration-cannot-run-or-a-change-is-refused.md): GitHub cannot be read or a change is refused (FR-PRIOMIG-015, 017, 022)
 - [UC-PRIOMIG-008](priority-migration/UC-PRIOMIG-008-later-updates-and-repeated-updates.md): later and repeated updates migrate nothing twice (FR-PRIOMIG-001, 009, 012)
-- [UC-PRIOMIG-009](priority-migration/UC-PRIOMIG-009-learn-the-migration-from-the-documentation.md): learn the migration from the documentation (FR-PRIOMIG-018)
+- [UC-PRIOMIG-009](priority-migration/UC-PRIOMIG-009-learn-the-migration-from-the-documentation.md): learn the migration from the documentation (FR-PRIOMIG-018, 023)
 - [UC-PRIOMIG-010](priority-migration/UC-PRIOMIG-010-update-workflow-cannot-rank-requests.md): the update workflow cannot rank requests, and the documentation says what to do (FR-PRIOMIG-005, 016, 019, 020)
 - [UC-PRIOMIG-011](priority-migration/UC-PRIOMIG-011-earlier-ai-request-is-recognised-without-later-edits.md): an earlier AI request is recognised even when its later edits failed (FR-PRIOMIG-009, 012, 021)
 
