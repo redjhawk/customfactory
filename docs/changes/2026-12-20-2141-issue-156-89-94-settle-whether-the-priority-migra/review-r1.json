@@ -1,0 +1,26 @@
+[
+  {
+    "file": "docs/specifications/priority-migration/functional.md",
+    "line": 37,
+    "category": "spec",
+    "body": "Issue #156 asks to 'amend the exclusion and FR-PRIOMIG-007 to include pull requests'. The exclusion on this line and FR-PRIOMIG-007 are amended. But the exclusion just above it (line 34, unchanged) still says the labels `ai-dev`, `priority:high` and `priority:low` are 'not deleted from the repository; only removed from issues.' That now contradicts FR-PRIOMIG-007 and line 37 for `ai-dev`, which is also removed from pull requests. This is the same kind of spec-vs-behaviour mismatch the issue was opened to settle. Suggested fix: reword line 34 to say the label definitions are not deleted from the repository, and that the labels are only removed from issues (and, for `ai-dev`, from pull requests). The code and tests need no change.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "core/bin/priority-migration.sh",
+    "line": 8,
+    "category": "nit",
+    "body": "The header comment was wrapped at about 118 columns, and this edit pushes the line to about 125. Re-wrap it so 'and pull request, opens an AI request ...' moves to the next line, as the surrounding comment lines do.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "tests/priority-migration-docs.test.sh",
+    "line": 227,
+    "category": "readability",
+    "body": "The new `commands` helper (a code-block extractor with a continuation-joining awk) and `ai_dev_problems` sit in the middle of the file as one-off helpers. Move them to the helper block at the top of the file, next to `section_of`, `paragraphs` and `all_of`, so the helpers stay in one place.",
+    "axis": "standards",
+    "id": "R1-03"
+  }
+]
