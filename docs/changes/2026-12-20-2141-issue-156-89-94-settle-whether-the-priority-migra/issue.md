@@ -10,3 +10,8 @@ Part of #94. From review finding R1-01 on #155 (`docs/changes/2026-12-14-0929-is
 
 ## Comments by trusted authors
 
+### redjhawk at 2026-12-20T22:08:22Z
+
+Should the priority migration remove the ai-dev label from pull requests (open and closed) as well as from issues? >> yes
+B > one combined count
+
