@@ -128,5 +128,116 @@ The stub `gh` of the tests records every call and keeps a label store; it answer
 
 ## Risks
 
-- A model may still ask two questions in one message: the skill text and the eval (TC-006) are the only guard; a deterministic check is not possible.
+- A model may still ask two questions in one message: the skill text and the eval (TC-006) are the only guard; a deterministic check is not possible. Issue #154 narrows this risk with the interview evaluation below.
 - The installer's note is the only signal of a failed label creation: it is one line, by design (FR-REQPREP-009).
+
+# Evaluating the interview (issue #154)
+
+Test cases: `docs/changes/2026-12-20-2141-issue-154-89-93-evaluate-the-one-question-per-mes/testcases.md` (TC-001 to TC-021 there; the numbers below are those of that file, not the TC-006 above).
+
+## Tiers (issue #154)
+
+- **Evals** (`evals/`): changed. A multi-turn helper, a new scenario, `evals/README.md`.
+- **Bash scripts under `core/bin`, installer, supervisor, prompts, skill text**: not affected. The skill text does not change (functional exclusion).
+- **Tests** (`tests/`): changed. A new offline test file, additions to `tests/static.test.sh`, and the test list of `tests/run.sh`.
+- **API contract, schema, data, migrations**: none. No refactoring. No component boundary.
+
+## Design (issue #154)
+
+### `evals/interview.sh`: the session player and the turn checks
+
+One new file, used two ways: sourced by the scenario, and run directly by the offline tests (`bash evals/interview.sh play ...`, `bash evals/interview.sh check <transcript>`). It dispatches on its first argument only when run directly (`[ "${BASH_SOURCE[0]}" = "$0" ]`). It does not source `evals/lib.sh`: it needs only `bash`, `jq`, `grep` and the session command, so the tests run it without a model.
+
+**Transcript format** (a Markdown file, one section per message, in order):
+
+```
+=== assistant 1
+<text of one assistant message>
+=== owner 1
+yes
+=== assistant 2
+<text>
+=== assistant 2
+<text of a second message of the same turn>
+=== owner 2
+yes
+=== assistant 3
+<closing message>
+```
+
+The number after the role is the turn. A turn is every `assistant` section with that number; `owner N` is the answer that ends turn N. A section runs to the next `=== ` line. Fixtures and the player write exactly this format.
+
+**`interview_check <transcript>`** (prints one `FAIL: turn <n>: <reason>` or `FAIL: <reason>` line per defect, never stops at the first, exit 1 when any, 0 and `ok: <q> question turns` otherwise):
+
+1. Group assistant text by turn. No assistant section → `FAIL: no turns`, exit 1 (missing or empty file included).
+2. For each turn count the characters ❓ (`q`) and ➡️ (`r`) over the whole turn text (`grep -o … | wc -l`; the count is over the turn, not per message).
+   - `q = 0` and `r > 0` → `turn n: recommendation without question`.
+   - `q > 1` → `turn n: more than one question (q)`.
+   - `q ≥ 1` and `r = 0` → `turn n: question without recommendation`.
+   - `q = 1` and `r > 1` → `turn n: more than one recommendation (r)`.
+   - A turn with `q ≥ 1` is a question turn.
+3. Fewer than three question turns → `fewer than three question turns (k)`.
+4. No question turn whose text contains each of `must`, `should`, `could`, `wont` as a whole word, case-insensitive → `no priority question`. A turn naming only some of them does not count.
+
+A turn without ❓ in the middle of the session is not an error by itself (the player never produces one; a recorded one is checked by the rules above).
+
+**`interview_play <workdir> <first message>`**: plays the session and writes `<workdir>/transcript.md`.
+
+- Session command: `${INTERVIEW_CLAUDE:-claude}`, called as `claude -p <message> --model $MODEL --effort $EFFORT --max-turns $MAX_TURNS --allowedTools Read,Glob,Grep --output-format stream-json --verbose`, with `--resume <session id>` from turn 2 on. The defaults for `MODEL`, `EFFORT`, `MAX_TURNS` match `evals/lib.sh` (`claude-opus-5-5`, `medium`, `80`) when unset. It runs with the same environment scrub as `skill_agent` (`env -u GH_TOKEN -u GITHUB_TOKEN CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1`). Tests set `INTERVIEW_CLAUDE` to a stub script, so no `claude` is needed on PATH.
+- Output contract the stub honours (stream-json, one JSON object per line): `{"type":"assistant","session_id":"<id>","message":{"content":[{"type":"text","text":"…"}]}}` for each assistant message and a final `{"type":"result","session_id":"<id>",…}`. The player takes each `assistant` line's text blocks (`.message.content[] | select(.type=="text") | .text`) as one message, in order, and the session id from the first line that carries one. The raw output of each call is kept in `<workdir>/session-<turn>.jsonl` (and stderr in `.err`).
+- Loop: turn 1 sends the first message; after each turn, when its text holds no ❓ the session ends; otherwise the owner answer `yes` is appended (`=== owner <n>`) and sent with `--resume`, up to 12 answers (the 13th turn is played, then the loop ends with no 13th answer). The transcript is written after every turn, so a partial transcript survives a failure.
+- Infrastructure error: a call that exits non-zero, a turn with no assistant message, or a call that yields no session id on turn 1 → one line `INFRA: <what>` on stderr and return 99 (the status `evals/run.sh` maps to infra, exit 2). The partial transcript stays. The check does not run.
+
+### The scenario `evals/scenarios/skill-request-interview/scenario.sh`
+
+`COVERS="skill:factory-request"`, with `setup() { fixture_shop; G switch -q main; }` (as `skill-request-writes-issues`), `act()` and `check()` defined as `name() {` at line start (the static test requires it). It sources `$EVALS_DIR/interview.sh`.
+
+- `act`: `interview_play "$PWD" "<first message>"`, where the first message is `/factory-request` followed by a need about the shop with exactly three open functional decisions and no priority, for example: shoppers want to save their cart for later; open decisions: how long a saved cart is kept, whether a saved cart can be shared, and what happens to a saved line whose item was removed from the shop. Wording of the need is the scenario's; the three decisions are not answered in it. The prompt states that the session is unattended only through the scripted answers; it adds no instruction about the number or form of the questions (the skill must produce them).
+- `check`: `interview_check transcript.md`, run in `$REPO` as the runner does; the transcript path is the absolute one the `act` step recorded (`$EVAL_RUN_DIR/transcript.md`). Its first `FAIL:` line becomes the run's reason (the runner already greps `FAIL`).
+- The results keep the transcript: the run folder `evals/results/<stamp>/skill-request-interview/<n>/` holds `transcript.md` and the session logs.
+- `MIN_PASS` is not set (default 0.8: a non-deterministic model).
+
+### Documentation
+
+`evals/README.md` gets a section "Scenarios of several turns": the scripted owner answer `yes`, the same session resumed across turns (`--resume`), the stop at the first turn without ❓ or after 12 answers, the `transcript.md` format and where it lands in the results, the `INTERVIEW_CLAUDE` stub for offline tests, and the name `skill-request-interview` in the list of scenarios. `CHANGELOG.md`: an entry under the next version for the interview evaluation (a maintainer-visible change); the version number is the maintainer's at release.
+
+## Files to change (issue #154)
+
+| File | Change |
+|---|---|
+| `evals/interview.sh` | new: `interview_check`, `interview_play`, dispatch |
+| `evals/scenarios/skill-request-interview/scenario.sh` | new scenario |
+| `evals/README.md` | section on multi-turn scenarios, scenario in the list |
+| `CHANGELOG.md` | entry |
+| `tests/interview.test.sh` | new offline tests (TC-001 to TC-017) |
+| `tests/fixtures/interview/*.md` | recorded transcripts: `conforming`, `three-turns`, `two-in-message`, `two-in-turn`, `no-recommendation`, `no-priority`, `two-question-turns`, `recommendation-in-closing`, `two-recommendations`, `several-defects`, `empty` |
+| `tests/static.test.sh` | TC-018, TC-020, TC-021 |
+| `tests/run.sh` | add `tests/interview.test.sh` to the test list (TC-012); `evals/*.sh` is already in the syntax and shellcheck globs |
+
+`tests/run.sh` and the fixtures do not match the locked test-file pattern, so the tests stage creates the fixtures with the test file, and the implementation stage adds the `run.sh` entry. No manual follow-up: every path is in the editable set.
+
+## Test files per test case (issue #154)
+
+| TC | Implemented in |
+|---|---|
+| TC-001 to TC-011 | `tests/interview.test.sh`: runs `bash evals/interview.sh check tests/fixtures/interview/<fixture>.md` and asserts exit status and the `FAIL:` lines (turn number and reason text) |
+| TC-012 | `tests/interview.test.sh` runs with `PATH` stripped of any `claude` (a temp bin first with a `claude` that fails the test if called) and asserts no call; plus the entry in `tests/run.sh`, asserted by a grep in `tests/static.test.sh` |
+| TC-013 to TC-017 | `tests/interview.test.sh`: a stub script as `INTERVIEW_CLAUDE` (keeps a call log with its arguments, answers from a per-call script of messages), then `bash evals/interview.sh play <tmp> "<message>"`, asserting the call log (`--resume` with the same id, number of answers), the exit status (99 for TC-016) and `transcript.md`. TC-017 pipes the stub's transcript into `check` |
+| TC-018 | `tests/static.test.sh`: `evals/run.sh --list` shows `skill-request-interview` with `skill:factory-request`, and the existing `--setup-only` run builds its fixture |
+| TC-019 | `evals/run.sh skill-request-interview` (real model, not offline) |
+| TC-020, TC-021 | `tests/static.test.sh`: text of `evals/README.md` and the scenario directory |
+
+## Technical requirements (issue #154)
+
+- **TS-REQPREP-010** (FR-REQPREP-014, 016): `interview_check` applies the rules above to a transcript file, counting ❓ and ➡️ over the whole turn, reporting every failure with turn and reason, and failing on an empty transcript without a crash.
+- **TS-REQPREP-011** (FR-REQPREP-013, 015): `interview_play` runs one resumed session, answers `yes` after each turn with a ❓, stops at the first turn without ❓ or after 12 answers, and writes the transcript turn by turn after every turn.
+- **TS-REQPREP-012** (FR-REQPREP-015): a failing or non-resumable call returns 99 with an `INFRA:` line; the partial transcript is kept.
+- **TS-REQPREP-013** (FR-REQPREP-013, 014): the scenario `skill-request-interview` plays the three-decision need and checks the transcript with `interview_check`.
+- **TS-REQPREP-014** (FR-REQPREP-016): `tests/interview.test.sh` runs the checks and the player offline, against fixtures and a stub session command, and is in `tests/run.sh`.
+- **TS-REQPREP-015** (FR-REQPREP-017): `evals/README.md` describes the multi-turn scenarios and names the new scenario.
+
+## Risks (issue #154)
+
+- The stream-json shape of `claude -p` (message and session id fields) is an assumption of the player; the stub encodes the same shape, so a change in the CLI is caught only by TC-019 (real run) as an infrastructure error, never as a false pass.
+- A model that never asks a ❓ ends the session at turn 1; the check then fails with "fewer than three question turns" and "no priority question", which is the intended signal.
+- Cost: one session of up to 13 calls per run (about the cost of `skill-request-writes-issues`); `evals/run.sh --changed` picks it whenever `skills/factory-request/` changes.
