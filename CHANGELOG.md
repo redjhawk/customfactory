@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.8 — 2026-12-20
+
+### Changes
+
+- The notice of the priority migration counts the issues and pull requests that lost `ai-dev` together, as one count: `ai-dev was removed from <n> issues and pull requests.` (`would be removed` in a dry run), or `No issue or pull request carried ai-dev.` It no longer counts pull requests as issues.
+- `UPDATING.md` gives the by-hand command that removes `ai-dev` from every pull request (open, closed or merged), next to the one for issues.
+
 ## 1.2.7 — 2026-12-19
 
 ### Changes

@@ -5,7 +5,7 @@
 #   priority-migration.sh [--dry-run] <installed version> <version being installed>
 #
 # Runs only when the update crosses MIGRATION_RELEASE. Gives every open owner request a MoSCoW priority (old
-# priority:high/low mapped, the others proposed by the ranking agent), removes ai-dev from every issue, opens an AI
+# priority:high/low mapped, the others proposed by the ranking agent), removes ai-dev from every issue and pull request, opens an AI
 # request for each open type:technical or base-bug issue outside any open request, and lists the loose issues.
 # Prints the notice on stdout; never exits with an error. FACTORY_PRIORITY_AGENT names the ranking agent (claude).
 set -uo pipefail
@@ -213,9 +213,9 @@ list() { if [ $# -eq 0 ]; then echo '- none'; else printf -- '- %s\n' "$@"; fi; 
   list ${LOOSE[@]+"${LOOSE[@]}"}
   [ ${#LOOSE[@]} -eq 0 ] || printf '\nTurn each loose issue into a request, or the use case of one: the supervisor ranks loose issues after the work of every request.\n'
   printf '\n### The ai-dev label\n\n'
-  if [ "$AIDEV_DONE" -gt 0 ] && [ "$DRY" = 1 ]; then echo "- ai-dev would be removed from $AIDEV_DONE issues."
-  elif [ "$AIDEV_DONE" -gt 0 ]; then echo "- ai-dev was removed from $AIDEV_DONE issues."
-  elif [ ${#AIDEV[@]} -eq 0 ]; then echo "- No issue carried ai-dev."; fi
+  if [ "$AIDEV_DONE" -gt 0 ] && [ "$DRY" = 1 ]; then echo "- ai-dev would be removed from $AIDEV_DONE issues and pull requests."
+  elif [ "$AIDEV_DONE" -gt 0 ]; then echo "- ai-dev was removed from $AIDEV_DONE issues and pull requests."
+  elif [ ${#AIDEV[@]} -eq 0 ]; then echo "- No issue or pull request carried ai-dev."; fi
   [ ${#AIDEV[@]} -eq 0 ] || printf -- '- %s\n' "${AIDEV[@]}"
   printf '\n### What to review\n\n'
   printf -- '- The priorities proposed by the ranking agent: change any label you disagree with.\n'

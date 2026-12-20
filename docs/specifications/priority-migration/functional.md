@@ -22,7 +22,7 @@ Since #90, #91 and #92 the supervisor launches only the use cases of a request w
 ## Scope
 
 - Priority labels of open owner requests.
-- Removal of the `ai-dev` label from issues.
+- Removal of the `ai-dev` label from issues and pull requests.
 - AI requests opened for open `type:technical` and `base-bug` issues that belong to no open request.
 - The migration's section of the update notice, `--dry-run`, and its failure flows.
 - `core/docs/UPDATING.md` and `CHANGELOG.md`.
@@ -34,7 +34,7 @@ Since #90, #91 and #92 the supervisor launches only the use cases of a request w
 - The repository's label definitions: `ai-dev`, `priority:high` and `priority:low` are not deleted from the repository; only removed from issues.
 - A factory label of another name configured with the former `FACTORY_LABEL`: not removed (it already means nothing, FR-LAUNCH-012).
 - Loose issues are listed, never converted, relabelled or commented on.
-- Pull requests: never changed.
+- Pull requests: only the `ai-dev` label is removed (FR-PRIOMIG-007); nothing else on a pull request changes.
 - Updates from a version that already is the migration release or later: no priority migration.
 - Running the ranking agent in the `factory-update` workflow (installing `claude` or giving it a token there): not done (#157); the documentation says what to do instead (FR-PRIOMIG-019, FR-PRIOMIG-020).
 
@@ -59,8 +59,9 @@ For each open owner request:
 
 ### The `ai-dev` label
 
-- The `ai-dev` label is removed from every issue that carries it, open or closed.
-- Removing it changes nothing else on the issue: its stage label, its other labels and its run stay as they were.
+- The `ai-dev` label is removed from every issue and every pull request that carries it, open or closed (merged included).
+- Removing it changes nothing else on the issue or pull request: its stage label, its other labels, its state and its run stay as they were.
+- When the pull requests cannot be read, the issues are still handled, and the `ai-dev` list says `pull requests failed: they could not be read` with the reason. A pull request whose label cannot be removed is listed as failed with its number, like an issue.
 
 ### AI requests for factory work outside a request
 
@@ -86,7 +87,7 @@ The notice, in the printed output and the `--summary` file, has a section `## Mi
   - `#14 no priority: <why>` when the migration could not give it one (failure flows).
 - **AI requests opened**: one line per AI request opened, with its number, its priority and its work, for example `ai-request #140 (could) holds #76`.
 - **Loose issues**: one line per loose issue with its number and title, and one sentence asking the owner to turn each into a request or the use case of one, since the supervisor ranks loose issues after every request's work.
-- **The `ai-dev` label**: how many issues it was removed from, or that no issue carried it.
+- **The `ai-dev` label**: one combined count of the issues and pull requests it was removed from, `ai-dev was removed from 5 issues and pull requests` (with `--dry-run`: `ai-dev would be removed from 5 issues and pull requests`), or, when none carried it, `No issue or pull request carried ai-dev.`; then any failure lines.
 - An empty list says `none`.
 - The section ends with what the owner should review: the priorities proposed by the ranking agent, the AI requests opened, and the loose issues.
 
@@ -118,12 +119,12 @@ The `factory-update` workflow has no ranking agent (it installs neither `claude`
 - **FR-PRIOMIG-004**: An open owner request with no MoSCoW label and only `priority:high` gets `priority:must`; with only `priority:low`, `priority:could`; the old label is removed.
 - **FR-PRIOMIG-005**: An open owner request with no MoSCoW label and no old priority label, or both, gets the priority `must`, `should` or `could` the ranking agent proposes, and loses its old priority labels; the notice lists it with that priority, the agent's one-line reason, and that the agent proposed it.
 - **FR-PRIOMIG-006**: The migration adds, removes or changes no priority label on an AI request, a closed issue, or an issue that is not an owner request, except the priority label of an AI request it opens.
-- **FR-PRIOMIG-007**: The `ai-dev` label is removed from every open or closed issue that carries it, and nothing else on those issues changes.
+- **FR-PRIOMIG-007**: The `ai-dev` label is removed from every open or closed issue and every open, closed or merged pull request that carries it, and nothing else on those issues and pull requests changes.
 - **FR-PRIOMIG-008**: Each open `type:technical` or `base-bug` issue that belongs to no open request becomes the `type:technical` sub-issue of one new AI request labelled `type:ai-request` and `priority:must` (base bug) or `priority:could` (other work), titled as its work, whose body says the migration opened it, its work, its work's former parent if any, the priority with its rule, and that the owner may change it.
 - **FR-PRIOMIG-009**: An issue that belongs to an open request is not given an AI request, and running the migration again opens no second AI request and changes no issue it already migrated.
 - **FR-PRIOMIG-010**: The migration creates `type:ai-request` and the four MoSCoW labels when missing and leaves existing labels unchanged.
 - **FR-PRIOMIG-011**: An issue in the factory, or with a queued or running run, when the update runs or is merged is not stopped, restarted, launched again or resumed because of the migration, and keeps its stage label.
-- **FR-PRIOMIG-012**: The update notice, printed and in the `--summary` file, has a `## Migration to request priorities` section listing each open owner request with its priority and a one-line reason, each AI request opened with its priority and work, each loose issue with its title and the request to turn it into a request, and the number of issues `ai-dev` was removed from; an empty list says `none`; the section ends with what the owner should review.
+- **FR-PRIOMIG-012**: The update notice, printed and in the `--summary` file, has a `## Migration to request priorities` section listing each open owner request with its priority and a one-line reason, each AI request opened with its priority and work, each loose issue with its title and the request to turn it into a request, and the number of issues and pull requests `ai-dev` was removed from; an empty list says `none`; the section ends with what the owner should review.
 - **FR-PRIOMIG-013**: Loose issues are listed and not changed: no label, comment, parent or AI request.
 - **FR-PRIOMIG-014**: `factory update --dry-run` makes no change on GitHub, does not run the ranking agent, and prints the migration section with the planned changes, a request the agent would label shown as `priority to be proposed by the ranking agent`.
 - **FR-PRIOMIG-015**: When GitHub cannot be read, the update completes with no change on GitHub and the migration section says that the migration did not run, why, and to follow `core/docs/UPDATING.md`.
@@ -133,6 +134,8 @@ The `factory-update` workflow has no ranking agent (it installs neither `claude`
 - **FR-PRIOMIG-019**: The section "From 1.1 to 1.2" of `core/docs/UPDATING.md` says that the `factory-update` workflow cannot run the ranking agent, so that, when the migration runs there, every open owner request that needs the ranking agent is listed `no priority` and stays without a MoSCoW label, and that this is expected; it advises either running `factory update` locally with `claude` signed in before the update pull request is merged, or labelling by hand each request listed `no priority`, and says that after the merge only labelling by hand remains. It no longer suggests that the workflow gives these requests a priority.
 - **FR-PRIOMIG-020**: `CHANGELOG.md` has a new release entry whose upgrade notes say, in short, the same as FR-PRIOMIG-019: in the `factory-update` workflow the ranking agent does not run and requests without a priority are listed `no priority`; run `factory update` locally with `claude` signed in before merging the update, or label those requests by hand. The 1.2.0 entry is not rewritten.
 - **FR-PRIOMIG-021**: An open AI request that a run of the migration opened for an issue is recognised by a later run as that issue's AI request from the body it was opened with, even when that run's edit naming the work in its body (`Work: #<n>`) and its sub-issue link both failed: the later run opens no AI request for the issue, changes neither issue, and lists `ai-request #<AI request> (<priority>) already holds #<n>`. An AI request opened for one issue is never recognised as the AI request of another issue whose number shares digits with it (for #76: not #7, not #760).
+- **FR-PRIOMIG-022**: The `ai-dev` part of the notice gives one combined count of issues and pull requests: `ai-dev was removed from <N> issues and pull requests` (with `--dry-run`: `ai-dev would be removed from <N> issues and pull requests`), or `No issue or pull request carried ai-dev.` when none carried it. It never calls pull requests issues. When the pull requests cannot be read, it lists `pull requests failed: they could not be read` with the reason, and the `ai-dev` label is still removed from the issues; an issue or pull request whose label cannot be removed is listed as failed with its number.
+- **FR-PRIOMIG-023**: `core/docs/UPDATING.md` says that the migration removes `ai-dev` from issues and pull requests, and its steps for doing the migration by hand remove `ai-dev` from both open and closed issues and open, closed and merged pull requests.
 
 ## Acceptance criteria
 
@@ -143,6 +146,9 @@ The `factory-update` workflow has no ranking agent (it installs neither `claude`
 - Open technical task #80 of a use case of open request #89 → unchanged, no AI request.
 - Open loose issue #30 → unchanged, listed with its title under the loose issues.
 - Issue #42 at `factory:implement` with `ai-dev` → `ai-dev` is removed, `factory:implement` stays, its run goes on.
+- Issues #42 and #43 (closed) and pull requests #44 (merged) and #45 (open) carry `ai-dev` → it is removed from all four, nothing else on them changes, and the notice says `ai-dev was removed from 4 issues and pull requests`.
+- No issue or pull request carries `ai-dev` → the notice says `No issue or pull request carried ai-dev.`
+- The pull requests cannot be read, issue #42 carries `ai-dev` → `ai-dev` is removed from #42, the notice says `ai-dev was removed from 1 issues and pull requests` and lists `pull requests failed: they could not be read` with the reason.
 - AI request #131 with no priority label (the owner removed it) → still none after the migration.
 - The same update run a second time → no label changed, no AI request opened; #10 and #11 are listed as kept.
 - A first run opens AI request #140 for #76, but adding `Work: #76` to its body and linking #76 as its sub-issue both fail; the same update run again → no second AI request, #140 and #76 unchanged, listed `ai-request #140 (could) already holds #76`; open `type:technical` #7, outside any request, still gets its own AI request.
