@@ -54,7 +54,8 @@ is_priority_question() {
 # interview_play <workdir> <first message>: one session of the session command, resumed turn after turn. After each
 # turn holding a ❓ the owner answers yes, up to 12 answers; the session ends at the first turn without ❓.
 # Writes <workdir>/transcript.md after every turn, and each call's output to <workdir>/session-<turn>.jsonl (.err).
-# A call that fails, a turn without assistant message or no session id: an INFRA: line and status 99.
+# With LOG_DIR set (a run of evals/run.sh), each call's result line also goes to $LOG_DIR/session-<turn>.json, so
+# the run's cost counts it. A call that fails, a turn without assistant message or no session id: an INFRA: line and status 99.
 interview_play() {
   local dir=$1 msg=$2 turn=1 answers=0 sid="" id out m text
   local cmd=${INTERVIEW_CLAUDE:-claude} args msgs
@@ -71,6 +72,7 @@ interview_play() {
     id=$(jq -Rr 'fromjson? | .session_id? // empty' "$out" | head -1)
     sid=${id:-$sid}
     [ -n "$sid" ] || { echo "INFRA: turn $turn: no session id in the output" >&2; return 99; }
+    interview_log_cost "$out" "$turn"
     mapfile -t msgs < <(jq -Rc 'fromjson? | select(.type? == "assistant")
       | [.message.content[]? | select(.type == "text") | .text] | join("\n") | select(length > 0)' "$out")
     [ ${#msgs[@]} -gt 0 ] || { echo "INFRA: turn $turn: no assistant message" >&2; return 99; }
@@ -85,6 +87,14 @@ interview_play() {
     printf '=== owner %s\nyes\n' "$turn" >>"$dir/transcript.md"
     answers=$((answers + 1)) turn=$((turn + 1)) msg=yes
   done
+}
+
+# interview_log_cost <call output> <turn>: the call's last result line (its cost) to $LOG_DIR/session-<turn>.json.
+interview_log_cost() {
+  local result
+  [ -n "${LOG_DIR:-}" ] || return 0
+  result=$(jq -Rc 'fromjson? | select(.type? == "result")' "$1" | tail -1)
+  [ -z "$result" ] || { mkdir -p "$LOG_DIR"; printf '%s\n' "$result" >"$LOG_DIR/session-$2.json"; }
 }
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
