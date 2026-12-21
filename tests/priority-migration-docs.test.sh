@@ -220,5 +220,43 @@ for word in 'factory update' 'claude' 'no priority' 'by hand'; do
 done
 expect "TC-011 the UPDATING.md section and the 1.2.5 CHANGELOG.md entry both name factory update, claude, no priority and by hand" "$p"
 
+# ---- #156 (FR-PRIOMIG-023, TS-PRIOMIG-013): ai-dev is removed from issues and pull requests ----
+# The catalogue of #156 numbers its cases from TC-001, already used above: the names here start with "#156".
+echo "core/docs/UPDATING.md, ai-dev on issues and pull requests (#156, FR-PRIOMIG-023)"
+# commands (stdin: markdown): the shell commands of its code blocks, a pipeline continued on the next line joined into one.
+commands() {
+  awk '/^[[:space:]]*```/ {code = !code; next} code' |
+    awk '{ if (buf != "") buf = buf " " $0; else buf = $0 } /[|\\][[:space:]]*$/ {next} {print buf; buf = ""} END {if (buf != "") print buf}'
+}
+# ai_dev_problems <file>: what the section "From 1.1 to 1.2" of an UPDATING.md lacks for issues and pull requests.
+ai_dev_problems() {
+  local s text code
+  s=$(section_of "$1")
+  [ -n "$s" ] || { echo "$1 has no section \"## From 1.1 to 1.2\""; return; }
+  text=$(sed -E 's/`//g; s/\*\*//g' <<<"$s")
+  code=$(commands <<<"$s")
+  [ -n "$(paragraphs <<<"$s" | all_of 'ai-dev' 'removed|remove' 'issues?' 'pull requests?')" ] ||
+    echo "no paragraph of the section says that the migration removes ai-dev from issues and pull requests"
+  [ -n "$(all_of 'ai-dev' 'issue' 'open' 'closed' <<<"$text")" ] ||
+    echo "no line of the section names open and closed issues for ai-dev"
+  [ -n "$(all_of 'ai-dev' 'pull request' 'open' 'closed' 'merged' <<<"$text")" ] ||
+    echo "no line of the section names open, closed and merged pull requests for ai-dev"
+  [ -n "$(all_of 'gh issue list' '--state all' '(-l|--label) ai-dev' 'gh issue edit' '--remove-label ai-dev' <<<"$code")" ] ||
+    echo "no by-hand command lists the issues with --state all and removes ai-dev from them"
+  [ -n "$(all_of 'gh pr list' '--state all' '(-l|--label) ai-dev' 'gh pr edit' '--remove-label ai-dev' <<<"$code")" ] ||
+    echo "no by-hand command lists the pull requests with --state all and removes ai-dev from them"
+}
+expect "#156 TC-010 the section says ai-dev is removed from issues and pull requests, and its by-hand steps cover open and closed issues and open, closed and merged pull requests" "$(ai_dev_problems "$UPD")"
+ISSUES_ONLY=$'# Updating\n\n## From 1.1 to 1.2: migration to request priorities\n\n- **`ai-dev`.** The label is removed from every open or closed issue and every open, closed or merged pull request.\n\n```bash\n# ai-dev, from every issue (open or closed) and every pull request (open, closed or merged)\ngh issue list --state all -l ai-dev --limit 1000 --json number -q \'.[].number\' |\n  xargs -r -I{} gh issue edit {} --remove-label ai-dev\n```\n\n## Next\n\nNothing.'
+BOTH="${ISSUES_ONLY/$'remove-label ai-dev\n```'/$'remove-label ai-dev\ngh pr list --state all -l ai-dev --limit 1000 --json number -q \'.[].number\' |\n  xargs -r -I{} gh pr edit {} --remove-label ai-dev\n```'}"
+OPEN_PRS="${BOTH/gh pr list --state all/gh pr list}"
+p=""
+[ -z "$(ai_dev_problems "$(planted both "$BOTH")")" ] || p+="the check refuses a section with both commands: $(ai_dev_problems "$TMP/both.md")"$'\n'
+grep -qF 'pull requests with --state all' <<<"$(ai_dev_problems "$(planted issues-only "$ISSUES_ONLY")")" ||
+  p+="the check accepts by-hand steps without a pull request command"$'\n'
+grep -qF 'pull requests with --state all' <<<"$(ai_dev_problems "$(planted open-prs "$OPEN_PRS")")" ||
+  p+="the check accepts a pull request command without --state all"$'\n'
+expect "#156 TC-010 the check refuses by-hand steps that leave pull requests out or list only open ones" "$p"
+
 printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
 [ "$FAILS" -eq 0 ]

@@ -202,7 +202,7 @@ gh label create factory:small --color C2E0C6 --description "Agent factory: no us
 Since 1.1 the supervisor launches only the use cases of a request with a priority, and every piece of the factory's own work belongs to a request. The update to 1.2 (from any earlier version) migrates the project's issues once, on GitHub, when `factory update` runs (by hand, or in the `factory-update` workflow), and prints what it decided in a section **Migration to request priorities** of its notice (in the update pull request's description, under "What the installer did"):
 
 - **Priorities of open requests.** A request that has one priority label (`priority:must`, `priority:should`, `priority:could` or `priority:wont`) keeps it. `priority:high` becomes `priority:must` and `priority:low` becomes `priority:could`. A request with neither (or both) gets the priority the **ranking agent** proposes, `must`, `should` or `could`, listed with its one-line reason. The old labels are removed from requests. A request with two priority labels is listed as conflicting, for you to fix. AI requests, use cases and closed issues are not changed.
-- **`ai-dev`.** The label is removed from every issue and pull request that carries it; the label itself stays defined in the repository. Issues in the factory go on by their `factory:<stage>` label: no run is stopped, restarted or launched.
+- **`ai-dev`.** The label is removed from every issue (open or closed) and every pull request (open, closed or merged) that carries it, and the notice gives one count for both; the label itself stays defined in the repository. Issues in the factory go on by their `factory:<stage>` label: no run is stopped, restarted or launched.
 - **AI requests.** Each open `type:technical` or `base-bug` issue that belongs to no open request becomes the sub-issue of a new AI request (`type:ai-request`), labelled `priority:must` for a base bug and `priority:could` otherwise.
 - **Loose issues.** Every other open issue outside a request is listed, and not changed.
 
@@ -219,9 +219,11 @@ The ranking agent runs `claude` (another command with the environment variable `
 gh issue edit <n> --add-label priority:must --remove-label priority:high
 # a request without a priority: choose must, should or could
 gh issue edit <n> --add-label priority:should
-# ai-dev, from every issue that carries it
+# ai-dev, from every issue (open or closed) and every pull request (open, closed or merged) that carries it
 gh issue list --state all -l ai-dev --limit 1000 --json number -q '.[].number' |
   xargs -r -I{} gh issue edit {} --remove-label ai-dev
+gh pr list --state all -l ai-dev --limit 1000 --json number -q '.[].number' |
+  xargs -r -I{} gh pr edit {} --remove-label ai-dev
 ```
 
 For a `type:technical` or `base-bug` issue outside any request, open an issue labelled `type:ai-request` and a priority, and make the work its sub-issue: `gh api -X POST repos/{owner}/{repo}/issues/<ai request>/sub_issues -F sub_issue_id=$(gh api repos/{owner}/{repo}/issues/<work> -q .id) -F replace_parent=true`.

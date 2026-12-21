@@ -1,0 +1,1 @@
+The change rewords one sentence of `docs/specifications/priority-migration/functional.md` so that it agrees with the removal of `ai-dev` from pull requests. It changes no code, tests or behaviour, and adds no requirement. The existing use cases (UC-PRIOMIG-003 and the others) already cover the behaviour.

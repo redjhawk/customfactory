@@ -1,0 +1,22 @@
+[
+  {
+    "id": "R2-01",
+    "blocking": false,
+    "reason": "Confirmed: `label_calls` (tests/priority-migration.test.sh:1167) matches `repos/[^ ]*/labels/` and the fake gh (line 114) matches `labels/([^/]+)$`, so both also catch the per-issue route `repos/o/r/issues/<n>/labels/<name>`. The tests still prove TC-004 (a definition deletion or rename fails them), and the migration removes labels with `gh issue/pr edit --remove-label` (core/bin/priority-migration.sh), so nothing fails now. The risk is a false failure only if a later change switches to the REST per-issue route.",
+    "followup": "note",
+    "todo": "**Problem:** `tests/priority-migration.test.sh:1167` (`label_calls`) and the fake gh at line 114 treat a DELETE on `repos/<o>/<r>/issues/<n>/labels/<name>` (removing a label from one issue) as a change to the label definition, and the fake then deletes the definition from labels.json. A migration that removes labels through the REST API would fail #184 TC-004 for the wrong reason.\n\n**Suggested work:** anchor both patterns to the definition route: `(^| )/?repos/[^/ ]+/[^/ ]+/labels/` in `label_calls` and `^/?repos/[^/]+/[^/]+/labels/([^/]+)$` in the fake gh; optionally add a planted per-issue REST removal that must not count."
+  },
+  {
+    "id": "R2-02",
+    "blocking": false,
+    "reason": "Same finding as R2-01 (the fake gh pattern at line 114 and `label_calls` also match the per-issue REST route); it is covered by the R2-01 note.",
+    "followup": "none"
+  },
+  {
+    "id": "R2-03",
+    "blocking": false,
+    "reason": "Confirmed: the fake gh repeats the delete and rename jq filters in the `api` branch (lines 114-121) and in the `label delete`/`label edit` cases (lines 176-183). Duplication in a test fake, no wrong result.",
+    "followup": "note",
+    "todo": "**Problem:** the fake gh in `tests/priority-migration.test.sh` writes the label-delete and label-rename jq filters twice: in the `api` branch (lines 114-121) and in the `label delete`/`label edit` cases (lines 176-183).\n\n**Suggested work:** extract two helpers in the fake (`drop_label NAME`, `rename_label NAME NEWNAME`) and call them from both branches."
+  }
+]

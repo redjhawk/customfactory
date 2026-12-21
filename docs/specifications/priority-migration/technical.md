@@ -7,7 +7,7 @@ Functional specification: [functional.md](functional.md). Issue #94 (part of #89
 - **Bash scripts**: affected. New `core/bin/priority-migration.sh`; `install.sh` runs it. `core/bin/update.sh`: not changed (see Design, where it runs).
 - **Supervisor, prompts, skills, workflow templates**: not affected. The ranking agent is called by the migration script itself, with its own prompt text.
 - **Persistence, API contract, components**: not affected. The only state is labels, issues and sub-issue links on GitHub; the script reads them at each run. One component, no contract file.
-- **Hard to undo**: label changes on issues and AI requests opened. Not a schema migration. Rollback by hand: the notice names every issue changed, and `core/docs/UPDATING.md` says how to revert (relabel, close the AI requests). Data at risk: none is deleted; `ai-dev` and the old priority labels are removed from issues only (their definitions stay).
+- **Hard to undo**: label changes on issues and AI requests opened. Not a schema migration. Rollback by hand: the notice names every issue changed, and `core/docs/UPDATING.md` says how to revert (relabel, close the AI requests). Data at risk: none is deleted; `ai-dev` is removed from issues and pull requests, the old priority labels from issues only (their definitions stay; #184, FR-PRIOMIG-024).
 - **Documentation**: `core/docs/UPDATING.md`, `CHANGELOG.md`, `core/VERSION` (release `1.2.0`, the migration release: new behaviour on update, upgrade notes).
 
 ## Design
@@ -104,7 +104,7 @@ TC-025 relies on `update.sh` failing before the installer runs, so no migration 
 - **TS-PRIOMIG-006** (notice, `--summary`, `--dry-run`): FR-PRIOMIG-012, 014.
 - **TS-PRIOMIG-007** (failure flows; never an exit code): FR-PRIOMIG-015, 017.
 - **TS-PRIOMIG-008** (documentation, changelog, version): FR-PRIOMIG-018.
-- **TS-PRIOMIG-011** (`holder()` recognises an AI request by its creation text as well as `Work: #<n>`; exact number boundary): FR-PRIOMIG-019, FR-PRIOMIG-009.
+- **TS-PRIOMIG-011** (`holder()` recognises an AI request by its creation text as well as `Work: #<n>`; exact number boundary): FR-PRIOMIG-021, FR-PRIOMIG-009.
 
 Files for #158: `core/bin/priority-migration.sh` (`holder`, shared creation-text constant used by `open_for`), `tests/priority-migration.test.sh`, `CHANGELOG.md` (entry under the next release). `core/docs/UPDATING.md` and `lib.sh`: not changed.
 
@@ -192,6 +192,43 @@ Functional: FR-PRIOMIG-007, FR-PRIOMIG-022, FR-PRIOMIG-023, UC-PRIOMIG-003. The 
 
 - **TS-PRIOMIG-012** (notice wording: one combined count, dry-run and empty forms, no separate pull request count; failure lines unchanged): FR-PRIOMIG-022, FR-PRIOMIG-007, FR-PRIOMIG-012.
 - **TS-PRIOMIG-013** (UPDATING.md by-hand steps and wording for issues and pull requests; CHANGELOG 1.2.8; `core/VERSION`): FR-PRIOMIG-023.
+
+## Change #184: label-definitions exclusion aligned with `ai-dev` removal from pull requests
+
+Functional: FR-PRIOMIG-024 (and the reworded label-definitions bullet of Exclusions). Documentation only; the behaviour shipped by #156 does not change.
+
+### Tiers
+
+- **Bash scripts, supervisor, prompts, skills, workflow templates**: not affected. The script already deletes no label definition and edits no label (`label delete` / `label edit` are never called).
+- **Persistence, API contract, components, migrations**: not affected. One component, no contract file; nothing hard to undo, no data at risk.
+- **Documentation**: `docs/specifications/priority-migration/functional.md` (already reworded in the specification stage: Exclusions bullet starting `The repository's label definitions:`, FR-PRIOMIG-024). `core/docs/UPDATING.md`: not changed (no shipped behaviour changes). `CHANGELOG.md` and `core/VERSION`: patch release `1.2.10` (every merged change is released; documentation and tests only).
+- **Refactoring**: none.
+
+### Design
+
+- The Exclusions bullet says the definitions of `ai-dev`, `priority:high` and `priority:low` are not deleted, and the labels are removed only from issues "and, for `ai-dev`, from pull requests, FR-PRIOMIG-007".
+- FR-PRIOMIG-024 states the same as a requirement. IDs up to FR-PRIOMIG-023 keep their numbers.
+- A new document test `tests/priority-migration-label-definitions.test.sh` reads `functional.md` with `grep`/`awk` (bullet and requirement found by their lead words, never by line number), and checks each rule on a planted copy in a temporary directory (old wording refused, a bullet missing a label name refused, a contradictory "ai-dev only from issues" line refused). It follows the style of `tests/priority-migration-docs.test.sh`.
+- TC-004 and TC-005 are new cases in the existing `tests/priority-migration.test.sh`, section "#184" (its fake `gh` really deletes or renames a definition in `labels.json` on `gh label delete`, `gh label edit` and a REST DELETE or PATCH on `labels/<name>`; the checks look for those calls and GraphQL `deleteLabel`/`updateLabel`, and a planted-call case proves they fail when a definition is deleted or renamed); TC-006 runs the existing `priority-migration-docs.test.sh` and `priority-migration-traceability.test.sh`, which are not edited.
+
+### Files to change
+
+- `docs/specifications/priority-migration/functional.md` (done by the specification stage; no code stage edit needed).
+- `docs/specifications/priority-migration/technical.md` (this section).
+- `CHANGELOG.md`, `core/VERSION` (release `1.2.10`).
+- Tests: `tests/priority-migration-label-definitions.test.sh` (new, added to `tests/run.sh`); `tests/priority-migration.test.sh` (section "#184").
+
+### Test files per test case
+
+| TC | File |
+|---|---|
+| TC-001 to TC-003 | `tests/priority-migration-label-definitions.test.sh` |
+| TC-004, TC-005 | `tests/priority-migration.test.sh` (section "#184") |
+| TC-006 | `tests/priority-migration-docs.test.sh`, `tests/priority-migration-traceability.test.sh` (existing, run by `tests/run.sh`) |
+
+### Technical IDs
+
+- **TS-PRIOMIG-014** (label-definitions exclusion and FR-PRIOMIG-024 wording; migration deletes no label definition; priority labels removed from issues only, `ai-dev` from issues and pull requests): FR-PRIOMIG-024, FR-PRIOMIG-007.
 
 ## Manual follow-ups
 

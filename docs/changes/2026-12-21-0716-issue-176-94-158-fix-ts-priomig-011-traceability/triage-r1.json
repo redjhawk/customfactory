@@ -1,0 +1,30 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": false,
+    "reason": "TC-003 in testcases.md explicitly requires the heading `### Recognising an earlier AI request (#158, FR-PRIOMIG-021)` to still be present, so the test implements its case. It is wording-coupled, but correct today and no bug follows from it.",
+    "followup": "note",
+    "todo": "**Problem:** `only_011_covers_021` in `tests/priority-migration-traceability.test.sh:41` matches the full heading text, so renaming the heading breaks the test although the trace stays right.\n\n**Suggested work:** when TC-003 is next touched, match a `###` heading that contains `FR-PRIOMIG-021` instead of the whole text (and relax TC-003's wording accordingly)."
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "The guard at tests/priority-migration-traceability.test.sh:91-95 is not a test case of this change (no TC ID of its own) and only checks that sibling tests exist; it proves nothing new but does no harm and gives no wrong result.",
+    "followup": "note",
+    "todo": "**Problem:** `tests/priority-migration-traceability.test.sh:91-95` greps `tests/priority-migration.test.sh` for `expect \"TC-10x ` strings, coupling the file to a sibling test's naming without proving behaviour.\n\n**Suggested work:** drop the guard and leave test inventory to the traceability gates."
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "TC-001 in testcases.md states the entry 'ends with `FR-PRIOMIG-021, FR-PRIOMIG-009.`', so the exact-suffix regex at line 26 implements the specified case. Strictness is a style choice, not a defect.",
+    "followup": "note",
+    "todo": "**Problem:** `traces_to_021` in `tests/priority-migration-traceability.test.sh:26` requires the exact suffix `FR-PRIOMIG-021, FR-PRIOMIG-009.`; a reordered or extended correct list would fail.\n\n**Suggested work:** if TC-001 is revised, check that both IDs are listed rather than the exact ending."
+  },
+  {
+    "id": "R1-04",
+    "blocking": false,
+    "reason": "The sentence added to FR-PRIOMIG-021 (functional.md:136) is a traceability note, not behaviour, and duplicates the new 'Traceability (#176)' section; it is redundant but harmless and does not change any requirement.",
+    "followup": "note",
+    "todo": "**Problem:** FR-PRIOMIG-021 in `docs/specifications/priority-migration/functional.md:136` ends with a process note (\"This is #158's requirement: ... never to FR-PRIOMIG-019\") that the 'Traceability (#176)' section already states.\n\n**Suggested work:** remove that sentence from the FR so the requirement states behaviour only."
+  }
+]

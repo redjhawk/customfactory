@@ -1,10 +1,22 @@
 # Changelog
 
-## 1.2.9 — 2026-12-21
+## 1.2.11 — 2026-12-21
 
 ### Changes
 
 - A new evaluation, `skill-request-interview`, plays a whole `/factory-request` session turn by turn, the owner answering `yes`, and fails when a turn asks more than one question, a question comes without its recommendation, or the priority question is missing. `evals/README.md` describes multi-turn scenarios. Evaluations and tests only: nothing changes in installed projects.
+
+## 1.2.10 — 2026-12-21
+
+### Changes
+
+- The functional specification of the priority migration no longer contradicts itself on where labels are removed: the label definitions of `ai-dev`, `priority:high` and `priority:low` stay in the repository, the priority labels are removed only from issues, and `ai-dev` from issues and pull requests (FR-PRIOMIG-024). Documentation and tests only; the migration behaves as in 1.2.9.
+
+## 1.2.9 — 2026-12-21
+
+### Changes
+
+- The technical specification of the priority migration traces the recognition of an earlier AI request (TS-PRIOMIG-011) to its own requirement, FR-PRIOMIG-021, instead of the unrelated `UPDATING.md` requirement FR-PRIOMIG-019. Documentation only.
 
 ## 1.2.8 — 2026-12-20
 
