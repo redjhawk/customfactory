@@ -138,7 +138,8 @@ Test cases: `docs/changes/2026-12-20-2141-issue-154-89-93-evaluate-the-one-quest
 ## Tiers (issue #154)
 
 - **Evals** (`evals/`): changed. A multi-turn helper, a new scenario, `evals/README.md`.
-- **Bash scripts under `core/bin`, installer, supervisor, prompts, skill text**: not affected. The skill text does not change (functional exclusion).
+- **Bash scripts under `core/bin`, installer, supervisor, prompts**: not affected.
+- **Skill text** (`skills/factory-request/SKILL.md`): one paragraph added, on the owner's request after the first CI run of the evaluation (a closing confirmation with ➡️ and no ❓): every message that asks the owner something, the closing confirmation of the shared understanding included, is one ❓ question with its ➡️ recommendation; a message that asks nothing carries no ➡️. The paragraph adds no second message block, so TC-006 of #93 still finds exactly one.
 - **Tests** (`tests/`): changed. A new offline test file, additions to `tests/static.test.sh`, and the test list of `tests/run.sh`.
 - **API contract, schema, data, migrations**: none. No refactoring. No component boundary.
 
@@ -199,7 +200,7 @@ A turn without ❓ in the middle of the session is not an error by itself (the p
 
 ### Documentation
 
-`evals/README.md` gets a section "Multi-turn scenarios": the scripted owner answer `yes`, the same session resumed across turns (`--resume`), the stop at the first turn without ❓ or after 12 answers, the `transcript.md` format and where it lands in the results, the `INTERVIEW_CLAUDE` stub for offline tests, and the name `skill-request-interview` in the list of scenarios. `CHANGELOG.md`: a patch entry (1.2.8) for the interview evaluation; installed projects see no change.
+`evals/README.md` gets a section "Multi-turn scenarios": the scripted owner answer `yes`, the same session resumed across turns (`--resume`), the stop at the first turn without ❓ or after 12 answers, the `transcript.md` format and where it lands in the results, the `INTERVIEW_CLAUDE` stub for offline tests, and the name `skill-request-interview` in the list of scenarios. `CHANGELOG.md`: a minor entry (1.3.0) for the skill's closing confirmation and the interview evaluation.
 
 ## Files to change (issue #154)
 
@@ -208,6 +209,7 @@ A turn without ❓ in the middle of the session is not an error by itself (the p
 | `evals/interview.sh` | new: `interview_check`, `interview_play`, dispatch |
 | `evals/scenarios/skill-request-interview/scenario.sh` | new scenario |
 | `evals/README.md` | section on multi-turn scenarios, scenario in the list |
+| `skills/factory-request/SKILL.md` | the closing confirmation is a ❓ question with its ➡️; no ➡️ without ❓ |
 | `CHANGELOG.md` | entry |
 | `tests/interview.test.sh` | new offline tests (TC-001 to TC-017) |
 | `tests/fixtures/interview/*.md` | recorded transcripts: `conforming`, `three-turns`, `two-in-message`, `two-in-turn`, `no-recommendation`, `no-priority`, `two-question-turns`, `recommendation-in-closing`, `two-recommendations`, `several-defects`, `empty` |

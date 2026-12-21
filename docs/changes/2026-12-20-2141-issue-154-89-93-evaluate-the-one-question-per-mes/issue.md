@@ -18,3 +18,7 @@ PR #185 conflicted with `main` only in CHANGELOG.md: #156 was released as 1.2.8 
 
 The evals check of PR #185 failed on this change: the new `skill-request-interview` scenario passed 2 of 3 runs, and run 3 ended the interview (turn 10) with a ➡️ recommendation and no ❓ question. The factory could not read that log, so I set the change back to `implement` on the branch (commit d5b0e2d), with the failure and the closing turn in `blocking.md`. Fix the skill's closing confirmation; do not weaken the check.
 
+### redjhawk at 2026-12-21T20:50:42Z
+
+I resolved the conflict with `main` on `ai-dev/issue-154` (883c0d3; `chore(factory): merge main into #154 (tests relocked)`): this change is now 1.2.11, the priority-migration tests take main's content (my earlier hand merge lacked the relock subject, so they had been restored to the TDD red commit), `tests/run.sh` is main's list plus `tests/interview.test.sh`, and `tests.lock` is recomputed. Continue with the implementation: `blocking.md` holds the evals failure to fix.
+

@@ -1,10 +1,11 @@
 # Changelog
 
-## 1.2.11 — 2026-12-21
+## 1.3.0 — 2026-12-21
 
 ### Changes
 
-- A new evaluation, `skill-request-interview`, plays a whole `/factory-request` session turn by turn, the owner answering `yes`, and fails when a turn asks more than one question, a question comes without its recommendation, or the priority question is missing. `evals/README.md` describes multi-turn scenarios. Evaluations and tests only: nothing changes in installed projects.
+- `/factory-request` asks its closing confirmation of the shared understanding as a ❓ question with its ➡️ recommendation, like every other question, and never shows a ➡️ recommendation in a message that asks nothing.
+- A new evaluation, `skill-request-interview`, plays a whole `/factory-request` session turn by turn, the owner answering `yes`, and fails when a turn asks more than one question, a question comes without its recommendation, a recommendation comes without its question, or the priority question is missing. `evals/README.md` describes multi-turn scenarios.
 
 ## 1.2.10 — 2026-12-21
 
