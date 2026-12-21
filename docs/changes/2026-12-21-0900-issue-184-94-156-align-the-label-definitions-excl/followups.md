@@ -19,3 +19,15 @@ Non-blocking review findings. Issues were opened only for those with a named con
 **Problem:** `tests/priority-migration-label-definitions.test.sh` (lines 34-98) matches whole phrases of `functional.md` and plants about ten edited copies, so a later rewording of the spec breaks the test.
 
 **Suggested work:** match fewer anchors (the three label names, 'pull requests', FR-PRIOMIG-007) and keep only the planted copies that guard real regressions (old wording, contradictory line).
+
+## R2-01 Problem:** `tests/priority-migration.test.sh:1167` (`label_calls`) and the fake gh at line
+
+**Problem:** `tests/priority-migration.test.sh:1167` (`label_calls`) and the fake gh at line 114 treat a DELETE on `repos/<o>/<r>/issues/<n>/labels/<name>` (removing a label from one issue) as a change to the label definition, and the fake then deletes the definition from labels.json. A migration that removes labels through the REST API would fail #184 TC-004 for the wrong reason.
+
+**Suggested work:** anchor both patterns to the definition route: `(^| )/?repos/[^/ ]+/[^/ ]+/labels/` in `label_calls` and `^/?repos/[^/]+/[^/]+/labels/([^/]+)$` in the fake gh; optionally add a planted per-issue REST removal that must not count.
+
+## R2-03 Problem:** the fake gh in `tests/priority-migration.test.sh` writes the label-delete and l
+
+**Problem:** the fake gh in `tests/priority-migration.test.sh` writes the label-delete and label-rename jq filters twice: in the `api` branch (lines 114-121) and in the `label delete`/`label edit` cases (lines 176-183).
+
+**Suggested work:** extract two helpers in the fake (`drop_label NAME`, `rename_label NAME NEWNAME`) and call them from both branches.
