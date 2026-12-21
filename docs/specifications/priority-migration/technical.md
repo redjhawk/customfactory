@@ -31,7 +31,7 @@ Sources `lib.sh` from its own directory for `ensure_type_label`, `ensure_priorit
 Steps, in this order:
 
 1. **Preflight**: `command -v gh`, `gh auth status`, `gh repo view`. Failing one prints the section with `The migration did not run: <reason>` and `follow core/docs/UPDATING.md`, exit 0, no change (FR-PRIOMIG-015). A failed first list read (below) is the same.
-2. **Read**: `gh issue list --state all --limit 1000 --json number,title,state,labels` once; pull requests are excluded (`gh issue list` does not return them, and `gh pr list --label ai-dev` is used only to remove the label from PRs, see step 6; PRs get only that change). Owner requests are issues with `type:request` or the former top-level request label of the project's convention: an open issue with `type:request`.
+2. **Read**: `gh issue list --state all --limit 1000 --json number,title,state,labels` once; pull requests are not in it (`gh issue list` does not return them); `gh pr list --label ai-dev` is used only to remove the label from pull requests, see step 6 (they get only that change). Owner requests are issues with `type:request` or the former top-level request label of the project's convention: an open issue with `type:request`.
 3. **Priorities** (FR-PRIOMIG-002 to 006), for each open issue with `type:request` and not `type:ai-request`, by number:
    - MoSCoW labels (`priority:must|should|could|wont`) counted: one → kept (`kept, already labelled`), old labels removed with `gh issue edit --remove-label`; two or more → old labels removed, listed `conflicting priority labels: label it with one priority`.
    - none, only `priority:high` → `priority:must` added (`was priority:high`); only `priority:low` → `priority:could` (`was priority:low`); old labels removed in the same `gh issue edit`.
@@ -43,7 +43,7 @@ Steps, in this order:
 7. **Loose issues** (FR-PRIOMIG-013): open issues that are not `type:request`, `type:ai-request`, `type:technical`, `base-bug`, `factory-update`, or a sub-issue of an open request (`in_open_request`), listed with their titles and not changed. A `type:use-case` issue under an open request is therefore not loose. The label `type:use-case` alone does not exempt an issue; its request decides.
 8. **Notice**: printed in one block at the end, `## Migration to request priorities`, with `### Request priorities`, `### AI requests opened`, `### Loose issues`, `### The ai-dev label`, `### What to review` (FR-PRIOMIG-012). Lines are exactly those of the functional specification (`#10 must: was priority:high`, `#11 should: <reason> (proposed by the ranking agent)`, `ai-request #<n> (could) holds #76`, `none`). On a rerun an AI request found in step 5 is listed `ai-request #<n> (<priority>) already holds #<work>`.
 
-`--dry-run`: steps 1, 2 and the planning of 3, 5, 6, 7 run; no `gh` call that changes anything and no agent. Lines: `#11 priority to be proposed by the ranking agent`, `ai-request (could) for #76`, `ai-dev would be removed from <n> issues`.
+`--dry-run`: steps 1, 2 and the planning of 3, 5, 6, 7 run; no `gh` call that changes anything and no agent. Lines: `#11 priority to be proposed by the ranking agent`, `ai-request (could) for #76`, `ai-dev would be removed from <n> issues and pull requests` (change #156).
 
 ### Errors and concurrency
 
@@ -145,6 +145,53 @@ Functional: FR-PRIOMIG-019, FR-PRIOMIG-020, UC-PRIOMIG-010. Documentation only.
 
 - **TS-PRIOMIG-009** (UPDATING.md section: workflow cannot rank, `no priority` expected, local update or hand labelling, nothing after the merge): FR-PRIOMIG-019.
 - **TS-PRIOMIG-010** (CHANGELOG 1.2.5 upgrade notes, `core/VERSION`, 1.2.0 entry untouched): FR-PRIOMIG-020.
+
+## Change #156: `ai-dev` removed from pull requests too, one combined count
+
+Functional: FR-PRIOMIG-007, FR-PRIOMIG-022, FR-PRIOMIG-023, UC-PRIOMIG-003. The owner decided (issue #156): the migration removes `ai-dev` from pull requests as well as issues, and the notice gives one combined count. The shipped behaviour (removal from pull requests) stays; the wording and the documentation change. This section supersedes the `ai-dev` wording of step 6, of the `--dry-run` line (`ai-dev would be removed from <n> issues`) and of the notice above.
+
+### Tiers
+
+- **Bash scripts**: affected, `core/bin/priority-migration.sh` notice wording only. Steps 6 logic (issue list, then `gh pr list --state all --label ai-dev --limit 1000`, `gh pr edit --remove-label ai-dev`, failures listed, unreadable pull requests listed) is unchanged. `install.sh`, `lib.sh`, `update.sh`: not changed.
+- **Supervisor, prompts, skills, workflow templates**: not affected.
+- **Persistence, API contract, components**: not affected. One component, no contract file. No migration; nothing hard to undo beyond what the migration already does.
+- **Documentation**: `core/docs/UPDATING.md` (by-hand steps), `CHANGELOG.md`, `core/VERSION`.
+
+### Design
+
+- `core/bin/priority-migration.sh`, section `### The ai-dev label` of the notice (the `AIDEV_DONE` counter already counts issues and pull requests together; it stays the only count, no separate pull request counter):
+  - done and not dry run: `- ai-dev was removed from $AIDEV_DONE issues and pull requests.` (also for 1: no singular form).
+  - done and dry run: `- ai-dev would be removed from $AIDEV_DONE issues and pull requests.`
+  - nothing carried it and no failure line: `- No issue or pull request carried ai-dev.`
+  - failure lines (`#<n> failed: ai-dev could not be removed: …`, `pull requests failed: they could not be read: <reason>`) unchanged, after the count line. When the only outcome is failures and the count is 0, no count line is printed, as today.
+  - Exactly one line of the entry gives a count (TC-002).
+- `core/docs/UPDATING.md`:
+  - the `ai-dev` bullet of "From 1.1 to 1.2" (line 205) already says issues and pull requests; it also names open and closed issues and open, closed and merged pull requests.
+  - the by-hand block gets a pull request command next to the issue one: `gh pr list --state all -l ai-dev --limit 1000 --json number -q '.[].number' | xargs -r -I{} gh pr edit {} --remove-label ai-dev`; the comment lines say `ai-dev, from every issue (open or closed) and every pull request (open, closed or merged) that carries it`. The issue command keeps `--state all`.
+- `CHANGELOG.md`: new entry `## 1.2.8 — 2026-12-20` with `### Changes`: the notice of the priority migration counts issues and pull requests together (`ai-dev was removed from <n> issues and pull requests`, `No issue or pull request carried ai-dev.`), and `UPDATING.md` gives the by-hand command for pull requests. No upgrade notes needed (the 1.2.0 entry and all others stay byte-identical).
+- `core/VERSION`: `1.2.8`.
+- Spec text of this technical file above (step 2 "pull requests are excluded", step 6, `--dry-run` line) is amended in place to match: step 2 says only issues are read by `gh issue list`; pull requests are read in step 6.
+- Errors, concurrency, compatibility: unchanged. Updating from an older release prints the new wording; scripts that parse the old `removed from N issues` line are not known (the notice is for the owner).
+
+### Files to change
+
+- `core/bin/priority-migration.sh` (lines 216-218, the three notice strings)
+- `core/docs/UPDATING.md`
+- `CHANGELOG.md`
+- `core/VERSION`
+- Tests: `tests/priority-migration.test.sh` (cases replaced or added for TC-001 to TC-009 and TC-011; the existing cases asserting `removed from N issues` and `No issue carried ai-dev` are updated to the new wording), `tests/priority-migration-docs.test.sh` (TC-010). The stub `gh` of `tests/priority-migration.test.sh` needs pull requests with state (open, merged, closed unmerged), labels, a switch failing `gh pr list` with a reason, and a switch refusing `gh pr edit` / `gh issue edit` for a number. Version checks of existing tests must keep passing with 1.2.8 (they check "at least" versions).
+
+### Test files per test case
+
+| TC | File |
+|---|---|
+| TC-001 to TC-009, TC-011 | `tests/priority-migration.test.sh` (TC-011 builds the release tarball as the existing end-to-end case does, `--summary s.md`) |
+| TC-010 | `tests/priority-migration-docs.test.sh` (the migration section of `core/docs/UPDATING.md`, extracted by heading) |
+
+### Technical IDs
+
+- **TS-PRIOMIG-012** (notice wording: one combined count, dry-run and empty forms, no separate pull request count; failure lines unchanged): FR-PRIOMIG-022, FR-PRIOMIG-007, FR-PRIOMIG-012.
+- **TS-PRIOMIG-013** (UPDATING.md by-hand steps and wording for issues and pull requests; CHANGELOG 1.2.8; `core/VERSION`): FR-PRIOMIG-023.
 
 ## Manual follow-ups
 

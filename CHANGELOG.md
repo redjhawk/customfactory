@@ -1,10 +1,17 @@
 # Changelog
 
-## 1.2.8 — 2026-12-20
+## 1.2.9 — 2026-12-21
 
 ### Changes
 
 - A new evaluation, `skill-request-interview`, plays a whole `/factory-request` session turn by turn, the owner answering `yes`, and fails when a turn asks more than one question, a question comes without its recommendation, or the priority question is missing. `evals/README.md` describes multi-turn scenarios. Evaluations and tests only: nothing changes in installed projects.
+
+## 1.2.8 — 2026-12-20
+
+### Changes
+
+- The notice of the priority migration counts the issues and pull requests that lost `ai-dev` together, as one count: `ai-dev was removed from <n> issues and pull requests.` (`would be removed` in a dry run), or `No issue or pull request carried ai-dev.` It no longer counts pull requests as issues.
+- `UPDATING.md` gives the by-hand command that removes `ai-dev` from every pull request (open, closed or merged), next to the one for issues.
 
 ## 1.2.7 — 2026-12-19
 
