@@ -1,0 +1,3 @@
+## A change the specification stages already made
+
+When the whole change is an edit of the specification documents under `docs/specifications/` (a traceability line, a requirement ID, a reference between them), the earlier stages of this change have already made it, and the code stages cannot edit those files. Compare the change's commits with the base branch (`git diff`) and, when they already hold every edit the issue asks for, write `<change folder>/no-tests.md` naming the specification edits and the commit that made them. A test you add for such a change stays as a regression check next to `no-tests.md`.
