@@ -104,7 +104,7 @@ TC-025 relies on `update.sh` failing before the installer runs, so no migration 
 - **TS-PRIOMIG-006** (notice, `--summary`, `--dry-run`): FR-PRIOMIG-012, 014.
 - **TS-PRIOMIG-007** (failure flows; never an exit code): FR-PRIOMIG-015, 017.
 - **TS-PRIOMIG-008** (documentation, changelog, version): FR-PRIOMIG-018.
-- **TS-PRIOMIG-011** (`holder()` recognises an AI request by its creation text as well as `Work: #<n>`; exact number boundary): FR-PRIOMIG-019, FR-PRIOMIG-009.
+- **TS-PRIOMIG-011** (`holder()` recognises an AI request by its creation text as well as `Work: #<n>`; exact number boundary): FR-PRIOMIG-021, FR-PRIOMIG-009.
 
 Files for #158: `core/bin/priority-migration.sh` (`holder`, shared creation-text constant used by `open_for`), `tests/priority-migration.test.sh`, `CHANGELOG.md` (entry under the next release). `core/docs/UPDATING.md` and `lib.sh`: not changed.
 
