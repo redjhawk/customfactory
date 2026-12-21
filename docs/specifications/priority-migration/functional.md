@@ -31,7 +31,7 @@ Since #90, #91 and #92 the supervisor launches only the use cases of a request w
 
 - Priority labels of AI requests: never added, removed or changed by the migration (FR-AIREQ-009, ADR 0006).
 - Old priority labels on issues that are not owner requests (use cases, technical tasks, loose issues): left as they are; the supervisor already ignores them (FR-QUEUEPRIO-005).
-- The repository's label definitions: `ai-dev`, `priority:high` and `priority:low` are not deleted from the repository; only removed from issues.
+- The repository's label definitions: `ai-dev`, `priority:high` and `priority:low` are not deleted from the repository; the labels are only removed from issues (and, for `ai-dev`, from pull requests, FR-PRIOMIG-007).
 - A factory label of another name configured with the former `FACTORY_LABEL`: not removed (it already means nothing, FR-LAUNCH-012).
 - Loose issues are listed, never converted, relabelled or commented on.
 - Pull requests: only the `ai-dev` label is removed (FR-PRIOMIG-007); nothing else on a pull request changes.
@@ -136,6 +136,7 @@ The `factory-update` workflow has no ranking agent (it installs neither `claude`
 - **FR-PRIOMIG-021**: An open AI request that a run of the migration opened for an issue is recognised by a later run as that issue's AI request from the body it was opened with, even when that run's edit naming the work in its body (`Work: #<n>`) and its sub-issue link both failed: the later run opens no AI request for the issue, changes neither issue, and lists `ai-request #<AI request> (<priority>) already holds #<n>`. An AI request opened for one issue is never recognised as the AI request of another issue whose number shares digits with it (for #76: not #7, not #760). This is #158's requirement: the technical sections and test cases of this recognition trace to FR-PRIOMIG-021 and FR-PRIOMIG-009, never to FR-PRIOMIG-019.
 - **FR-PRIOMIG-022**: The `ai-dev` part of the notice gives one combined count of issues and pull requests: `ai-dev was removed from <N> issues and pull requests` (with `--dry-run`: `ai-dev would be removed from <N> issues and pull requests`), or `No issue or pull request carried ai-dev.` when none carried it. It never calls pull requests issues. When the pull requests cannot be read, it lists `pull requests failed: they could not be read` with the reason, and the `ai-dev` label is still removed from the issues; an issue or pull request whose label cannot be removed is listed as failed with its number.
 - **FR-PRIOMIG-023**: `core/docs/UPDATING.md` says that the migration removes `ai-dev` from issues and pull requests, and its steps for doing the migration by hand remove `ai-dev` from both open and closed issues and open, closed and merged pull requests.
+- **FR-PRIOMIG-024**: The migration deletes no label definition from the repository: after it, `ai-dev`, `priority:high` and `priority:low` are still defined. It removes `priority:high` and `priority:low` only from issues (FR-PRIOMIG-002 to FR-PRIOMIG-005), and `ai-dev` from issues and pull requests (FR-PRIOMIG-007).
 
 ## Acceptance criteria
 
@@ -161,3 +162,7 @@ The `factory-update` workflow has no ranking agent (it installs neither `claude`
 ## Traceability (#176)
 
 No behaviour changes. The recognition of an earlier AI request from its body (#158) is FR-PRIOMIG-021, together with FR-PRIOMIG-009; FR-PRIOMIG-019 is only the `core/docs/UPDATING.md` note of #157. Every reference to #158's work in this subject's documents (technical IDs, test cases) names FR-PRIOMIG-021 and FR-PRIOMIG-009, never FR-PRIOMIG-019.
+
+## Label-definitions exclusion (#184)
+
+No behaviour changes. The exclusion of the repository's label definitions now agrees with FR-PRIOMIG-007, and FR-PRIOMIG-024 states it as a requirement: the migration deletes no label definition, removes `priority:high` and `priority:low` only from issues, and removes `ai-dev` from issues and pull requests. No code or test changes are asked for.

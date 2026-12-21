@@ -1,0 +1,26 @@
+[
+  {
+    "file": "tests/priority-migration.test.sh",
+    "line": 1167,
+    "category": "test",
+    "body": "FR-PRIOMIG-024 / TC-004: the migration must not delete or edit the label *definitions*, but it may remove `ai-dev`, `priority:high` and `priority:low` from issues and pull requests. The R1-01 fix covers both the definition route and the per-issue route with the same patterns. `label_calls` matches any `api` DELETE on `repos/[^ ]*/labels/`, so it also matches `DELETE repos/owner/project/issues/42/labels/ai-dev`, which removes a label from an issue and leaves its definition alone. The fake `gh` makes the same mistake: `labels/([^/]+)$` at line 114 matches `issues/42/labels/ai-dev`, so that call would delete the `ai-dev` definition from labels.json and `definitions_kept` would fail too. The current migration uses `gh issue/pr edit --remove-label` (core/bin/priority-migration.sh:59,192), so nothing fails today. But a correct implementation that removes labels through the REST API would fail TC-004. Suggested fix (non-blocking): anchor both patterns to the definition route `repos/<owner>/<repo>/labels/<name>`. For example, use `(^| )/?repos/[^/ ]+/[^/ ]+/labels/` in `label_calls` and `^repos/[^/]+/[^/]+/labels/([^/]+)$` in the fake.",
+    "axis": "spec",
+    "id": "R2-01"
+  },
+  {
+    "file": "tests/priority-migration.test.sh",
+    "line": 114,
+    "category": "test",
+    "body": "The fake gh treats any `api` DELETE or PATCH on a path ending in `labels/<name>` as a label-definition change. That also matches `repos/{owner}/{repo}/issues/<n>/labels/<name>`, the REST route that removes a label from one issue, so a future migration that uses it would make the fake delete the definition and fail TC-004 for the wrong reason. Anchor the pattern on the repository route, for example `repos/[^/]+/[^/]+/labels/([^/]+)$`. The same pattern in label_calls (line ~1166) already looks only for `/repos/.../labels/`, so it has the same gap.",
+    "axis": "standards",
+    "id": "R2-02"
+  },
+  {
+    "file": "tests/priority-migration.test.sh",
+    "line": 176,
+    "category": "simplify",
+    "body": "The jq filters that delete a label and rename a label appear twice in the fake gh: once in the `api` branch (lines 114-121) and once in the `label delete` and `label edit` cases. Extract two small helper functions (`drop_label NAME`, `rename_label NAME NEWNAME`) and call them from both branches.",
+    "axis": "standards",
+    "id": "R2-03"
+  }
+]

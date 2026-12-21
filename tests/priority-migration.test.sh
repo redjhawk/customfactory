@@ -29,11 +29,13 @@ G() { git -c user.name=t -c user.email=t@t "$@"; }
 # number, 500 at first), runs.json (workflow runs). Every call is logged to calls; every call that changes something on
 # GitHub is logged to changes (a call that changes nothing, such as creating a label that exists, is not). Like GitHub:
 # adding a label that does not exist fails, and an issue that has a parent becomes the sub-issue of another only with
-# replace_parent=true. Switches: down (every call fails, as without network), unauth (every call fails, as without
-# login), refuse-edit-<n> (editing issue n fails), refuse-link-<n> (making n a sub-issue fails), refuse-create (the
-# titles, one per line, of the issues whose creation fails), refuse-bodies (every `gh issue list` or `gh issue view`
-# that reads bodies fails), refuse-pr-list (every `gh pr list` fails with the file's text as its error). Without a
-# github.com remote, a call without -R fails. A merged pull request has the state MERGED.
+# replace_parent=true. `gh label delete`, `gh label edit` and an `api` DELETE or PATCH on labels/<name> really change
+# labels.json, so a run that deletes or renames a label definition leaves it missing there. Switches: down (every
+# call fails, as without network), unauth (every call fails, as without login), refuse-edit-<n> (editing issue n
+# fails), refuse-link-<n> (making n a sub-issue fails), refuse-create (the titles, one per line, of the issues whose
+# creation fails), refuse-bodies (every `gh issue list` or `gh issue view` that reads bodies fails), refuse-pr-list
+# (every `gh pr list` fails with the file's text as its error). Without a github.com remote, a call without -R fails.
+# A merged pull request has the state MERGED.
 cat >"$BIN/gh" <<EOF
 #!/usr/bin/env bash
 S=$GH
@@ -109,6 +111,14 @@ if [ "$1" = api ]; then
   elif [[ $path =~ issues/([0-9]+)$ ]]; then
     exists "${BASH_REMATCH[1]}" || fail 'gh: Not Found (HTTP 404)'
     out=$(jq -c --argjson n "${BASH_REMATCH[1]}" '.[] | select(.number == $n) | {id: (1000000 + .number), number, title, body, state: (.state | ascii_downcase), labels: (.labels | map({name: .}))}' "$I")
+  elif [[ $path =~ labels/([^/]+)$ ]] && { [ "${method^^}" = DELETE ] || [ "${method^^}" = PATCH ]; }; then
+    lname=${BASH_REMATCH[1]//%3A/:}; lname=${lname//%3a/:}
+    if [ "${method^^}" = DELETE ]; then
+      jq --arg n "$lname" 'map(select(.name != $n))' "$L" >"$L.tmp" && mv "$L.tmp" "$L"
+    else
+      jq --arg n "$lname" --arg nn "$(field new_name)" 'map(if .name == $n and $nn != "" then .name = $nn else . end)' "$L" >"$L.tmp" && mv "$L.tmp" "$L"
+    fi
+    changed
   elif [ "$method" != GET ]; then
     changed
   fi
@@ -120,8 +130,8 @@ sub="$1 ${2:-}"
 shift 2
 num=""
 if [[ ${1:-} =~ ^#?[0-9]+$ ]]; then num=${1#\#}; shift; fi
-title="" body="" has_body=0 jsonf="" filter="" state=open labels=() removes=() name="" color="" desc="" force=0
-if [ "$sub" = "label create" ]; then name=$1; shift; fi
+title="" body="" has_body=0 jsonf="" filter="" state=open labels=() removes=() name="" newname="" color="" desc="" force=0
+if [[ $sub == "label create" || $sub == "label edit" || $sub == "label delete" ]]; then name=$1; shift; fi
 while [ $# -gt 0 ]; do
   case $1 in
     -t|--title) title=$2; shift ;;
@@ -134,6 +144,7 @@ while [ $# -gt 0 ]; do
     -s|--state) state=$2; shift ;;
     -c|--color) color=$2; shift ;;
     -d|--description) desc=$2; shift ;;
+    -n|--name) newname=$2; shift ;;
     -f|--force) force=1 ;;
     -R|--repo|-L|--limit|--comment|--search|-S|--workflow|--head|--base|-A|--author) shift ;;
   esac
@@ -162,7 +173,14 @@ case $sub in
       jq --arg n "$name" --arg c "$color" --arg d "$desc" '. + [{name: $n, color: $c, description: $d}]' "$L" >"$L.tmp" && mv "$L.tmp" "$L"
     fi
     changed ;;
-  "label edit"|"label delete") changed ;;
+  "label delete")
+    jq --arg n "$name" 'map(select(.name != $n))' "$L" >"$L.tmp" && mv "$L.tmp" "$L"
+    changed ;;
+  "label edit")
+    jq --arg n "$name" --arg nn "$newname" --arg c "$color" --arg d "$desc" 'map(if .name == $n then
+      (if $nn != "" then .name = $nn else . end) | (if $c != "" then .color = $c else . end) |
+      (if $d != "" then .description = $d else . end) else . end)' "$L" >"$L.tmp" && mv "$L.tmp" "$L"
+    changed ;;
   "issue create")
     ! grep -qxF -- "$title" "$S/refuse-create" 2>/dev/null || fail 'gh: HTTP 502 (refused by the test)'
     check_labels "${labels[@]}"
@@ -1131,6 +1149,88 @@ add installed_at "$PE" "$RV"
 add is "issues and pull requests carrying ai-dev" "$(carrying ai-dev)" ""
 add line "$(part "$(section "$(cat "$PE.s.md" 2>/dev/null)")" 'The ai-dev label')" 'ai-dev was removed from 5 issues and pull requests.'
 expect "#156 TC-011 factory update --summary to the release of this repository ($RV) removes ai-dev from #42 to #46 and says so in s.md" "$p"
+
+# ==== #184: the migration deletes no label definition; priority:high/low leave issues only, ai-dev issues and pull requests ====
+# The catalogue of #184 numbers its cases from TC-001, already used above: the names here start with "#184".
+echo "label definitions and where labels are removed from (#184, FR-PRIOMIG-024)"
+# fixture_d: fixture P, with owner requests #10 (priority:high) and #16 (priority:low), and open pull request #47
+# carrying priority:high and ai-dev.
+fixture_d() {
+  fixture_p
+  issue 10 OPEN - type:request,priority:high 'Export invoices'
+  issue 16 OPEN - type:request,priority:low 'Print labels'
+  issue 47 OPEN - priority:high,ai-dev 'ai-dev #10: Export invoices' true
+}
+# label_calls: the calls that delete or edit a label definition, through gh label, the REST API or GraphQL.
+label_calls() {
+  grep -E '^label (delete|edit)' "$GH/calls"
+  grep -E '^api ' "$GH/calls" | grep -E '(^| )/?repos/[^ ]*/labels/' | grep -iE '(-X ?|--method[ =])(DELETE|PATCH)( |$)'
+  grep -E '^api graphql' "$GH/calls" | grep -E 'deleteLabel|updateLabel'
+}
+# definitions_kept: what is wrong with the definitions of ai-dev, priority:high and priority:low after a run.
+definitions_kept() {
+  local l
+  for l in ai-dev priority:high priority:low; do
+    is "definitions of $l" "$(jq --arg n "$l" '[.[] | select(.name == $n)] | length' "$GH/labels.json")" 1
+  done
+}
+# The checks bite: planted deletions through the REST API and gh label, and a rename through the REST API, are found by
+# label_calls and leave the three definitions missing.
+fixture_d
+(cd "$TMP" && "$BIN/gh" api -X DELETE repos/owner/project/labels/ai-dev -R owner/project) >/dev/null
+(cd "$TMP" && "$BIN/gh" label delete priority:low -R owner/project --yes) >/dev/null
+(cd "$TMP" && "$BIN/gh" api repos/owner/project/labels/priority%3Ahigh --method PATCH -f new_name=priority:urgent -R owner/project) >/dev/null
+p=""
+add is "planted label calls found" "$(label_calls | grep -c .)" 3
+add is "problems found by definitions_kept" "$(definitions_kept | grep -c .)" 3
+expect "#184 TC-004 the checks find planted label deletions and a rename, through gh label and the REST API" "$p"
+
+fixture_d
+PD=$(project 1.1.0)
+update "$PD" v1.2.0
+p=""
+add ran_ok
+add is "calls that delete or edit a label definition (gh label, REST, GraphQL)" "$(label_calls)" ""
+add definitions_kept
+expect "#184 TC-004 the migration calls neither gh label delete nor gh label edit, and ai-dev, priority:high and priority:low are still defined" "$p"
+p=""
+add is "labels of #10" "$(labels_of 10)" "priority:must,type:request"
+add is "labels of #16" "$(labels_of 16)" "priority:could,type:request"
+add is "issues and pull requests carrying ai-dev" "$(carrying ai-dev)" ""
+expect "#184 TC-005 priority:high and priority:low are removed from issues #10 and #16, ai-dev from every issue and pull request" "$p"
+p=""
+add is "labels of pull request #47" "$(labels_of 47)" "priority:high"
+add is "pull request edits that remove a priority label" "$(grep -E '^pr edit' "$GH/changes" | grep -E -- '--remove-label ([^ ]*,)?priority:')" ""
+expect "#184 TC-005 pull request #47 loses ai-dev and keeps priority:high: no pull request edit removes a priority label" "$p"
+
+: >"$GH/calls"
+rerun "$PD" v1.2.0
+p=""
+add ran_ok
+add is "calls that delete or edit a label definition (gh label, REST, GraphQL)" "$(label_calls)" ""
+add definitions_kept
+expect "#184 TC-004 run again, the migration calls neither gh label delete nor gh label edit, and the three labels are still defined" "$p"
+
+fixture_d
+update "$(project 1.1.0)" v1.2.0 --dry-run
+p=""
+add ran_ok
+add no_changes
+add is "calls that delete or edit a label definition (gh label, REST, GraphQL)" "$(label_calls)" ""
+add definitions_kept
+expect "#184 TC-004 the dry run calls neither gh label delete nor gh label edit, and the three labels are still defined" "$p"
+
+fixture_d
+echo 'HTTP 502: pull requests refused by the test' >"$GH/refuse-pr-list"
+touch "$GH/refuse-edit-42"
+update "$(project 1.1.0)" v1.2.0
+p=""
+add ran_ok
+add is "calls that delete or edit a label definition (gh label, REST, GraphQL)" "$(label_calls)" ""
+add definitions_kept
+add is "labels of #10" "$(labels_of 10)" "priority:must,type:request"
+add is "labels of pull request #47" "$(labels_of 47)" "ai-dev,priority:high"
+expect "#184 TC-004 with pull requests unreadable and a refused removal on #42, no label definition is deleted or edited" "$p"
 
 printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
 [ "$FAILS" -eq 0 ]
