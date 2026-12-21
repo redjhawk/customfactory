@@ -1,0 +1,1 @@
+No user-visible behaviour: the change corrects one requirement ID in the traceability line of `docs/specifications/priority-migration/technical.md` (TS-PRIOMIG-011 → FR-PRIOMIG-021, FR-PRIOMIG-009). No requirement or flow changes, so no use case applies.
