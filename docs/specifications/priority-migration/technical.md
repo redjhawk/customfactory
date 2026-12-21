@@ -201,7 +201,7 @@ Functional: FR-PRIOMIG-024 (and the reworded label-definitions bullet of Exclusi
 
 - **Bash scripts, supervisor, prompts, skills, workflow templates**: not affected. The script already deletes no label definition and edits no label (`label delete` / `label edit` are never called).
 - **Persistence, API contract, components, migrations**: not affected. One component, no contract file; nothing hard to undo, no data at risk.
-- **Documentation**: `docs/specifications/priority-migration/functional.md` (already reworded in the specification stage: Exclusions bullet starting `The repository's label definitions:`, FR-PRIOMIG-024). `core/docs/UPDATING.md`, `CHANGELOG.md`, `core/VERSION`: not changed (no shipped behaviour or release content changes).
+- **Documentation**: `docs/specifications/priority-migration/functional.md` (already reworded in the specification stage: Exclusions bullet starting `The repository's label definitions:`, FR-PRIOMIG-024). `core/docs/UPDATING.md`: not changed (no shipped behaviour changes). `CHANGELOG.md` and `core/VERSION`: patch release `1.2.10` (every merged change is released; documentation and tests only).
 - **Refactoring**: none.
 
 ### Design
@@ -209,20 +209,21 @@ Functional: FR-PRIOMIG-024 (and the reworded label-definitions bullet of Exclusi
 - The Exclusions bullet says the definitions of `ai-dev`, `priority:high` and `priority:low` are not deleted, and the labels are removed only from issues "and, for `ai-dev`, from pull requests, FR-PRIOMIG-007".
 - FR-PRIOMIG-024 states the same as a requirement. IDs up to FR-PRIOMIG-023 keep their numbers.
 - A new document test `tests/priority-migration-label-definitions.test.sh` reads `functional.md` with `grep`/`awk` (bullet and requirement found by their lead words, never by line number), and checks each rule on a planted copy in a temporary directory (old wording refused, a bullet missing a label name refused, a contradictory "ai-dev only from issues" line refused). It follows the style of `tests/priority-migration-docs.test.sh`.
-- TC-004 and TC-005 are proved by the existing `tests/priority-migration.test.sh` (its fake `gh` records `label delete` and `label edit` as changes and checks issue and pull request edits); TC-006 by `tests/run.sh` running the existing `priority-migration-docs.test.sh` and `priority-migration-traceability.test.sh`. Those files are not edited.
+- TC-004 and TC-005 are new cases in the existing `tests/priority-migration.test.sh`, section "#184" (its fake `gh` records `label delete` and `label edit` as changes and checks issue and pull request edits); TC-006 runs the existing `priority-migration-docs.test.sh` and `priority-migration-traceability.test.sh`, which are not edited.
 
 ### Files to change
 
 - `docs/specifications/priority-migration/functional.md` (done by the specification stage; no code stage edit needed).
 - `docs/specifications/priority-migration/technical.md` (this section).
-- Tests: `tests/priority-migration-label-definitions.test.sh` (new).
+- `CHANGELOG.md`, `core/VERSION` (release `1.2.10`).
+- Tests: `tests/priority-migration-label-definitions.test.sh` (new, added to `tests/run.sh`); `tests/priority-migration.test.sh` (section "#184").
 
 ### Test files per test case
 
 | TC | File |
 |---|---|
 | TC-001 to TC-003 | `tests/priority-migration-label-definitions.test.sh` |
-| TC-004, TC-005 | `tests/priority-migration.test.sh` (existing cases, unchanged) |
+| TC-004, TC-005 | `tests/priority-migration.test.sh` (section "#184") |
 | TC-006 | `tests/priority-migration-docs.test.sh`, `tests/priority-migration-traceability.test.sh` (existing, run by `tests/run.sh`) |
 
 ### Technical IDs

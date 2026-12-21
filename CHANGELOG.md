@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.10 — 2026-12-21
+
+### Changes
+
+- The functional specification of the priority migration no longer contradicts itself on where labels are removed: the label definitions of `ai-dev`, `priority:high` and `priority:low` stay in the repository, the priority labels are removed only from issues, and `ai-dev` from issues and pull requests (FR-PRIOMIG-024). Documentation and tests only; the migration behaves as in 1.2.9.
+
 ## 1.2.9 — 2026-12-21
 
 ### Changes
