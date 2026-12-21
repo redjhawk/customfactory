@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.1 — 2026-12-21
+
+### Changes
+
+- The technical specification of request preparation names the `skill-request-interview` evaluation (with `tests/interview.test.sh` and `tests/static.test.sh`) as the guard of the one-question-per-message rule (TC-006, FR-REQPREP-004), instead of `skill-request-writes-issues`, which never sees an interview message. Documentation and tests only.
+
 ## 1.3.0 — 2026-12-21
 
 ### Changes

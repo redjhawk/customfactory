@@ -86,6 +86,10 @@ The maintainer runs the evaluations of the `factory-request` skill (`evals/run.s
 - The offline tests (`tests/run.sh`) run the same turn checks against recorded transcripts without any agent: a conforming transcript passes, and each of these fails with its reason: two questions in one message; two questions in two messages of the same turn; a question without a recommendation; no priority question; fewer than three question turns.
 - `evals/README.md` says how a scenario plays a session of several turns with scripted owner answers.
 
+### Where the one-question rule is guarded (issue #186)
+
+A maintainer who changes or trims an evaluation, or audits coverage, reads the test-case mapping of this subject (`docs/specifications/request-preparation/technical.md`) to find what guards each requirement. The rule of one question per message (FR-REQPREP-004, TC-006 of #93) is guarded by the interview evaluation and its offline turn checks, plus the offline text check of the skill's message block; the scenario that publishes the issues (`skill-request-writes-issues`) is a single call that never sees an interview message and does not guard it. This changes no behaviour of the skill, the evaluations or the tests: only what the mapping and its Risks section say.
+
 ## Failure flows
 
 - The installer cannot create the labels (no `gh`, `gh` not authenticated, no GitHub repository, GitHub refuses): the installation completes, and the installer prints one line saying the priority labels were not created and that `factory doctor` creates them.
@@ -113,6 +117,7 @@ The maintainer runs the evaluations of the `factory-request` skill (`evals/run.s
 - **FR-REQPREP-015**: The scenario's results keep the session's transcript turn by turn, every assistant message and every owner answer in order; a session that cannot start or be resumed is reported as an infrastructure error, not a failure.
 - **FR-REQPREP-016**: The offline tests run the turn checks of FR-REQPREP-014 against recorded transcripts: a conforming transcript passes; a transcript with two questions in one message, two questions in two messages of one turn, a question without a recommendation, no priority question, or fewer than three question turns each fails with its reason.
 - **FR-REQPREP-017**: `evals/README.md` describes how a scenario plays a session of several turns with scripted owner answers.
+- **FR-REQPREP-018**: In `docs/specifications/request-preparation/technical.md`, the test-case table maps TC-006 (FR-REQPREP-004) to the interview scenario `evals/scenarios/skill-request-interview/`, with its turn checks in `tests/interview.test.sh` and its offline text check in `tests/static.test.sh`, and no longer to `evals/scenarios/skill-request-writes-issues/`; the Risks section names the interview scenario as the guard of the one-question rule. The rows of the other test cases (TC-004, TC-009, TC-019) are unchanged.
 
 ## Acceptance criteria
 
@@ -127,3 +132,4 @@ The maintainer runs the evaluations of the `factory-request` skill (`evals/run.s
 - The skill changed to ask its questions in rounds (two ❓ in one turn) → the interview evaluation fails, naming the turn with two questions.
 - A recorded transcript where one turn has two assistant messages, each with one ❓ → the offline check fails, naming that turn.
 - A recorded transcript with three question turns, none naming the four priority levels → the offline check fails: no priority question.
+- Reading the test-case table of `technical.md` → TC-006 appears in a row naming `evals/scenarios/skill-request-interview/`, `tests/interview.test.sh` and `tests/static.test.sh`, and not in the row of `skill-request-writes-issues`; the Risks line on two questions in one message names the interview scenario.
