@@ -104,7 +104,8 @@ Manual follow-up: the copies of the skill in this repository's own `.agents/skil
 | TC | Implemented in |
 |---|---|
 | TC-001, TC-002, TC-003, TC-005, TC-007, TC-008, TC-010 | `tests/static.test.sh` (text of `skills/factory-request/SKILL.md`) |
-| TC-004, TC-006, TC-009, TC-019 | `evals/scenarios/skill-request-writes-issues/` (model-driven, run by `evals/run.sh`, not offline); TC-019's checker part also in `tests/static.test.sh` against fixtures |
+| TC-004, TC-009, TC-019 | `evals/scenarios/skill-request-writes-issues/` (model-driven, run by `evals/run.sh`, not offline); TC-019's checker part also in `tests/static.test.sh` against fixtures |
+| TC-006 | `evals/scenarios/skill-request-interview/` (the multi-turn interview, model-driven, run by `evals/run.sh`, not offline); the turn checks in `tests/interview.test.sh` (offline, fixtures); the offline text check of the skill kept in `tests/static.test.sh` |
 | TC-011, TC-012, TC-013 | `tests/setup.test.sh` (doctor, stub `gh`) |
 | TC-014, TC-015, TC-016 | `tests/install.test.sh` (stub `gh`) |
 | TC-017 | `tests/tickets.test.sh` |
@@ -128,7 +129,7 @@ The stub `gh` of the tests records every call and keeps a label store; it answer
 
 ## Risks
 
-- A model may still ask two questions in one message: the skill text and the eval (TC-006) are the only guard; a deterministic check is not possible. Issue #154 narrows this risk with the interview evaluation below.
+- A model may still ask two questions in one message: the skill text and the `skill-request-interview` scenario (TC-006) are the guard; a deterministic check on a real model is not possible. The scenario plays the interview over several turns and `tests/interview.test.sh` checks the turn rules offline (issue #154, below). `skill-request-writes-issues` is a single call and does not guard this rule.
 - The installer's note is the only signal of a failed label creation: it is one line, by design (FR-REQPREP-009).
 
 # Evaluating the interview (issue #154)
