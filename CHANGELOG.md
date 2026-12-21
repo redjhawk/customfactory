@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.9 — 2026-12-21
+
+### Changes
+
+- The technical specification of the priority migration traces the recognition of an earlier AI request (TS-PRIOMIG-011) to its own requirement, FR-PRIOMIG-021, instead of the unrelated `UPDATING.md` requirement FR-PRIOMIG-019. Documentation only.
+
 ## 1.2.8 — 2026-12-20
 
 ### Changes
