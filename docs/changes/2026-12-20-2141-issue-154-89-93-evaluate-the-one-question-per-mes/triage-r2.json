@@ -1,0 +1,9 @@
+[
+  {
+    "id": "R2-01",
+    "blocking": true,
+    "fix": "tests",
+    "reason": "Confirmed: `interview_log_cost` (evals/interview.sh:92-98, called at :75) is the fix for the blocking R1-02, but tests/interview.test.sh never sets or mentions LOG_DIR. Removing the call would leave every offline test green and bring back `cost_usd: 0` for the scenario. The stub session command already exists, so a test that runs `interview_play` with LOG_DIR set and checks for one `session-<turn>.json` per turn holding the stub's result line is cheap. Only the test author can add it.",
+    "followup": "none"
+  }
+]
