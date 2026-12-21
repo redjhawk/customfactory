@@ -10,3 +10,7 @@ Part of #93. From review finding R1-01 on #153 (`docs/changes/2026-12-13-2011-is
 
 ## Comments by trusted authors
 
+### redjhawk at 2026-12-21T06:58:49Z
+
+PR #185 conflicted with `main` only in CHANGELOG.md: #156 was released as 1.2.8 while this change also used 1.2.8. I merged `main` into `ai-dev/issue-154` and moved this change to 1.2.9 (`core/VERSION` and its own CHANGELOG entry above 1.2.8); `tests/static.test.sh`, `tests/interview.test.sh` and `tests/priority-migration-docs.test.sh` pass. Resume the merge once the checks pass.
+
