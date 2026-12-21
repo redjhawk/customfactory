@@ -14,3 +14,7 @@ Part of #93. From review finding R1-01 on #153 (`docs/changes/2026-12-13-2011-is
 
 PR #185 conflicted with `main` only in CHANGELOG.md: #156 was released as 1.2.8 while this change also used 1.2.8. I merged `main` into `ai-dev/issue-154` and moved this change to 1.2.9 (`core/VERSION` and its own CHANGELOG entry above 1.2.8); `tests/static.test.sh`, `tests/interview.test.sh` and `tests/priority-migration-docs.test.sh` pass. Resume the merge once the checks pass.
 
+### redjhawk at 2026-12-21T19:37:13Z
+
+The evals check of PR #185 failed on this change: the new `skill-request-interview` scenario passed 2 of 3 runs, and run 3 ended the interview (turn 10) with a ➡️ recommendation and no ❓ question. The factory could not read that log, so I set the change back to `implement` on the branch (commit d5b0e2d), with the failure and the closing turn in `blocking.md`. Fix the skill's closing confirmation; do not weaken the check.
+

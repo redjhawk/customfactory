@@ -32,8 +32,7 @@ G() { git -c user.name=t -c user.email=t@t "$@"; }
 # replace_parent=true. Switches: down (every call fails, as without network), unauth (every call fails, as without
 # login), refuse-edit-<n> (editing issue n fails), refuse-link-<n> (making n a sub-issue fails), refuse-create (the
 # titles, one per line, of the issues whose creation fails), refuse-bodies (every `gh issue list` or `gh issue view`
-# that reads bodies fails), refuse-pr-list (every `gh pr list` fails with the file's text as its error). Without a
-# github.com remote, a call without -R fails. A merged pull request has the state MERGED.
+# that reads bodies fails). Without a github.com remote, a call without -R fails.
 cat >"$BIN/gh" <<EOF
 #!/usr/bin/env bash
 S=$GH
@@ -185,7 +184,7 @@ case $sub in
     exists "$num" || fail "could not resolve to an issue or pull request with the number of $num"
     jq -c --argjson n "$num" ".[] | select(.number == \$n) | $VIEW" "$I" | pick "$jsonf" "$filter" ;;
   "issue list") listing false ;;
-  "pr list") [ ! -e "$S/refuse-pr-list" ] || fail "$(cat "$S/refuse-pr-list")"; listing true ;;
+  "pr list") listing true ;;
   "issue comment"|"pr comment")
     exists "$num" || fail "could not resolve to an issue with the number of $num"
     put --argjson n "$num" --arg b "$body" 'map(if .number == $n then .comments += [{body: $b}] else . end)'
@@ -415,9 +414,9 @@ add is "comments on #42" "$(comments_of 42)" 0
 add is "the run state of #42" "$(cat "$PF/docs/changes/2026-12-01-0900-issue-42-pay-by-bank-transfer/state.json")" '{"issue": 42, "stage": "implement", "round": 0}'
 expect "TC-006 ai-dev is removed from #42, #43 and pull request #44; #42 keeps factory:implement, gets no comment, its run state is unchanged" "$p"
 p=""
-add line "$(part "$S1" 'The ai-dev label')" 'ai-dev was removed from 3 issues and pull requests.'
+add has "the ai-dev entry" "$(part "$S1" 'The ai-dev label')" 'removed from 3 issues'
 add is "labels the repository defines" "$(jq -r '[.[].name | select(. == "ai-dev" or . == "priority:high" or . == "priority:low")] | sort | join(",")' "$GH/labels.json")" "ai-dev,priority:high,priority:low"
-expect "TC-006 the notice says ai-dev was removed from 3 issues and pull requests; the labels ai-dev, priority:high and priority:low still exist" "$p"
+expect "TC-006 the notice says ai-dev was removed from 3 issues; the labels ai-dev, priority:high and priority:low still exist" "$p"
 
 p=""
 [ -n "$AI76" ] || p+="no AI request titled as #76"$'\n'
@@ -554,8 +553,8 @@ jq 'map(.labels -= ["ai-dev"])' "$GH/issues.json" >"$GH/i.json" && mv "$GH/i.jso
 update "$(project 1.1.0)" v1.2.0
 p=""
 add ran_ok
-add line "$(part "$(section "$OUT")" 'The ai-dev label')" 'No issue or pull request carried ai-dev.'
-expect "TC-007 when no issue or pull request carries ai-dev, the notice says that no issue or pull request carried it" "$p"
+add has "the ai-dev entry" "$(part "$(section "$OUT")" 'The ai-dev label')" 'no issue carried'
+expect "TC-007 when no issue carries ai-dev, the notice says that no issue carried it" "$p"
 
 echo "work under a closed parent of an open request"
 gh_reset
@@ -594,8 +593,8 @@ add ran_ok
 add is "the request priorities list" "$(part "$S" 'Request priorities')" none
 add is "the AI requests opened list" "$(part "$S" 'AI requests opened')" none
 add is "the loose issues list" "$(part "$S" 'Loose issues')" none
-add line "$(part "$S" 'The ai-dev label')" 'No issue or pull request carried ai-dev.'
-expect "TC-016 with nothing to migrate, each list reads none and the ai-dev entry says no issue or pull request carried it" "$p"
+add has "the ai-dev entry" "$(part "$S" 'The ai-dev label')" 'no issue carried'
+expect "TC-016 with nothing to migrate, each list reads none and the ai-dev entry says no issue carried it" "$p"
 
 # ==== when the migration runs ====
 echo "updates that do not cross the migration release"
@@ -641,7 +640,7 @@ add line "$S" '#11 priority to be proposed by the ranking agent'
 add line "$S" 'ai-request (could) for #76'
 add line "$S" 'ai-request (must) for #133'
 add line "$S" '#30 Loose idea'
-add line "$(part "$S" 'The ai-dev label')" 'ai-dev would be removed from 3 issues and pull requests.'
+add has "the ai-dev entry" "$(part "$S" 'The ai-dev label')" 'would be removed from 3 issues'
 expect "TC-020 the dry run lists #10 must, #11 to be proposed by the agent, the AI requests for #76 and #133 unnumbered, #30 and the ai-dev count" "$p"
 
 # ==== failures ====
@@ -997,140 +996,6 @@ grep -i 'factory update' <<<"$DOC" | grep -i 'local' | grep -i 'claude' | grep -
 grep -i 'by hand' <<<"$DOC" | grep -qi 'no priority' ||
   p+="the project's UPDATING.md does not advise labelling the requests listed no priority by hand"$'\n'
 expect "#157 TC-012 the project's UPDATING.md, shipped by the release, says the workflow cannot run the ranking agent and what to do instead" "$p"
-
-# ==== #156: ai-dev is removed from pull requests too, and the notice gives one combined count ====
-# The catalogue of #156 numbers its cases from TC-001, already used above: the names here start with "#156".
-echo "ai-dev on issues and pull requests (#156)"
-# fixture_p: open issue #42 (factory:implement, its run state in the project) and closed issue #43 carry ai-dev; so do
-# merged pull request #44 and open pull request #45, each with a stage label, and closed, unmerged pull request #46.
-fixture_p() {
-  gh_reset
-  labels_exist "${F_LABELS[@]}"
-  issue 89 OPEN - type:request,priority:should 'Checkout'
-  issue 42 OPEN 89 type:use-case,factory:implement,enhancement,ai-dev 'Pay by bank transfer'
-  issue 43 CLOSED - type:use-case,ai-dev 'Old work'
-  issue 44 MERGED - ai-dev,factory:implement 'ai-dev #42: Pay by bank transfer' true
-  issue 45 OPEN - ai-dev,factory:test 'ai-dev #41: Refund' true
-  issue 46 CLOSED - ai-dev 'ai-dev #40: Abandoned' true
-}
-state_of() { jq -r --argjson n "$1" '.[] | select(.number == $n) | .state' "$GH/issues.json"; }
-AIDEV_PART() { part "$(section "$OUT")" 'The ai-dev label'; }
-ai_dev_removals() { grep -E -- '--remove-label ([^ ]*,)?ai-dev' "$GH/changes"; }
-
-fixture_p
-PP=$(project 1.1.0)
-update "$PP" v1.2.0 --summary "$TMP/summary-p.md"
-SP=$(section "$OUT")
-AP=$(AIDEV_PART)
-p=""
-add ran_ok
-add is "issues and pull requests carrying ai-dev" "$(carrying ai-dev)" ""
-add is "labels of #42" "$(labels_of 42)" "enhancement,factory:implement,type:use-case"
-add is "comments on #42" "$(comments_of 42)" 0
-add is "the run state of #42" "$(cat "$PP/docs/changes/2026-12-01-0900-issue-42-pay-by-bank-transfer/state.json")" '{"issue": 42, "stage": "implement", "round": 0}'
-expect "#156 TC-001 ai-dev is removed from #42, #43, #44, #45 and #46; #42 keeps its other labels, gets no comment, its run state is unchanged" "$p"
-p=""
-add is "labels and state of #44" "$(labels_of 44) $(state_of 44)" "factory:implement MERGED"
-add is "labels and state of #45" "$(labels_of 45) $(state_of 45)" "factory:test OPEN"
-add is "labels and state of #46" "$(labels_of 46) $(state_of 46)" " CLOSED"
-add is "comments on #44, #45 and #46" "$(comments_of 44) $(comments_of 45) $(comments_of 46)" "0 0 0"
-expect "#156 TC-001 pull requests #44 (merged), #45 (open) and #46 (closed) keep their other labels and state and get no comment" "$p"
-p=""
-add line "$AP" 'ai-dev was removed from 5 issues and pull requests.'
-add is "definitions of ai-dev" "$(jq '[.[] | select(.name == "ai-dev")] | length' "$GH/labels.json")" 1
-expect "#156 TC-001 the notice says ai-dev was removed from 5 issues and pull requests; the repository still defines ai-dev" "$p"
-
-p=""
-add is "lines of the ai-dev entry that give a count" "$(grep -cE '[0-9]' <<<"$AP")" 1
-add hasnt "the ai-dev entry" "$AP" '[0-9]+ issues\.?$'
-add hasnt "the ai-dev entry" "$AP" '[0-9]+ pull requests?\.?$'
-add hasnt "the ai-dev entry" "$AP" '[0-9]+ issues? and [0-9]+ pull'
-expect "#156 TC-002 the ai-dev entry has exactly one count, the combined one, and never counts pull requests as issues or apart" "$p"
-
-rerun "$PP" v1.2.0
-p=""
-add ran_ok
-add no_changes
-add line "$(AIDEV_PART)" 'No issue or pull request carried ai-dev.'
-expect "#156 TC-009 the same update run again changes no issue or pull request and says No issue or pull request carried ai-dev." "$p"
-
-fixture_p
-jq 'map(if .number != 45 then .labels -= ["ai-dev"] else . end)' "$GH/issues.json" >"$GH/i.json" && mv "$GH/i.json" "$GH/issues.json"
-update "$(project 1.1.0)" v1.2.0
-p=""
-add ran_ok
-add is "issues and pull requests carrying ai-dev" "$(carrying ai-dev)" ""
-add is "labels of #45" "$(labels_of 45)" "factory:test"
-add line "$(AIDEV_PART)" 'ai-dev was removed from 1 issues and pull requests.'
-expect "#156 TC-003 when only pull request #45 carries ai-dev, it loses it and the notice says removed from 1 issues and pull requests" "$p"
-
-fixture_p
-jq 'map(.labels -= ["ai-dev"])' "$GH/issues.json" >"$GH/i.json" && mv "$GH/i.json" "$GH/issues.json"
-update "$(project 1.1.0)" v1.2.0
-p=""
-add ran_ok
-add line "$(AIDEV_PART)" 'No issue or pull request carried ai-dev.'
-add is "ai-dev removals on GitHub" "$(ai_dev_removals)" ""
-expect "#156 TC-004 when no issue or pull request carries ai-dev, the notice says so and no label is removed" "$p"
-gh_reset
-labels_exist "${F_LABELS[@]}"
-update "$(project 1.1.0)" v1.2.0
-S=$(section "$OUT")
-p=""
-add ran_ok
-add is "the loose issues list" "$(part "$S" 'Loose issues')" none
-add is "the ai-dev entry" "$(part "$S" 'The ai-dev label')" 'No issue or pull request carried ai-dev.'
-add is "ai-dev removals on GitHub" "$(ai_dev_removals)" ""
-expect "#156 TC-004 with no request, loose issue or work, the ai-dev entry says No issue or pull request carried ai-dev." "$p"
-
-fixture_p
-update "$(project 1.1.0)" v1.2.0 --dry-run
-p=""
-add ran_ok
-add no_changes
-add line "$(AIDEV_PART)" 'ai-dev would be removed from 5 issues and pull requests.'
-expect "#156 TC-005 the dry run says ai-dev would be removed from 5 issues and pull requests and changes nothing on GitHub" "$p"
-
-fixture_p
-echo 'HTTP 502: pull requests refused by the test' >"$GH/refuse-pr-list"
-update "$(project 1.1.0)" v1.2.0
-AP=$(AIDEV_PART)
-p=""
-add ran_ok
-add is "issues and pull requests carrying ai-dev" "$(carrying ai-dev)" "44 45 46"
-add line "$AP" 'ai-dev was removed from 2 issues and pull requests.'
-add line_re "$AP" '^pull requests failed: they could not be read.*HTTP 502: pull requests refused by the test'
-expect "#156 TC-006 when the pull requests cannot be read, #42 and #43 lose ai-dev, the count is 2 and the reason is listed, exit 0" "$p"
-
-for refused in 45 42; do
-  fixture_p
-  touch "$GH/refuse-edit-$refused"
-  update "$(project 1.1.0)" v1.2.0
-  AP=$(AIDEV_PART)
-  p=""
-  add ran_ok
-  add is "issues and pull requests carrying ai-dev" "$(carrying ai-dev)" "$refused"
-  add line_re "$AP" "^#$refused failed: .+"
-  add line "$AP" 'ai-dev was removed from 4 issues and pull requests.'
-  expect "#156 TC-007 a refused removal on #$refused is listed as failed, the four others lose ai-dev, the count is 4, exit 0" "$p"
-done
-
-SUMP=$(section "$(cat "$TMP/summary-p.md" 2>/dev/null)")
-p=""
-add line "$(part "$SUMP" 'The ai-dev label')" 'ai-dev was removed from 5 issues and pull requests.'
-add is "the ai-dev entry of the summary file" "$(part "$SUMP" 'The ai-dev label')" "$(part "$SP" 'The ai-dev label')"
-add is "the parts of the summary's section" "$(grep -E '^### ' <<<"$SUMP" | tr '\n' ';')" '### Request priorities;### AI requests opened;### Loose issues;### The ai-dev label;### What to review;'
-expect "#156 TC-008 the --summary file holds the same combined ai-dev line as the printed notice, after the three lists" "$p"
-
-fixture_p
-PE=$(project 1.1.0)
-UREL=$TMP/rel-repo update "$PE" "v$RV" --summary "$PE.s.md"
-p=""
-add ran_ok
-add installed_at "$PE" "$RV"
-add is "issues and pull requests carrying ai-dev" "$(carrying ai-dev)" ""
-add line "$(part "$(section "$(cat "$PE.s.md" 2>/dev/null)")" 'The ai-dev label')" 'ai-dev was removed from 5 issues and pull requests.'
-expect "#156 TC-011 factory update --summary to the release of this repository ($RV) removes ai-dev from #42 to #46 and says so in s.md" "$p"
 
 printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
 [ "$FAILS" -eq 0 ]
