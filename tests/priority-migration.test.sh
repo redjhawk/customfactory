@@ -1132,5 +1132,71 @@ add is "issues and pull requests carrying ai-dev" "$(carrying ai-dev)" ""
 add line "$(part "$(section "$(cat "$PE.s.md" 2>/dev/null)")" 'The ai-dev label')" 'ai-dev was removed from 5 issues and pull requests.'
 expect "#156 TC-011 factory update --summary to the release of this repository ($RV) removes ai-dev from #42 to #46 and says so in s.md" "$p"
 
+# ==== #184: the migration deletes no label definition; priority:high/low leave issues only, ai-dev issues and pull requests ====
+# The catalogue of #184 numbers its cases from TC-001, already used above: the names here start with "#184".
+echo "label definitions and where labels are removed from (#184, FR-PRIOMIG-024)"
+# fixture_d: fixture P, with owner requests #10 (priority:high) and #16 (priority:low), and open pull request #47
+# carrying priority:high and ai-dev.
+fixture_d() {
+  fixture_p
+  issue 10 OPEN - type:request,priority:high 'Export invoices'
+  issue 16 OPEN - type:request,priority:low 'Print labels'
+  issue 47 OPEN - priority:high,ai-dev 'ai-dev #10: Export invoices' true
+}
+label_calls() { grep -E '^label (delete|edit)' "$GH/calls"; }
+# definitions_kept: what is wrong with the definitions of ai-dev, priority:high and priority:low after a run.
+definitions_kept() {
+  local l
+  for l in ai-dev priority:high priority:low; do
+    is "definitions of $l" "$(jq --arg n "$l" '[.[] | select(.name == $n)] | length' "$GH/labels.json")" 1
+  done
+}
+fixture_d
+PD=$(project 1.1.0)
+update "$PD" v1.2.0
+p=""
+add ran_ok
+add is "gh label delete and gh label edit calls" "$(label_calls)" ""
+add definitions_kept
+expect "#184 TC-004 the migration calls neither gh label delete nor gh label edit, and ai-dev, priority:high and priority:low are still defined" "$p"
+p=""
+add is "labels of #10" "$(labels_of 10)" "priority:must,type:request"
+add is "labels of #16" "$(labels_of 16)" "priority:could,type:request"
+add is "issues and pull requests carrying ai-dev" "$(carrying ai-dev)" ""
+expect "#184 TC-005 priority:high and priority:low are removed from issues #10 and #16, ai-dev from every issue and pull request" "$p"
+p=""
+add is "labels of pull request #47" "$(labels_of 47)" "priority:high"
+add is "pull request edits that remove a priority label" "$(grep -E '^pr edit' "$GH/changes" | grep -E -- '--remove-label ([^ ]*,)?priority:')" ""
+expect "#184 TC-005 pull request #47 loses ai-dev and keeps priority:high: no pull request edit removes a priority label" "$p"
+
+: >"$GH/calls"
+rerun "$PD" v1.2.0
+p=""
+add ran_ok
+add is "gh label delete and gh label edit calls" "$(label_calls)" ""
+add definitions_kept
+expect "#184 TC-004 run again, the migration calls neither gh label delete nor gh label edit, and the three labels are still defined" "$p"
+
+fixture_d
+update "$(project 1.1.0)" v1.2.0 --dry-run
+p=""
+add ran_ok
+add no_changes
+add is "gh label delete and gh label edit calls" "$(label_calls)" ""
+add definitions_kept
+expect "#184 TC-004 the dry run calls neither gh label delete nor gh label edit, and the three labels are still defined" "$p"
+
+fixture_d
+echo 'HTTP 502: pull requests refused by the test' >"$GH/refuse-pr-list"
+touch "$GH/refuse-edit-42"
+update "$(project 1.1.0)" v1.2.0
+p=""
+add ran_ok
+add is "gh label delete and gh label edit calls" "$(label_calls)" ""
+add definitions_kept
+add is "labels of #10" "$(labels_of 10)" "priority:must,type:request"
+add is "labels of pull request #47" "$(labels_of 47)" "ai-dev,priority:high"
+expect "#184 TC-004 with pull requests unreadable and a refused removal on #42, no label definition is deleted or edited" "$p"
+
 printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
 [ "$FAILS" -eq 0 ]
