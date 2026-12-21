@@ -582,6 +582,71 @@ named=$( { grep -oE '`[a-z]+(-[a-z]+){2,}`' evals/README.md | tr -d '`'
 for s in $named; do [ -d "skills/$s" ] || [ -f "evals/scenarios/$s/scenario.sh" ] || p+="evals/README.md names $s, which is not a scenario under evals/scenarios/"$'\n'; done
 expect "#154 TC-021 evals/README.md names skill-request-interview, and every scenario it names exists under evals/scenarios/" "$p"
 
+# Where the one-question rule is guarded (#186): the test-case table of request-preparation maps table TC-006
+# (FR-REQPREP-004, from #93) to the interview evaluation. The catalogue of #186 numbers its cases from TC-001,
+# already used above: each name here starts with "#186". "table TC-006" is the ID in the technical.md table.
+echo "the guard of the one-question rule in request-preparation (#186)"
+RPTECH=docs/specifications/request-preparation/technical.md
+# exact_section <file> <heading>: the lines of the section whose heading is exactly <heading>, up to the next heading
+exact_section() { awk -v h="$2" '/^#/ {on = ($0 == h); next} on' "$1"; }
+rp_table=$(exact_section "$RPTECH" '## Test files per test case' | grep -E '^\| *TC-')
+first_cell_has() { awk -F'|' -v id="$1" '{c = $2; if (c ~ ("(^|[^0-9])" id "([^0-9]|$)")) print}'; } # rows whose first cell lists <id>
+rp_tc006=$(first_cell_has 'TC-006' <<<"$rp_table")
+
+p=""
+if [ -z "$rp_tc006" ]; then
+  p+="no row of the test-case table of $RPTECH lists TC-006 in its first cell"$'\n'
+else
+  for path in evals/scenarios/skill-request-interview/ tests/interview.test.sh tests/static.test.sh; do
+    grep -qF "\`$path\`" <<<"$rp_tc006" || p+="the TC-006 row does not name $path"$'\n'
+  done
+fi
+expect "#186 TC-001 the table row of TC-006 names evals/scenarios/skill-request-interview/, tests/interview.test.sh and tests/static.test.sh" "$p"
+
+p=""
+[ -n "$rp_tc006" ] || p+="no row of the test-case table of $RPTECH lists TC-006 in its first cell"$'\n'
+! grep -qF 'skill-request-writes-issues' <<<"$rp_tc006" ||
+  p+="a row listing TC-006 still names skill-request-writes-issues: $(grep -F 'skill-request-writes-issues' <<<"$rp_tc006" | head -1)"$'\n'
+expect "#186 TC-002 no table row listing TC-006 names skill-request-writes-issues" "$p"
+
+p=""
+for id in TC-004 TC-009 TC-019; do
+  row=$(first_cell_has "$id" <<<"$rp_table")
+  if [ -z "$row" ]; then
+    p+="no row of the test-case table lists $id"$'\n'
+    continue
+  fi
+  grep -qF '`evals/scenarios/skill-request-writes-issues/`' <<<"$row" || p+="the $id row no longer names evals/scenarios/skill-request-writes-issues/"$'\n'
+  first_cell_has 'TC-006' <<<"$row" | grep -q . && p+="the $id row still lists TC-006"$'\n'
+done
+first_cell_has 'TC-019' <<<"$rp_table" | grep -qF '`tests/static.test.sh`' || p+="the TC-019 row no longer names tests/static.test.sh for its checker part"$'\n'
+expect "#186 TC-003 the rows of TC-004, TC-009 and TC-019 still name skill-request-writes-issues and no longer list TC-006" "$p"
+
+p=""
+risk=$(exact_section "$RPTECH" '## Risks' | grep -iE 'two questions in one message')
+if [ -z "$risk" ]; then
+  p+="the Risks section of $RPTECH has no line about two questions in one message"$'\n'
+else
+  grep -qF 'skill-request-interview' <<<"$risk" || p+="the Risks line on two questions in one message does not name skill-request-interview"$'\n'
+  # The line may say the publishing scenario does not guard the rule; it must never name it as the guard.
+  grep -iE 'skill-request-writes-issues' <<<"$risk" | grep -qviE 'does not guard|not guard|never sees' &&
+    p+="the Risks line names skill-request-writes-issues as a guard: $risk"$'\n'
+fi
+expect "#186 TC-004 the Risks line on two questions in one message names skill-request-interview as the guard" "$p"
+
+p=""
+for f in evals/scenarios/skill-request-interview/scenario.sh tests/interview.test.sh tests/static.test.sh; do
+  [ -f "$f" ] || p+="$f, named by the TC-006 row, does not exist"$'\n'
+done
+expect "#186 TC-005 the files the TC-006 row names exist" "$p"
+
+p=""
+grep -E '^for t in ' tests/run.sh | grep -qF 'tests/static.test.sh' || p+="tests/run.sh does not run tests/static.test.sh"$'\n'
+# The #186 checks read files only: no model process between the section marker above and this case.
+own=$(awk '/^echo "the guard of the one-question rule in request-preparation \(#186\)"/ {on = 1} on; /^expect "#186 TC-006 / {exit}' tests/static.test.sh)
+! grep -qE '(^|[;&|(` ])(claude|evals/run\.sh)( |$)' <<<"$own" || p+="the #186 checks start a model process"$'\n'
+expect "#186 TC-006 tests/run.sh runs tests/static.test.sh, whose #186 checks start no model process" "$p"
+
 echo "evaluation fixtures (no agent)"
 out=$(evals/run.sh --setup-only 2>&1); rc=$?
 expect "every scenario's fixture builds" "$( [ $rc = 0 ] || grep -E '^  (fail|infra)' <<<"$out")"
