@@ -9,6 +9,8 @@ unset -v GITHUB_STEP_SUMMARY
 
 ROOT=$(cd -- "$(dirname -- "$0")/.." && pwd)
 WORK=${E2E_WORK:-$(mktemp -d)}; [ -n "${E2E_WORK:-}" ] || trap 'pkill -f "^sleep 6[0]$" 2>/dev/null || true; rm -rf "$WORK"' EXIT; mkdir -p "$WORK"
+# shellcheck source=tests/fresh-issue.sh
+source "$ROOT/tests/fresh-issue.sh"
 PASS=0 FAILS=0
 ok() { PASS=$((PASS + 1)); printf '  ok   %s\n' "$1"; }
 ko() { FAILS=$((FAILS + 1)); printf '  FAIL %s\n' "$1"; }
@@ -183,7 +185,8 @@ EOF
 G add -A; G commit -q -m factory; G push -q origin main
 
 echo "a run from the issue to the merge"
-if FACTORY_LOG_DIR=$WORK/logs FACTORY_SECURITY=0 .factory/core/bin/factory run 7 >"$WORK/run.log" 2>&1; then ok "the run ends without error"
+I=$(fresh_issue)
+if FACTORY_LOG_DIR=$WORK/logs FACTORY_SECURITY=0 .factory/core/bin/factory run "$I" >"$WORK/run.log" 2>&1; then ok "the run ends without error"
 else ko "the run ends without error"; tail -40 "$WORK/run.log"; fi
 G fetch -q origin
 last=$(git log --all --format=%H -1 --grep='#12 merged')
@@ -201,14 +204,15 @@ check "the pull request was merged" grep -q '^gh pr merge 12' "$GHLOG"
 
 echo "the project's own checks fail on the pull request"
 echo checks >"$GHLOG.mode"; : >"$GHLOG"; rm -f "$GHLOG.checked"
-if FACTORY_LOG_DIR=$WORK/logs10 FACTORY_SECURITY=0 .factory/core/bin/factory run 10 >"$WORK/run10.log" 2>&1; then ok "the run ends without error"
-else ko "the run ends without error"; tail -30 "$WORK/run10.log"; fi
+I=$(fresh_issue)
+if FACTORY_LOG_DIR=$WORK/logs$I FACTORY_SECURITY=0 .factory/core/bin/factory run "$I" >"$WORK/run$I.log" 2>&1; then ok "the run ends without error"
+else ko "the run ends without error"; tail -30 "$WORK/run$I.log"; fi
 rm -f "$GHLOG.mode" "$GHLOG.checked"
-check "TC-031 a failed check sends the change back to implementation, once" test "$(git log --all --grep='Refs: #10$' --format=%s | grep -c 'the checks of #12 fail, back to implementation')" = 1
-check "TC-031 with the check's log as the blocking finding" bash -c "git log --all -p --format= -- 'docs/changes/*issue-10-*/blocking.md' | grep -q 'trailing whitespace'"
+check "TC-031 a failed check sends the change back to implementation, once" test "$(git log --all --grep="Refs: #$I\$" --format=%s | grep -c 'the checks of #12 fail, back to implementation')" = 1
+check "TC-031 with the check's log as the blocking finding" bash -c "git log --all -p --format= -- 'docs/changes/*issue-$I-*/blocking.md' | grep -q 'trailing whitespace'"
 check "TC-031 and the change is merged once the checks pass" grep -q '^gh pr merge 12' "$GHLOG"
-last10=$(git log --all --format=%H -1 --grep='#12 merged' --grep='Refs: #10$' --all-match)
-check "TC-031 the failed-checks return counter is 1" bash -c "git show '$last10:$(git ls-tree -r --name-only "$last10" -- docs/changes | grep 'issue-10-.*/state.json')' | jq -e '.checks_returns == 1'"
+last10=$(git log --all --format=%H -1 --grep='#12 merged' --grep="Refs: #$I\$" --all-match)
+check "TC-031 the failed-checks return counter is 1" bash -c "git show '$last10:$(git ls-tree -r --name-only "$last10" -- docs/changes | grep "issue-$I-.*/state.json")' | jq -e '.checks_returns == 1'"
 # Every commit of every run, not only the branch heads: a run's branch is gone once it is merged.
 trailing=$(for c in $(git log --all --format=%H -- docs/changes); do git grep -nE '[[:space:]]$' "$c" -- docs/changes || true; done)
 check "no file the factory writes ends a line with whitespace (a project's lint would fail)" test -z "$trailing"
@@ -222,19 +226,20 @@ echo "a check stopped by the usage limit, relaunched after the reset"
 rm -rf "$GHLOG.sc"; mkdir -p "$GHLOG.sc"; : >"$GHLOG"
 printf "Run evals\nYou've hit your 5-hour limit · resets 4:40pm (UTC)\nexit 2\n" >"$GHLOG.sc/log.601"
 echo "$LIMIT_CHECKS" >"$GHLOG.sc/checks.json"; echo "$PASSING_CHECKS" >"$GHLOG.sc/after.json"
-if FACTORY_LOG_DIR=$WORK/logs62 FACTORY_SECURITY=0 .factory/core/bin/factory run 62 >"$WORK/run62.log" 2>&1; then ok "TC-012 the run stops without error"
-else ko "TC-012 the run stops without error"; tail -30 "$WORK/run62.log"; fi
+I=$(fresh_issue)
+if FACTORY_LOG_DIR=$WORK/logs$I FACTORY_SECURITY=0 .factory/core/bin/factory run "$I" >"$WORK/run$I.log" 2>&1; then ok "TC-012 the run stops without error"
+else ko "TC-012 the run stops without error"; tail -30 "$WORK/run$I.log"; fi
 check "TC-012 it stops at the merge stage as a usage limit" grep -q '"reason":"usage-limit","stage":"merge"' "$GHLOG"
-check "TC-013 labelled factory:waiting-limit" grep -qE '^gh issue edit 62 .*--add-label factory:waiting-limit' "$GHLOG"
-check "TC-013 the run state stays merge, not implement" test "$(state_of 62 | jq -r .stage)" = merge
-check "TC-012 nothing went back to implementation" bash -c "! git log --all --grep='Refs: #62$' --format=%s | grep -q 'back to implementation'"
+check "TC-013 labelled factory:waiting-limit" grep -qE "^gh issue edit $I .*--add-label factory:waiting-limit" "$GHLOG"
+check "TC-013 the run state stays merge, not implement" test "$(state_of "$I" | jq -r .stage)" = merge
+check "TC-012 nothing went back to implementation" bash -c "! git log --all --grep='Refs: #$I\$' --format=%s | grep -q 'back to implementation'"
 # The supervisor's relaunch after the reset runs the same command; the issue still carries the waiting-limit label.
 echo factory:waiting-limit >"$GHLOG.labels"; : >"$GHLOG"; rm -f "$GHLOG.sc/rerun"
-if FACTORY_LOG_DIR=$WORK/logs62b FACTORY_SECURITY=0 .factory/core/bin/factory run 62 >"$WORK/run62b.log" 2>&1; then ok "TC-012 the relaunched run ends without error"
-else ko "TC-012 the relaunched run ends without error"; tail -30 "$WORK/run62b.log"; fi
+if FACTORY_LOG_DIR=$WORK/logs${I}b FACTORY_SECURITY=0 .factory/core/bin/factory run "$I" >"$WORK/run${I}b.log" 2>&1; then ok "TC-012 the relaunched run ends without error"
+else ko "TC-012 the relaunched run ends without error"; tail -30 "$WORK/run${I}b.log"; fi
 rm -f "$GHLOG.labels"
-check "TC-013 the waiting-limit label is removed" grep -qE '^gh issue edit 62 .*--remove-label factory:waiting-limit' "$GHLOG"
-check "TC-012 it resumes at the merge stage: no agent runs again" nope grep -qE 'agent [a-z-]+ \(' "$WORK/run62b.log"
+check "TC-013 the waiting-limit label is removed" grep -qE "^gh issue edit $I .*--remove-label factory:waiting-limit" "$GHLOG"
+check "TC-012 it resumes at the merge stage: no agent runs again" nope grep -qE 'agent [a-z-]+ \(' "$WORK/run${I}b.log"
 check "TC-012 the failed check is re-run" grep -qE '^gh run rerun 60( |$)' "$GHLOG"
 check "TC-012 the cancelled check is re-run" grep -qE '^gh run rerun 61( |$)' "$GHLOG"
 check "TC-012 the passed check is not" nope grep -qE '^gh run rerun 62( |$)' "$GHLOG"
@@ -244,23 +249,25 @@ echo "a failed check whose log cannot be read, then the owner's answer"
 rm -rf "$GHLOG.sc"; mkdir -p "$GHLOG.sc"; : >"$GHLOG"
 : >"$GHLOG.sc/log.631"
 echo '[{"name":"e2e","bucket":"fail","state":"FAILURE","link":"https://github.com/owner/repo/actions/runs/63/job/631"}]' >"$GHLOG.sc/checks.json"
-if FACTORY_LOG_DIR=$WORK/logs61 FACTORY_SECURITY=0 .factory/core/bin/factory run 61 >"$WORK/run61.log" 2>&1; then ok "TC-024 the run stops without error"
-else ko "TC-024 the run stops without error"; tail -30 "$WORK/run61.log"; fi
+I=$(fresh_issue)
+if FACTORY_LOG_DIR=$WORK/logs$I FACTORY_SECURITY=0 .factory/core/bin/factory run "$I" >"$WORK/run$I.log" 2>&1; then ok "TC-024 the run stops without error"
+else ko "TC-024 the run stops without error"; tail -30 "$WORK/run$I.log"; fi
 check "TC-024 it stops for the owner at the merge stage" grep -q '"reason":"checks","stage":"merge"' "$GHLOG"
 echo '[{"name":"e2e","bucket":"pass","state":"SUCCESS","link":"https://github.com/owner/repo/actions/runs/63/job/632"}]' >"$GHLOG.sc/checks.json"; : >"$GHLOG"
-if FACTORY_LOG_DIR=$WORK/logs61b FACTORY_SECURITY=0 .factory/core/bin/factory run 61 >"$WORK/run61b.log" 2>&1; then ok "TC-024 the run started by the answer ends without error"
-else ko "TC-024 the run started by the answer ends without error"; tail -30 "$WORK/run61b.log"; fi
+if FACTORY_LOG_DIR=$WORK/logs${I}b FACTORY_SECURITY=0 .factory/core/bin/factory run "$I" >"$WORK/run${I}b.log" 2>&1; then ok "TC-024 the run started by the answer ends without error"
+else ko "TC-024 the run started by the answer ends without error"; tail -30 "$WORK/run${I}b.log"; fi
 check "TC-024 it reads the checks again" grep -q '^gh pr checks' "$GHLOG"
 check "TC-024 and with the check passing the change is merged" grep -q '^gh pr merge 12' "$GHLOG"
 rm -rf "$GHLOG.sc"
 
 echo "a blocking finding about the tests"
 echo testfix >"$GHLOG.mode"; : >"$GHLOG"; rm -f "$GHLOG.testfix" "$GHLOG.dev" "$GHLOG.reviewer"
-if FACTORY_LOG_DIR=$WORK/logs11 FACTORY_SECURITY=0 .factory/core/bin/factory run 11 >"$WORK/run11.log" 2>&1; then ok "the run ends without error"
-else ko "the run ends without error"; tail -30 "$WORK/run11.log"; fi
+I=$(fresh_issue)
+if FACTORY_LOG_DIR=$WORK/logs$I FACTORY_SECURITY=0 .factory/core/bin/factory run "$I" >"$WORK/run$I.log" 2>&1; then ok "the run ends without error"
+else ko "the run ends without error"; tail -30 "$WORK/run$I.log"; fi
 rm -f "$GHLOG.mode" "$GHLOG.testfix"
 check "it goes back to the tests stage, not to the developer" grep -q 'blocking findings about the tests return to the tests stage' <(git log --all --format=%s)
-check "the tests are written and locked again" test "$(git log --all --format=%s | grep -c 'test: failing tests for #11')" -ge 2
+check "the tests are written and locked again" test "$(git log --all --format=%s | grep -c "test: failing tests for #$I")" -ge 2
 check "and the change is merged afterwards" grep -q '^gh pr merge 12' "$GHLOG"
 check "the second review reads the changes since the first" grep -qE 'Review round 2\. Round 1 reviewed the pull request up to [0-9a-f]{40}' "$GHLOG.reviewer"
 check "with the first round's findings and triage" grep -q 'review-r1.json and triage-r1.json' "$GHLOG.reviewer"
@@ -269,45 +276,50 @@ check "the project's skills reach the agents' prompts (a config.sh that leaves e
 
 echo "a small change (label factory:small)"
 echo factory:small >"$GHLOG.labels"; : >"$GHLOG"
-if FACTORY_LOG_DIR=$WORK/logs16 FACTORY_SECURITY=0 .factory/core/bin/factory run 16 >"$WORK/run16.log" 2>&1; then ok "the run ends without error"
-else ko "the run ends without error"; tail -30 "$WORK/run16.log"; fi
+I=$(fresh_issue)
+if FACTORY_LOG_DIR=$WORK/logs$I FACTORY_SECURITY=0 .factory/core/bin/factory run "$I" >"$WORK/run$I.log" 2>&1; then ok "the run ends without error"
+else ko "the run ends without error"; tail -30 "$WORK/run$I.log"; fi
 rm -f "$GHLOG.labels"
-check "it writes no use cases" nope grep -q 'agent usecases' "$WORK/run16.log"
-check "and no technical specification" nope grep -q 'agent techspec' "$WORK/run16.log"
-check "but the test cases, the tests and the code" bash -c "grep -q 'agent testcases' '$WORK/run16.log' && grep -q 'agent tests' '$WORK/run16.log' && grep -q 'agent implement' '$WORK/run16.log'"
+check "it writes no use cases" nope grep -q 'agent usecases' "$WORK/run$I.log"
+check "and no technical specification" nope grep -q 'agent techspec' "$WORK/run$I.log"
+check "but the test cases, the tests and the code" bash -c "grep -q 'agent testcases' '$WORK/run$I.log' && grep -q 'agent tests' '$WORK/run$I.log' && grep -q 'agent implement' '$WORK/run$I.log'"
 check "and is merged" grep -q '^gh pr merge 12' "$GHLOG"
 check "the stage labels never take the label away (a resumed run reads it again)" nope grep -q 'remove-label factory:small' "$GHLOG"
 check "a change without the label writes both" bash -c "grep -q 'agent usecases' '$WORK/run.log' && grep -q 'agent techspec' '$WORK/run.log'"
 
 echo "a reviewer whose write is refused runs again"
 echo nowrite >"$GHLOG.mode"; : >"$GHLOG"; rm -f "$GHLOG.nowrite" "$GHLOG.reviewer"
-if FACTORY_LOG_DIR=$WORK/logs15 FACTORY_SECURITY=0 .factory/core/bin/factory run 15 >"$WORK/run15.log" 2>&1; then ok "the run ends without error"
-else ko "the run ends without error"; tail -30 "$WORK/run15.log"; fi
+I=$(fresh_issue)
+if FACTORY_LOG_DIR=$WORK/logs$I FACTORY_SECURITY=0 .factory/core/bin/factory run "$I" >"$WORK/run$I.log" 2>&1; then ok "the run ends without error"
+else ko "the run ends without error"; tail -30 "$WORK/run$I.log"; fi
 rm -f "$GHLOG.mode"
-check "every agent runs with the default effort, medium" bash -c "grep -q 'agent implement (code, claude-opus-5-5, effort medium)' '$WORK/run15.log' && ! grep -E 'agent .*effort' '$WORK/run15.log' | grep -qv 'effort medium'"
-check "each agent runs on its default model" bash -c "grep -q 'agent implement (code, claude-opus-5-5,' '$WORK/run15.log' && grep -q 'agent usecases (docs, claude-sonnet-5-5,' '$WORK/run15.log'"
-check "the reviewer that wrote nothing runs a second time" grep -q 'review-standards wrote no JSON array: attempt 2 of 2' "$WORK/run15.log"
+check "every agent runs with the default effort, medium" bash -c "grep -q 'agent implement (code, claude-opus-5-5, effort medium)' '$WORK/run$I.log' && ! grep -E 'agent .*effort' '$WORK/run$I.log' | grep -qv 'effort medium'"
+check "each agent runs on its default model" bash -c "grep -q 'agent implement (code, claude-opus-5-5,' '$WORK/run$I.log' && grep -q 'agent usecases (docs, claude-sonnet-5-5,' '$WORK/run$I.log'"
+check "the reviewer that wrote nothing runs a second time" grep -q 'review-standards wrote no JSON array: attempt 2 of 2' "$WORK/run$I.log"
 check "told that the previous attempt left nothing" grep -q 'the previous attempt left no JSON array' "$GHLOG.reviewer"
 check "and the change is merged" grep -q '^gh pr merge 12' "$GHLOG"
 rm -f "$GHLOG.nowrite" "$GHLOG.reviewer"
 
 echo "sandbox placeholders left by every agent"
 echo placeholders >"$GHLOG.mode"; : >"$GHLOG"
-if FACTORY_LOG_DIR=$WORK/logs30 FACTORY_SECURITY=0 .factory/core/bin/factory run 30 >"$WORK/run30.log" 2>&1; then ok "TC-016 the run ends without error"
-else ko "TC-016 the run ends without error"; tail -30 "$WORK/run30.log"; fi
+I=$(fresh_issue)
+if FACTORY_LOG_DIR=$WORK/logs$I FACTORY_SECURITY=0 .factory/core/bin/factory run "$I" >"$WORK/run$I.log" 2>&1; then ok "TC-016 the run ends without error"
+else ko "TC-016 the run ends without error"; tail -30 "$WORK/run$I.log"; fi
 rm -f "$GHLOG.mode"
-leaked=$(for c in $(git log --all --grep='Refs: #30' --format=%H); do git ls-tree -r --name-only "$c" | grep -xE 'package\.json|\.env|sub/\.bashrc' || true; done | sort -u)
+leaked=$(for c in $(git log --all --grep="Refs: #$I\$" --format=%H); do git ls-tree -r --name-only "$c" | grep -xE 'package\.json|\.env|sub/\.bashrc' || true; done | sort -u)
 check "TC-016 no commit of any stage holds a placeholder" test -z "$leaked"
-check "TC-016 every stage committed" bash -c "for s in 'docs(spec)' 'docs(use-cases)' 'docs(test-cases)' 'docs(tech)' 'test: failing tests' 'feat: implement' 'review round 1' 'triage round 1'; do git log --all --grep='Refs: #30' --format=%s | grep -qF \"\$s\" || exit 1; done"
+check "TC-016 every stage committed" bash -c "for s in 'docs(spec)' 'docs(use-cases)' 'docs(test-cases)' 'docs(tech)' 'test: failing tests' 'feat: implement' 'review round 1' 'triage round 1'; do git log --all --grep='Refs: #$I\$' --format=%s | grep -qF \"\$s\" || exit 1; done"
 check "TC-016 no sensitive-file or dependency stop" nope grep -q '"reason":"sensitive"' "$GHLOG"
 check "TC-016 and the change is merged" grep -q '^gh pr merge 12' "$GHLOG"
-check "TC-016 the log names each removed placeholder" bash -c "for p in 'package\.json' '\.env' 'sub/\.bashrc'; do grep -qE \"placeholder.* \$p\$\" '$WORK/run30.log' || exit 1; done"
+check "TC-016 the log names each removed placeholder" bash -c "for p in 'package\.json' '\.env' 'sub/\.bashrc'; do grep -qE \"placeholder.* \$p\$\" '$WORK/run$I.log' || exit 1; done"
 git reset -q --hard; git clean -fdq
 
 echo "the progress comment of an issue, from its label to the merge (#87)"
-# progress60: the progress comment of issue 60 now. pc_*: read a body as the owner does (stage lines, links removed).
-progress60() { jq -r '[.[] | select(.issue == 60) | select(.body | split("\n") | (.[0] == "<!-- agent-factory -->") and ((.[1] // "") | startswith("<!-- factory-progress ")))] | .[-1].body // ""' "$GHLOG.comments"; }
-progress60_count() { jq '[.[] | select(.issue == 60) | select(.body | split("\n") | (.[1] // "") | startswith("<!-- factory-progress "))] | length' "$GHLOG.comments"; }
+# The issue of this scenario, a fresh one (it ran on issue 60 before #128, as did a scenario of tests/checks.test.sh).
+ISSUE_PROGRESS=$(fresh_issue)
+# progress60: the progress comment of the scenario's issue now. pc_*: read a body as the owner does (stage lines, links removed).
+progress60() { jq -r --argjson n "$ISSUE_PROGRESS" '[.[] | select(.issue == $n) | select(.body | split("\n") | (.[0] == "<!-- agent-factory -->") and ((.[1] // "") | startswith("<!-- factory-progress ")))] | .[-1].body // ""' "$GHLOG.comments"; }
+progress60_count() { jq --argjson n "$ISSUE_PROGRESS" '[.[] | select(.issue == $n) | select(.body | split("\n") | (.[1] // "") | startswith("<!-- factory-progress "))] | length' "$GHLOG.comments"; }
 pc_lines() { printf '%s\n' "$1" | sed 's/[[:space:]]*$//' | grep -E '^(⬜|🔄|✅|❌|⏸|~~)' || true; }
 pc_unlinked() { pc_lines "$1" | sed -E 's/\[([a-z]+)\]\([^)]*\)/\1/g'; }
 pc_has() { pc_unlinked "$1" | grep -qxF -- "$2"; }
@@ -326,8 +338,8 @@ pc_done() { local l; l=$(pc_lines "$1"); [ -n "$l" ] && ! grep -qvE '^(✅ |~~[a
 echo 1800000000 >"$WORK/clock60"
 gha60=(env -u GITHUB_STEP_SUMMARY E2E_SNAP=1 GITHUB_ACTIONS=true GITHUB_SERVER_URL=https://github.com GITHUB_REPOSITORY=acme/app FACTORY_SECURITY=0 FACTORY_CLOCK="$WORK/clock60")
 echo testsfail >"$GHLOG.mode"; : >"$GHLOG"; rm -f "$GHLOG".snap-*
-if "${gha60[@]}" GITHUB_RUN_ID=2001 FACTORY_LOG_DIR="$WORK/logs60" .factory/core/bin/factory run 60 >"$WORK/run60.log" 2>&1; then ok "TC-034 the first run stops without error"
-else ko "TC-034 the first run stops without error"; tail -30 "$WORK/run60.log"; fi
+if "${gha60[@]}" GITHUB_RUN_ID=2001 FACTORY_LOG_DIR="$WORK/logs$ISSUE_PROGRESS" .factory/core/bin/factory run "$ISSUE_PROGRESS" >"$WORK/run$ISSUE_PROGRESS.log" 2>&1; then ok "TC-034 the first run stops without error"
+else ko "TC-034 the first run stops without error"; tail -30 "$WORK/run$ISSUE_PROGRESS.log"; fi
 git reset -q --hard; git clean -fdq; rm -f "$GHLOG.mode"
 first60=$(progress60)
 check "TC-034 at the start: spec 🔄, the rest ⬜ (verify struck through: no system to verify)" pc_start_ok "$(cat "$GHLOG.snap-spec-1" 2>/dev/null)"
@@ -335,9 +347,9 @@ check "TC-034 later, the same comment shows the passed stages ✅, linked to the
   pc_all_linked "$(cat "$GHLOG.snap-tests-1" 2>/dev/null)" 2001 spec usecases testcases techspec
 check "TC-034 the failed gate: ❌ tests (0s) gate failed" pc_has "$first60" '❌ tests (0s) gate failed'
 check "TC-034 with the gate's output in a closed block" bash -c 'grep -q "^<details>" <<<"$1" && ! grep -qE "<details[^>]*open" <<<"$1"' _ "$first60"
-check "TC-034 and the stop comment, as before" jq -e 'any(.[]; .issue == 60 and (.body | contains("<!-- factory-stop {\"reason\":\"gate\"")))' "$GHLOG.comments"
-if "${gha60[@]}" GITHUB_RUN_ID=2002 FACTORY_LOG_DIR="$WORK/logs60b" .factory/core/bin/factory run 60 >"$WORK/run60b.log" 2>&1; then ok "TC-034 the second run resumes and ends without error"
-else ko "TC-034 the second run resumes and ends without error"; tail -30 "$WORK/run60b.log"; fi
+check "TC-034 and the stop comment, as before" jq -e --argjson n "$ISSUE_PROGRESS" 'any(.[]; .issue == $n and (.body | contains("<!-- factory-stop {\"reason\":\"gate\"")))' "$GHLOG.comments"
+if "${gha60[@]}" GITHUB_RUN_ID=2002 FACTORY_LOG_DIR="$WORK/logs${ISSUE_PROGRESS}b" .factory/core/bin/factory run "$ISSUE_PROGRESS" >"$WORK/run${ISSUE_PROGRESS}b.log" 2>&1; then ok "TC-034 the second run resumes and ends without error"
+else ko "TC-034 the second run resumes and ends without error"; tail -30 "$WORK/run${ISSUE_PROGRESS}b.log"; fi
 last60=$(progress60)
 check "TC-034 the change is merged" grep -q '^gh pr merge 12' "$GHLOG"
 check "TC-034 one progress comment throughout" test "$(progress60_count)" = 1
@@ -359,75 +371,83 @@ project_stop() { [ -z "${E2E_DAEMON:-}" ] || { kill "$(cat "$E2E_DAEMON/pid")"; 
 EOF2
 touch .verify-scenario; G add -A; G commit -q -m verify; G push -q origin main
 : >"$GHLOG"
-if FACTORY_LOG_DIR=$WORK/logs8 FACTORY_SECURITY=0 .factory/core/bin/factory run 8 >"$WORK/run8.log" 2>&1; then ok "the run stops without error"
-else ko "the run stops without error"; tail -40 "$WORK/run8.log"; fi
-check "the spec stage wrote a feature path" bash -c "git ls-files docs/changes | grep -q 'issue-8-.*/feature-path.md'"
+I=$(fresh_issue)
+if FACTORY_LOG_DIR=$WORK/logs$I FACTORY_SECURITY=0 .factory/core/bin/factory run "$I" >"$WORK/run$I.log" 2>&1; then ok "the run stops without error"
+else ko "the run stops without error"; tail -40 "$WORK/run$I.log"; fi
+check "the spec stage wrote a feature path" bash -c "git ls-files docs/changes | grep -q 'issue-$I-.*/feature-path.md'"
 check "a failed feature path went back to implementation" grep -q 'feature path fails, back to implementation' <(git log --format=%s)
-check "the second verify passed" grep -q 'test(verify): feature path passes for #8' <(git log --format=%s)
+check "the second verify passed" grep -q "test(verify): feature path passes for #$I" <(git log --format=%s)
 left=$(pgrep -fx 'sleep 6[0]' || true); check "the system was stopped after verify" test -z "$left"; [ -z "$left" ] || echo "       left: $left"
 check "the migration stops the merge for a human" grep -q '"reason":"one-way"' "$GHLOG"
 check "nothing was merged" bash -c "! grep -q '^gh pr merge' '$GHLOG'"
 
 echo "a one-way door whose checks fail"
 echo checks >"$GHLOG.mode"; : >"$GHLOG"; rm -f "$GHLOG.checked"
-if FACTORY_LOG_DIR=$WORK/logs26 FACTORY_SECURITY=0 .factory/core/bin/factory run 26 >"$WORK/run26.log" 2>&1; then ok "the run stops without error"
-else ko "the run stops without error"; tail -30 "$WORK/run26.log"; fi
+I=$(fresh_issue)
+if FACTORY_LOG_DIR=$WORK/logs$I FACTORY_SECURITY=0 .factory/core/bin/factory run "$I" >"$WORK/run$I.log" 2>&1; then ok "the run stops without error"
+else ko "the run stops without error"; tail -30 "$WORK/run$I.log"; fi
 rm -f "$GHLOG.mode" "$GHLOG.checked"
-check "the failed check goes back to implementation before any human stop" bash -c "git log --all --grep='Refs: #26' --format=%s | grep -q 'the checks of #12 fail, back to implementation'"
+check "the failed check goes back to implementation before any human stop" bash -c "git log --all --grep='Refs: #$I\$' --format=%s | grep -q 'the checks of #12 fail, back to implementation'"
 check "the human merge is asked for only once the checks pass" grep -q '"reason":"one-way"' "$GHLOG"
 check "and its message says the checks pass" grep -q 'is ready and its checks pass' "$GHLOG"
 
 echo "a feature path step the verifier cannot run"
 echo notrunnable >"$GHLOG.mode"; : >"$GHLOG"
-if FACTORY_LOG_DIR=$WORK/logs28 FACTORY_SECURITY=0 .factory/core/bin/factory run 28 >"$WORK/run28.log" 2>&1; then ok "the run stops without error"
-else ko "the run stops without error"; tail -30 "$WORK/run28.log"; fi
+I=$(fresh_issue)
+if FACTORY_LOG_DIR=$WORK/logs$I FACTORY_SECURITY=0 .factory/core/bin/factory run "$I" >"$WORK/run$I.log" 2>&1; then ok "the run stops without error"
+else ko "the run stops without error"; tail -30 "$WORK/run$I.log"; fi
 check "the spec stage is told what the verifier can run" grep -q 'cannot restart or reconfigure the system' "$GHLOG.spec"
 check "it stops for the owner at verify, naming the feature path" grep -q '"reason":"feature-path","stage":"verify"' "$GHLOG"
-check "never back to implementation" bash -c "! git log --all --grep='Refs: #28' --format=%s | grep -q 'back to implementation'"
+check "never back to implementation" bash -c "! git log --all --grep='Refs: #$I\$' --format=%s | grep -q 'back to implementation'"
 rm -f "$GHLOG.mode" "$GHLOG.spec"
 
 echo "a system that starts in the background"
 mkdir -p "$WORK/daemon"; : >"$GHLOG"
-if E2E_DAEMON=$WORK/daemon FACTORY_LOG_DIR=$WORK/logs9 FACTORY_SECURITY=0 .factory/core/bin/factory run 9 >"$WORK/run9.log" 2>&1; then ok "the run goes on"
-else ko "the run goes on"; tail -30 "$WORK/run9.log"; fi
-check "verify ran against it" grep -q 'test(verify): feature path passes for #9' <(git log --all --format=%s)
+I=$(fresh_issue)
+if E2E_DAEMON=$WORK/daemon FACTORY_LOG_DIR=$WORK/logs$I FACTORY_SECURITY=0 .factory/core/bin/factory run "$I" >"$WORK/run$I.log" 2>&1; then ok "the run goes on"
+else ko "the run goes on"; tail -30 "$WORK/run$I.log"; fi
+check "verify ran against it" grep -q "test(verify): feature path passes for #$I" <(git log --all --format=%s)
 check "project_stop stopped it" test -s "$WORK/daemon/stopped"
 left=$(pgrep -fx 'sleep 6[2]' || true); check "nothing of it is left" test -z "$left"
 
 echo "a usage limit during the parallel review"
 echo limit >"$GHLOG.mode"; : >"$GHLOG"
-if FACTORY_LOG_DIR=$WORK/logs22 FACTORY_SECURITY=0 .factory/core/bin/factory run 22 >"$WORK/run22.log" 2>&1; then ko "the run ends with an error"; else ok "the run ends with an error"; fi
+I=$(fresh_issue)
+if FACTORY_LOG_DIR=$WORK/logs$I FACTORY_SECURITY=0 .factory/core/bin/factory run "$I" >"$WORK/run$I.log" 2>&1; then ko "the run ends with an error"; else ok "the run ends with an error"; fi
 rm -f "$GHLOG.mode"
 check "it is reported as a usage limit, so the supervisor waits for the reset" grep -q '"reason":"usage-limit","stage":"review"' "$GHLOG"
 check "with the reset time" grep -q '"resets_at":"' "$GHLOG"
 # A run that dies mid-stage leaves its work uncommitted (on a runner, the checkout dies with it): start clean.
 git reset -q --hard; git clean -fdq
 echo limit-json >"$GHLOG.mode"; : >"$GHLOG"
-if FACTORY_LOG_DIR=$WORK/logs23 FACTORY_SECURITY=0 .factory/core/bin/factory run 23 >"$WORK/run23.log" 2>&1; then ko "an error result with exit status 0 ends the run too"; else ok "an error result with exit status 0 ends the run too"; fi
+I=$(fresh_issue)
+if FACTORY_LOG_DIR=$WORK/logs$I FACTORY_SECURITY=0 .factory/core/bin/factory run "$I" >"$WORK/run$I.log" 2>&1; then ko "an error result with exit status 0 ends the run too"; else ok "an error result with exit status 0 ends the run too"; fi
 rm -f "$GHLOG.mode"
 check "as a usage limit (a 5-hour limit, seen in practice)" grep -q '"reason":"usage-limit","stage":"review"' "$GHLOG"
 
 echo "an agent that reaches its turn limit"
 git reset -q --hard; git clean -fdq
 echo maxturns >"$GHLOG.mode"; : >"$GHLOG"
-if FACTORY_LOG_DIR=$WORK/logs29 FACTORY_SECURITY=0 .factory/core/bin/factory run 29 >"$WORK/run29.log" 2>&1; then ko "the run stops"; else ok "the run stops"; fi
+I=$(fresh_issue)
+if FACTORY_LOG_DIR=$WORK/logs$I FACTORY_SECURITY=0 .factory/core/bin/factory run "$I" >"$WORK/run$I.log" 2>&1; then ko "the run stops"; else ok "the run stops"; fi
 rm -f "$GHLOG.mode"
 check "for the owner, not as an error the supervisor retries" grep -q '"reason":"agent-limit","stage":"review"' "$GHLOG"
 check "naming the limit and what to do" bash -c "grep -q 'reached its turn limit (150 turns, FACTORY_MAX_TURNS)' '$GHLOG' && grep -q 'Split the issue into smaller ones' '$GHLOG'"
-check "labelled needs-input" grep -q 'issue edit 29 .*--add-label factory:needs-input' "$GHLOG"
+check "labelled needs-input" grep -q "issue edit $I .*--add-label factory:needs-input" "$GHLOG"
 
 echo "an unknown stage in state.json"
-G switch -q -c ai-dev/issue-41 main
-mkdir -p docs/changes/2026-01-01-0000-issue-41-x; echo '{"issue": 41, "stage": "deploy", "round": 0}' >docs/changes/2026-01-01-0000-issue-41-x/state.json
-G add -A; G commit -q -m "state from elsewhere"; G push -q origin ai-dev/issue-41; G switch -q main; G branch -q -D ai-dev/issue-41
+I=$(fresh_issue)
+G switch -q -c "ai-dev/issue-$I" main
+mkdir -p "docs/changes/2026-01-01-0000-issue-$I-x"; echo "{\"issue\": $I, \"stage\": \"deploy\", \"round\": 0}" >"docs/changes/2026-01-01-0000-issue-$I-x/state.json"
+G add -A; G commit -q -m "state from elsewhere"; G push -q origin "ai-dev/issue-$I"; G switch -q main; G branch -q -D "ai-dev/issue-$I"
 : >"$GHLOG"
-if FACTORY_LOG_DIR=$WORK/logs41 .factory/core/bin/factory run 41 >"$WORK/run41.log" 2>&1; then ko "the run fails"; else ok "the run fails"; fi
+if FACTORY_LOG_DIR=$WORK/logs$I .factory/core/bin/factory run "$I" >"$WORK/run$I.log" 2>&1; then ko "the run fails"; else ok "the run fails"; fi
 check "and says which stage and how to fix it" grep -q "records the stage 'deploy', which this version of the factory does not have" "$GHLOG"
 
 echo "stops that only the owner can resolve"
 for mode in decline dependency download; do
   echo "$mode" >"$GHLOG.mode"; : >"$GHLOG"
-  case $mode in decline) n=20 ;; dependency) n=21 ;; download) n=25 ;; esac
+  n=$(fresh_issue)
   if FACTORY_LOG_DIR=$WORK/logs$n FACTORY_SECURITY=0 .factory/core/bin/factory run "$n" >"$WORK/run$n.log" 2>&1; then ok "a $mode stop ends the run without error"
   else ko "a $mode stop ends the run without error"; tail -20 "$WORK/run$n.log"; fi
   cp "$GHLOG" "$WORK/gh-$mode.log"
@@ -441,39 +461,42 @@ check "never as blocked-env, which goes to repair" bash -c "! grep -q '\"reason\
 
 echo "a test author who needs another issue's change"
 echo tests-issue >"$GHLOG.mode"; : >"$GHLOG"; rm -f "$GHLOG.state"
-if FACTORY_LOG_DIR=$WORK/logs24 FACTORY_SECURITY=0 .factory/core/bin/factory run 24 >"$WORK/run24.log" 2>&1; then ok "the run stops without error"
-else ko "the run stops without error"; tail -20 "$WORK/run24.log"; fi
+I=$(fresh_issue)
+if FACTORY_LOG_DIR=$WORK/logs$I FACTORY_SECURITY=0 .factory/core/bin/factory run "$I" >"$WORK/run$I.log" 2>&1; then ok "the run stops without error"
+else ko "the run stops without error"; tail -20 "$WORK/run$I.log"; fi
 check "it waits for that issue at the tests stage, not at the gate" grep -q '"reason":"waiting-issue","stage":"tests".*"waiting_on":12' "$GHLOG"
 check "and is never sent to repair as a failed gate" bash -c "! grep -q '\"reason\":\"gate\"' '$GHLOG'"
 echo CLOSED >"$GHLOG.state"; : >"$GHLOG"
-if FACTORY_LOG_DIR=$WORK/logs24b FACTORY_SECURITY=0 .factory/core/bin/factory run 24 >"$WORK/run24b.log" 2>&1; then ok "resumed once the issue is closed, the run goes on"
-else ko "resumed once the issue is closed, the run goes on"; tail -20 "$WORK/run24b.log"; fi
-check "and the tests are written" grep -q 'test: failing tests for #24' <(git log --all --format=%s)
+if FACTORY_LOG_DIR=$WORK/logs${I}b FACTORY_SECURITY=0 .factory/core/bin/factory run "$I" >"$WORK/run${I}b.log" 2>&1; then ok "resumed once the issue is closed, the run goes on"
+else ko "resumed once the issue is closed, the run goes on"; tail -20 "$WORK/run${I}b.log"; fi
+check "and the tests are written" grep -q "test: failing tests for #$I" <(git log --all --format=%s)
 rm -f "$GHLOG.mode" "$GHLOG.state"
 
 echo "a functional specifier who needs another issue's change"
 echo spec-issue >"$GHLOG.mode"; : >"$GHLOG"; rm -f "$GHLOG.state"
-if FACTORY_LOG_DIR=$WORK/logs27 FACTORY_SECURITY=0 .factory/core/bin/factory run 27 >"$WORK/run27.log" 2>&1; then ok "the run stops without error"
-else ko "the run stops without error"; tail -20 "$WORK/run27.log"; fi
+I=$(fresh_issue)
+if FACTORY_LOG_DIR=$WORK/logs$I FACTORY_SECURITY=0 .factory/core/bin/factory run "$I" >"$WORK/run$I.log" 2>&1; then ok "the run stops without error"
+else ko "the run stops without error"; tail -20 "$WORK/run$I.log"; fi
 check "it waits for that issue at the spec stage" grep -q '"reason":"waiting-issue","stage":"spec".*"waiting_on":13' "$GHLOG"
 check "with no functional question for the owner" bash -c "! grep -q '\"reason\":\"questions\"' '$GHLOG'"
 echo CLOSED >"$GHLOG.state"; : >"$GHLOG"
-if FACTORY_LOG_DIR=$WORK/logs27b FACTORY_SECURITY=0 .factory/core/bin/factory run 27 >"$WORK/run27b.log" 2>&1; then ok "resumed once the issue is closed, the run goes on"
-else ko "resumed once the issue is closed, the run goes on"; tail -20 "$WORK/run27b.log"; fi
-check "and the specification is written" grep -q 'docs(spec): functional specification for #27' <(git log --all --format=%s)
+if FACTORY_LOG_DIR=$WORK/logs${I}b FACTORY_SECURITY=0 .factory/core/bin/factory run "$I" >"$WORK/run${I}b.log" 2>&1; then ok "resumed once the issue is closed, the run goes on"
+else ko "resumed once the issue is closed, the run goes on"; tail -20 "$WORK/run${I}b.log"; fi
+check "and the specification is written" grep -q "docs(spec): functional specification for #$I" <(git log --all --format=%s)
 rm -f "$GHLOG.mode" "$GHLOG.state"
 
 echo "a change started by factory 0.1.0 resumes with this version"
 # What 0.1.0 left on a work branch after its first review: its state.json fields, a review without axes.
-G switch -q -c ai-dev/issue-50 main
-C=docs/changes/2026-11-27-1200-issue-50-add-items-to-the-cart; mkdir -p "$C" src
-echo '{"issue": 50, "stage": "triage", "round": 1, "series_start": 0, "pr": "12"}' >"$C/state.json"
+I=$(fresh_issue)
+G switch -q -c "ai-dev/issue-$I" main
+C=docs/changes/2026-11-27-1200-issue-$I-add-items-to-the-cart; mkdir -p "$C" src
+echo "{\"issue\": $I, \"stage\": \"triage\", \"round\": 1, \"series_start\": 0, \"pr\": \"12\"}" >"$C/state.json"
 echo '[{"id":"R1-01","file":"src/cart.txt","line":1,"category":"nit","body":"name it better"}]' >"$C/review-r1.json"
 printf '| FR-CART-001 | x |\n' >"$C/testcases.md"; echo implemented >src/cart.txt
-G add -A; G commit -q -m "state left by 0.1.0"; G push -q origin ai-dev/issue-50; G switch -q main; G branch -q -D ai-dev/issue-50
+G add -A; G commit -q -m "state left by 0.1.0"; G push -q origin "ai-dev/issue-$I"; G switch -q main; G branch -q -D "ai-dev/issue-$I"
 : >"$GHLOG"
-if FACTORY_LOG_DIR=$WORK/logs50 FACTORY_SECURITY=0 .factory/core/bin/factory run 50 >"$WORK/run50.log" 2>&1; then ok "it runs to the end"
-else ko "it runs to the end"; tail -20 "$WORK/run50.log"; fi
+if FACTORY_LOG_DIR=$WORK/logs$I FACTORY_SECURITY=0 .factory/core/bin/factory run "$I" >"$WORK/run$I.log" 2>&1; then ok "it runs to the end"
+else ko "it runs to the end"; tail -20 "$WORK/run$I.log"; fi
 check "triage and merge go on from the recorded stage" grep -q '^gh pr merge 12' "$GHLOG"
 
 echo "doctor"

@@ -10,6 +10,8 @@ unset -v GITHUB_ACTIONS GITHUB_RUN_ID GITHUB_SERVER_URL GITHUB_REPOSITORY GITHUB
 
 ROOT=$(cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$ROOT" || exit 1
+# shellcheck source=tests/fresh-issue.sh
+source "$ROOT/tests/fresh-issue.sh"
 PASS=0 FAILS=0
 ok() { PASS=$((PASS + 1)); printf '  ok   %s\n' "$1"; }
 ko() { FAILS=$((FAILS + 1)); printf '  FAIL %s\n' "$1"; }
@@ -149,21 +151,25 @@ started_nothing() { # a comment on #n started no run: exit 0, no write to GitHub
 }
 
 echo "the owner launches one issue on purpose"
-issue 42 ""
-factory_run 42
+ISSUE_NOLABEL=$(fresh_issue)
+issue "$ISSUE_NOLABEL" ""
+factory_run "$ISSUE_NOLABEL"
 p=""
-add started 42
-expect "TC-003 factory run 42 on an issue with no stage label starts a run on #42, which gets factory:spec" "$p"
+add started "$ISSUE_NOLABEL"
+expect "TC-003 factory run $ISSUE_NOLABEL on an issue with no stage label starts a run on #$ISSUE_NOLABEL, which gets factory:spec" "$p"
 
-issue 46 ai-dev
-factory_run 46 FACTORY_EVENT=workflow_dispatch
+ISSUE_DISPATCH=$(fresh_issue)
+issue "$ISSUE_DISPATCH" ai-dev
+factory_run "$ISSUE_DISPATCH" FACTORY_EVENT=workflow_dispatch
 p=""
-add started 46
-expect "TC-004 a dispatched run (FACTORY_EVENT=workflow_dispatch) of #46, labelled ai-dev only, starts and gets factory:spec" "$p"
+add started "$ISSUE_DISPATCH"
+expect "TC-004 a dispatched run (FACTORY_EVENT=workflow_dispatch) of #$ISSUE_DISPATCH, labelled ai-dev only, starts and gets factory:spec" "$p"
 
-factory_run 999
+# An issue the fake GitHub does not know: a fresh one, never prepared.
+ISSUE_UNKNOWN=$(fresh_issue)
+factory_run "$ISSUE_UNKNOWN"
 p=""
-[ "$(cat "$TMP/rc")" != 0 ] || p+="factory run 999 on an unknown issue succeeded"$'\n'
+[ "$(cat "$TMP/rc")" != 0 ] || p+="factory run $ISSUE_UNKNOWN on an unknown issue succeeded"$'\n'
 add no_spec_label
 expect "TC-003 factory run of an unknown issue fails and labels nothing" "$p"
 
@@ -178,53 +184,61 @@ add input_problems ''
 expect "TC-004 a dispatch with a missing or non-numeric issue input fails, saying the issue must be a number" "$p"
 
 echo "an owner comment"
-issue 43 factory:needs-input
-factory_run 43 FACTORY_EVENT=issue_comment
+ISSUE_ANSWERED=$(fresh_issue)
+issue "$ISSUE_ANSWERED" factory:needs-input
+factory_run "$ISSUE_ANSWERED" FACTORY_EVENT=issue_comment
 p=""
-add started 43
-expect "TC-010 an owner comment on #43 at factory:needs-input resumes its run" "$p"
+add started "$ISSUE_ANSWERED"
+expect "TC-010 an owner comment on #$ISSUE_ANSWERED at factory:needs-input resumes its run" "$p"
 
-issue 47 factory:small,factory:spec
-factory_run 47 FACTORY_EVENT=issue_comment
+ISSUE_SMALL_STAGE=$(fresh_issue)
+issue "$ISSUE_SMALL_STAGE" factory:small,factory:spec
+factory_run "$ISSUE_SMALL_STAGE" FACTORY_EVENT=issue_comment
 p=""
-add started 47
-expect "TC-010 a comment on #47 with factory:small and a stage label resumes it: factory:small is the owner's, the stage label counts" "$p"
+add started "$ISSUE_SMALL_STAGE"
+expect "TC-010 a comment on #$ISSUE_SMALL_STAGE with factory:small and a stage label resumes it: factory:small is the owner's, the stage label counts" "$p"
 
-issue 44 factory:needs-input,factory-hold
-factory_run 44 FACTORY_EVENT=issue_comment
+ISSUE_HOLD=$(fresh_issue)
+issue "$ISSUE_HOLD" factory:needs-input,factory-hold
+factory_run "$ISSUE_HOLD" FACTORY_EVENT=issue_comment
 p=""
-add started_nothing 44
-expect "TC-010 a comment on #44, at factory:needs-input but on hold, starts no run" "$p"
+add started_nothing "$ISSUE_HOLD"
+expect "TC-010 a comment on #$ISSUE_HOLD, at factory:needs-input but on hold, starts no run" "$p"
 
-issue 45 factory:needs-input CLOSED
-factory_run 45 FACTORY_EVENT=issue_comment
+ISSUE_CLOSED=$(fresh_issue)
+issue "$ISSUE_CLOSED" factory:needs-input CLOSED
+factory_run "$ISSUE_CLOSED" FACTORY_EVENT=issue_comment
 p=""
-add started_nothing 45
-expect "TC-010 a comment on closed #45 starts no run" "$p"
+add started_nothing "$ISSUE_CLOSED"
+expect "TC-010 a comment on closed #$ISSUE_CLOSED starts no run" "$p"
 
-issue 50 ai-dev
-factory_run 50 FACTORY_EVENT=issue_comment
+ISSUE_AIDEV=$(fresh_issue)
+issue "$ISSUE_AIDEV" ai-dev
+factory_run "$ISSUE_AIDEV" FACTORY_EVENT=issue_comment
 p=""
-add started_nothing 50
-expect "TC-011 an owner comment on #50, labelled ai-dev only, starts no run and changes no label" "$p"
+add started_nothing "$ISSUE_AIDEV"
+expect "TC-011 an owner comment on #$ISSUE_AIDEV, labelled ai-dev only, starts no run and changes no label" "$p"
 
-issue 52 ""
-factory_run 52 FACTORY_EVENT=issue_comment
+ISSUE_NOLABEL_COMMENT=$(fresh_issue)
+issue "$ISSUE_NOLABEL_COMMENT" ""
+factory_run "$ISSUE_NOLABEL_COMMENT" FACTORY_EVENT=issue_comment
 p=""
-add started_nothing 52
-expect "TC-011 an owner comment on #52, with no label, starts no run" "$p"
+add started_nothing "$ISSUE_NOLABEL_COMMENT"
+expect "TC-011 an owner comment on #$ISSUE_NOLABEL_COMMENT, with no label, starts no run" "$p"
 
-issue 51 factory:small
-factory_run 51 FACTORY_EVENT=issue_comment
+ISSUE_SMALL=$(fresh_issue)
+issue "$ISSUE_SMALL" factory:small
+factory_run "$ISSUE_SMALL" FACTORY_EVENT=issue_comment
 p=""
-add started_nothing 51
-expect "TC-011 a comment on #51 with factory:small only starts no run: factory:small is not a stage label" "$p"
+add started_nothing "$ISSUE_SMALL"
+expect "TC-011 a comment on #$ISSUE_SMALL with factory:small only starts no run: factory:small is not a stage label" "$p"
 
-issue 53 factory-spec
-factory_run 53 FACTORY_EVENT=issue_comment
+ISSUE_LOOKALIKE=$(fresh_issue)
+issue "$ISSUE_LOOKALIKE" factory-spec
+factory_run "$ISSUE_LOOKALIKE" FACTORY_EVENT=issue_comment
 p=""
-add started_nothing 53
-expect "TC-011 a comment on #53 labelled factory-spec, a lookalike of a stage label, starts no run" "$p"
+add started_nothing "$ISSUE_LOOKALIKE"
+expect "TC-011 a comment on #$ISSUE_LOOKALIKE labelled factory-spec, a lookalike of a stage label, starts no run" "$p"
 
 echo "factory doctor"
 doctor() { # doctor <name>: factory doctor in the project; output in $TMP/doctor-<name>.log, prints its exit status
