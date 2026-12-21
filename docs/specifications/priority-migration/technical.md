@@ -209,7 +209,7 @@ Functional: FR-PRIOMIG-024 (and the reworded label-definitions bullet of Exclusi
 - The Exclusions bullet says the definitions of `ai-dev`, `priority:high` and `priority:low` are not deleted, and the labels are removed only from issues "and, for `ai-dev`, from pull requests, FR-PRIOMIG-007".
 - FR-PRIOMIG-024 states the same as a requirement. IDs up to FR-PRIOMIG-023 keep their numbers.
 - A new document test `tests/priority-migration-label-definitions.test.sh` reads `functional.md` with `grep`/`awk` (bullet and requirement found by their lead words, never by line number), and checks each rule on a planted copy in a temporary directory (old wording refused, a bullet missing a label name refused, a contradictory "ai-dev only from issues" line refused). It follows the style of `tests/priority-migration-docs.test.sh`.
-- TC-004 and TC-005 are new cases in the existing `tests/priority-migration.test.sh`, section "#184" (its fake `gh` records `label delete` and `label edit` as changes and checks issue and pull request edits); TC-006 runs the existing `priority-migration-docs.test.sh` and `priority-migration-traceability.test.sh`, which are not edited.
+- TC-004 and TC-005 are new cases in the existing `tests/priority-migration.test.sh`, section "#184" (its fake `gh` really deletes or renames a definition in `labels.json` on `gh label delete`, `gh label edit` and a REST DELETE or PATCH on `labels/<name>`; the checks look for those calls and GraphQL `deleteLabel`/`updateLabel`, and a planted-call case proves they fail when a definition is deleted or renamed); TC-006 runs the existing `priority-migration-docs.test.sh` and `priority-migration-traceability.test.sh`, which are not edited.
 
 ### Files to change
 
