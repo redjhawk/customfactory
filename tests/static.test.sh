@@ -525,6 +525,63 @@ grep -qi 'ai-dev' <<<"$log" && grep -qi 'priorit' <<<"$log" && grep -qiE 'ai[ -]
   p+="the 1.2.0 section of CHANGELOG.md does not mention the priorities, ai-dev and the AI requests of the migration"$'\n'
 expect "#94 TC-026 UPDATING.md explains the migration to 1.2 with its by-hand gh procedure; CHANGELOG.md 1.2.0 has upgrade notes on it" "$p"
 
+# The evaluation of the /factory-request interview (#154). The catalogue of #154 numbers its cases from TC-001,
+# already used above: each name here starts with "#154". The checks and the player are in tests/interview.test.sh.
+echo "the interview evaluation (#154)"
+p=""
+grep -E '^for t in ' tests/run.sh | grep -qF 'tests/interview.test.sh' || p+="tests/run.sh does not run tests/interview.test.sh"$'\n'
+expect "#154 TC-012 tests/run.sh runs the offline tests of the interview, tests/interview.test.sh" "$p"
+
+ISCEN=evals/scenarios/skill-request-interview/scenario.sh
+p=""
+listed=$(evals/run.sh --list 2>&1)
+grep -qE '^skill-request-interview +.*skill:factory-request' <<<"$listed" ||
+  p+="evals/run.sh --list does not show skill-request-interview covering skill:factory-request"$'\n'
+grep -qE '^skill-request-writes-issues +.*skill:factory-request' <<<"$listed" ||
+  p+="evals/run.sh --list no longer shows skill-request-writes-issues covering skill:factory-request"$'\n'
+out=$(evals/run.sh --setup-only skill-request-interview 2>&1) || p+="the fixture of skill-request-interview does not build: $(tail -3 <<<"$out")"$'\n'
+expect "#154 TC-018 the runner lists skill-request-interview, covering skill:factory-request, and builds its fixture; skill-request-writes-issues stays" "$p"
+
+p=""
+if [ -f "$ISCEN" ]; then
+  grep -qF 'interview.sh' "$ISCEN" || p+="$ISCEN does not source evals/interview.sh"$'\n'
+  act=$(awk '/^act\(\) \{/ {on = 1} on; on && /^\}/ {exit}' "$ISCEN")
+  grep -qF 'interview_play' <<<"$act" || p+="act() does not play the session with interview_play"$'\n'
+  grep -qF '/factory-request' <<<"$act" || p+="act() does not start the session with /factory-request"$'\n'
+  ! grep -qi 'priorit' <<<"$act" || p+="act() mentions the priority, which the skill must ask by itself: $(grep -oi '.\{0,30\}priorit.\{0,30\}' <<<"$act" | head -1)"$'\n'
+  chk=$(awk '/^check\(\) \{/ {on = 1} on; on && /^\}/ {exit}' "$ISCEN")
+  grep -qF 'interview_check' <<<"$chk" || p+="check() does not run interview_check on the transcript"$'\n'
+  ! grep -qE '^MIN_PASS=' "$ISCEN" || p+="$ISCEN sets MIN_PASS; the default bar is expected"$'\n'
+else
+  p+="$ISCEN does not exist"$'\n'
+fi
+expect "#154 TC-019 (offline part; the evaluation runs the model) the scenario plays /factory-request without a priority and checks the transcript" "$p"
+
+# readme_section <file> <heading regex>: the ## section whose heading matches, up to the next ## heading
+readme_section() { awk -v re="$2" '/^## / {on = (tolower($0) ~ re)} on' "$1"; }
+p=""
+sec=$(readme_section evals/README.md '(several|multi[- ]?)turns?')
+if [ -z "$sec" ]; then
+  p+="evals/README.md has no ## section on scenarios of several turns"$'\n'
+else
+  grep -qE '`yes`' <<<"$sec" || p+="the section does not name the scripted owner answer \`yes\`"$'\n'
+  grep -qiE 'same session|--resume' <<<"$sec" || p+="the section does not say the same session is resumed across turns"$'\n'
+  grep -qF '❓' <<<"$sec" || p+="the section does not say the session stops at the first turn without ❓"$'\n'
+  grep -qE '(^|[^0-9])12([^0-9]|$)' <<<"$sec" || p+="the section does not say the session stops after 12 answers"$'\n'
+  grep -qF 'transcript.md' <<<"$sec" || p+="the section does not say the results hold transcript.md"$'\n'
+  grep -iF 'transcript.md' <<<"$sec" | grep -qiE 'results' || grep -qiE 'results/' <<<"$sec" ||
+    p+="the section does not say where the transcript lands in the results"$'\n'
+fi
+expect "#154 TC-020 evals/README.md describes multi-turn scenarios: the answer yes, one session resumed, the stop at no ❓ or 12 answers, the transcript in the results" "$p"
+
+p=""
+grep -qF 'skill-request-interview' evals/README.md || p+="evals/README.md does not name skill-request-interview"$'\n'
+# Every scenario the README names: a name in backquotes, or after evals/run.sh, shaped like a scenario's (a-b-c...).
+named=$( { grep -oE '`[a-z]+(-[a-z]+){2,}`' evals/README.md | tr -d '`'
+  grep -oE 'evals/run\.sh( --[a-z-]+( [0-9]+)?)* [a-z]+(-[a-z]+){2,}' evals/README.md | grep -oE '[a-z]+(-[a-z]+){2,}$'; } | sort -u)
+for s in $named; do [ -d "skills/$s" ] || [ -f "evals/scenarios/$s/scenario.sh" ] || p+="evals/README.md names $s, which is not a scenario under evals/scenarios/"$'\n'; done
+expect "#154 TC-021 evals/README.md names skill-request-interview, and every scenario it names exists under evals/scenarios/" "$p"
+
 echo "evaluation fixtures (no agent)"
 out=$(evals/run.sh --setup-only 2>&1); rc=$?
 expect "every scenario's fixture builds" "$( [ $rc = 0 ] || grep -E '^  (fail|infra)' <<<"$out")"

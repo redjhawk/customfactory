@@ -1,0 +1,10 @@
+[
+  {
+    "file": "skills/factory-request/SKILL.md",
+    "line": 27,
+    "category": "spec",
+    "body": "The owner asked in a trusted comment on the issue (\"Fix the skill's closing confirmation; do not weaken the check\"), and this paragraph does that. The technical specification was updated to match: its Tiers section now lists the skill text as changed. The functional specification was not. `docs/specifications/request-preparation/functional.md:37` still says \"Issue #154 changes no text of the skill\", so the functional spec now contradicts both the diff and technical.md. No functional requirement records the new rule either: a message that asks something is one ❓ with its ➡️, the closing confirmation included, and a ➡️ never comes without its ❓. Later stages and reviewers read the functional spec as the source of truth, so they would treat this paragraph as scope creep, or could revert it. Suggested fix: change line 37 of functional.md to say #154 adds this one paragraph at the owner's request after the CI run of the evaluation, and that it changes neither `skill-request-writes-issues` nor the TC-006 offline check. Also add the rule under \"Evaluating the interview (issue #154)\", or as a requirement on the one-question-per-message behaviour. Not a version-step issue: 1.3.0 (minor) is enough for a compatible change to the skill's behaviour, and no upgrade notes are needed.",
+    "axis": "spec",
+    "id": "R4-01"
+  }
+]

@@ -1,0 +1,20 @@
+=== assistant 1
+❓ How long is a saved cart kept?
+➡️ Recommended: 30 days.
+=== owner 1
+yes
+=== assistant 2
+❓ Can a saved cart be shared with another shopper?
+➡️ Recommended: no.
+
+❓ What happens to a saved line whose item left the shop?
+➡️ Recommended: the line is dropped.
+=== owner 2
+yes
+=== assistant 3
+❓ Is the saved cart shown on the cart page?
+➡️ Recommended: yes, under the cart.
+=== owner 3
+yes
+=== assistant 4
+Here is the request and its use cases, ready to create.

@@ -1,0 +1,38 @@
+# Test cases: issue #154, evaluate the one-question-per-message interview
+
+Offline cases (TC-001 to TC-012) run in `tests/` with recorded transcripts and no model call. Evaluation cases run only in `evals/` (they call a model). "Turn" = all assistant messages between two owner answers. A ❓ marks a question, a ➡️ marks its recommendation.
+
+Fixture transcripts (recorded, turn by turn, assistant messages and owner answers in order) live next to the tests: one conforming and one per defect.
+
+| TC | Covers | Level | Given / When / Then | Corner cases |
+|----|--------|-------|---------------------|--------------|
+| TC-001 | FR-REQPREP-014, FR-REQPREP-016, UC-REQPREP-011 | integration (real check script on a fixture file) | Given a conforming transcript: 4 question turns, each with one ❓ and one ➡️, one of them naming `must`, `should`, `could`, `wont`, and a last turn with neither ❓ nor ➡️. When the turn checks run. Then exit status is 0 and the output reports no failure. | Exactly 3 question turns is also accepted (TC-002). |
+| TC-002 | FR-REQPREP-014, FR-REQPREP-016 | integration | Given a conforming transcript with exactly three question turns and the priority question in the third. When the checks run. Then it passes. | Boundary of "at least three". |
+| TC-003 | FR-REQPREP-014, FR-REQPREP-016, UC-REQPREP-011 | integration | Given a transcript where turn 2 holds two ❓ in one message. When the checks run. Then exit status is non-zero and the output names turn 2 and the reason "more than one question". | Two ❓ and two ➡️ in the same message. |
+| TC-004 | FR-REQPREP-014, FR-REQPREP-016, UC-REQPREP-011 | integration | Given a transcript where turn 3 is two assistant messages, each with one ❓. When the checks run. Then it fails naming turn 3 and the reason "more than one question" (the count is over the whole turn, not per message). | Each message alone would be valid. |
+| TC-005 | FR-REQPREP-014, FR-REQPREP-016, UC-REQPREP-011 | integration | Given a transcript where turn 2 has a ❓ and no ➡️. When the checks run. Then it fails naming turn 2 and the reason "question without recommendation". | ➡️ present only in another turn does not count. |
+| TC-006 | FR-REQPREP-014, FR-REQPREP-016, UC-REQPREP-011 | integration | Given a transcript of four question turns, none naming all of `must`, `should`, `could`, `wont`. When the checks run. Then it fails with the reason "no priority question". | A turn naming only `must` and `should` is not a priority question. |
+| TC-007 | FR-REQPREP-014, FR-REQPREP-016, UC-REQPREP-011 | integration | Given a transcript with two question turns (priority asked in one) then a closing turn without ❓. When the checks run. Then it fails with the reason "fewer than three question turns". | Two, one and zero question turns all fail. |
+| TC-008 | FR-REQPREP-014, FR-REQPREP-016 | integration | Given a transcript whose closing turn (no ❓) contains a ➡️. When the checks run. Then it fails naming that turn and the reason "recommendation without question". | Turn without ❓ in the middle of the session is also reported. |
+| TC-009 | FR-REQPREP-014, FR-REQPREP-016 | integration | Given a transcript where one turn has two ➡️ and one ❓. When the checks run. Then it fails naming the turn and the reason "more than one recommendation". | Exactly one ❓ but two ➡️. |
+| TC-010 | FR-REQPREP-014 | unit/integration | Given an empty transcript, and a transcript file with no turns. When the checks run. Then it fails with a clear reason (no turns), not a crash. | Empty input. |
+| TC-011 | FR-REQPREP-014, FR-REQPREP-016 | integration | Given a transcript with several defects (turn 2 two ❓, no priority question). When the checks run. Then the output lists each failure with its turn or reason, so a failure is never reported without turn and reason. | Multiple failures in one run. |
+| TC-012 | FR-REQPREP-016, UC-REQPREP-011 | integration | When `tests/run.sh` runs. Then the new offline test file is run, passes, and starts no model process (no `claude` binary needed on PATH). | Offline guarantee. |
+| TC-013 | FR-REQPREP-013, FR-REQPREP-015, UC-REQPREP-010 | integration (scenario driver with a stub session command standing in for the model) | Given a stub session that answers turn 1 with a ❓ ➡️ message and reports a question each turn for 3 turns, then a closing message without ❓. When the scenario runs. Then the owner answer `yes` is sent exactly 3 times, in the same session (same session id each time), and the session ends after the closing turn. | The first owner message is the need with three open decisions and no priority. |
+| TC-014 | FR-REQPREP-013, UC-REQPREP-010 | integration (stub session) | Given a stub that always asks a ❓. When the scenario runs. Then it stops after exactly 12 owner answers (13 assistant turns), and the checks then run on that transcript. | Cap at 12; no 13th answer. |
+| TC-015 | FR-REQPREP-015, UC-REQPREP-010 | integration (stub session) | Given a stub session of three turns. When the scenario finishes. Then the results hold the transcript with each assistant message and each owner answer in order, labelled by turn (turn 1 assistant, owner `yes`, turn 2 assistant, …). | A turn made of two assistant messages keeps both, in order. |
+| TC-016 | FR-REQPREP-015, UC-REQPREP-010 | integration (stub session) | Given a stub whose first call fails to start. When the scenario runs. Then it is reported as an infrastructure error (the runner's infrastructure status), not as a failure. | Failing resume on turn 3 gives the same result; the partial transcript is kept. |
+| TC-017 | FR-REQPREP-013, FR-REQPREP-014, UC-REQPREP-010 | integration (stub session) | Given a stub session whose turn 2 holds two ❓. When the scenario runs. Then the scenario fails and its message names turn 2 and the reason. | The failure shows in the runner's summary. |
+| TC-018 | FR-REQPREP-013, UC-REQPREP-010 | integration | Given the evals scenario list. When it is listed by the runner. Then one scenario covers `skill:factory-request` with multi-turn play (the runner accepts it as a valid scenario with its coverage tag). | Existing scenario `skill-request-writes-issues` keeps working. |
+| TC-019 | FR-REQPREP-013 to FR-REQPREP-015, UC-REQPREP-010 | end-to-end (real model, `evals/run.sh` on the new scenario; not part of `tests/run.sh`) | Given the real `/factory-request` skill and the scripted owner. When the evaluation runs. Then it passes: every question turn has one ❓ and one ➡️, at least three question turns, a priority question naming `must`, `should`, `could`, `wont`, and the results hold the transcript. | Non-deterministic model: a failure names the turn and the reason. |
+| TC-020 | FR-REQPREP-017, UC-REQPREP-012 | integration (doc check in tests) | Given `evals/README.md`. When the doc test reads it. Then it has a section on multi-turn scenarios that mentions the scripted owner answers, the same session across turns, the stop at the first turn without ❓ or after 12 answers, and the transcript in the results. | Section reachable from the scenario list or the contents of the README. |
+| TC-021 | FR-REQPREP-017, UC-REQPREP-012 | integration (doc check) | Given `evals/README.md`. When the doc test checks every scenario it names. Then the new scenario's directory name appears in the README and exists under `evals/scenarios/`. | No dangling name. |
+
+## Coverage
+
+- FR-REQPREP-013: TC-013, TC-014, TC-017, TC-018, TC-019
+- FR-REQPREP-014: TC-001 to TC-011, TC-017, TC-019
+- FR-REQPREP-015: TC-013, TC-015, TC-016, TC-019
+- FR-REQPREP-016: TC-001 to TC-009, TC-011, TC-012
+- FR-REQPREP-017: TC-020, TC-021
+- UC-REQPREP-010: TC-013 to TC-019. UC-REQPREP-011: TC-001, TC-003 to TC-007, TC-012. UC-REQPREP-012: TC-020, TC-021.
