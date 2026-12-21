@@ -1,0 +1,34 @@
+[
+  {
+    "file": "tests/priority-migration-traceability.test.sh",
+    "line": 41,
+    "category": "test",
+    "body": "factory-testing-rules: TC-003 also asserts the exact wording of a Markdown heading, which is incidental to the trace being fixed. Renaming the heading breaks the test while the traceability stays correct. Keep the check on TS entries only, or search for the heading by FR ID instead of its full text.",
+    "axis": "standards",
+    "id": "R1-01"
+  },
+  {
+    "file": "tests/priority-migration-traceability.test.sh",
+    "line": 93,
+    "category": "test",
+    "body": "The last check greps another test file for `expect \"TC-10x \"` strings. This couples the test to how a sibling test names its cases, and it proves nothing about behaviour. Drop it, or leave test inventory to the traceability gates.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "tests/priority-migration-traceability.test.sh",
+    "line": 25,
+    "category": "readability",
+    "body": "The regex requires the entry to end with exactly `FR-PRIOMIG-021, FR-PRIOMIG-009.`. This duplicates the literal that TC-002 and TC-003 already cover. A reordered or extended list of correct IDs fails it. Check that the entry lists 021 and 009, and rely on not_019 for the wrong ID.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "docs/specifications/priority-migration/functional.md",
+    "line": 136,
+    "category": "readability",
+    "body": "FR-PRIOMIG-021 now carries a process note (\"This is #158's requirement: the technical sections ... never to FR-PRIOMIG-019\"). A requirement should state behaviour only. The new \"Traceability (#176)\" section already says this, so remove the sentence from the FR.",
+    "axis": "standards",
+    "id": "R1-04"
+  }
+]
