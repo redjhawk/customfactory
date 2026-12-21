@@ -1,0 +1,42 @@
+[
+  {
+    "file": "tests/priority-migration.test.sh",
+    "line": 1151,
+    "category": "test",
+    "body": "TC-004 / FR-PRIOMIG-024 ('after it, ai-dev, priority:high and priority:low are still defined'). The `definitions_kept` check reads `$GH/labels.json`, but the fake `gh` handles `label edit` and `label delete` only by logging them to `changes` (line 165, `\"label edit\"|\"label delete\") changed ;;`). It never removes anything from labels.json, so `definitions_kept` would pass even if the migration deleted all three definitions. The only part of TC-004 that proves anything is `label_calls`, and that greps for `^label (delete|edit)` alone. A deletion made through the REST API (`gh api -X DELETE repos/{owner}/{repo}/labels/ai-dev`, a route the script already uses for sub-issues) would get past both checks. Suggested fix: have the fake `gh` really drop the label from labels.json on `label delete`, and extend `label_calls` to also match `api` calls that target `/labels` with a DELETE or PATCH method.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "tests/run.sh",
+    "line": 19,
+    "category": "spec",
+    "body": "Issue #184: 'reword line 34 ... Do not change the code or tests.' The PR goes further. It adds a new requirement, FR-PRIOMIG-024 (functional.md), even though the change's own no-use-cases.md says it 'adds no requirement'. It also adds a 144-line test file, tests/priority-migration-label-definitions.test.sh, which run.sh now runs, plus about 66 lines in tests/priority-migration.test.sh. The behaviour these tests cover was already covered: line 419 checks the three definitions remain and line 1040 checks the ai-dev definition. The new document test also locks exact phrases ('and, for ai-dev, from pull requests', 'ai-dev, priority:high and priority:low are still defined'), so any later rewording of the spec will fail CI. This is not blocking, because the test-cases stage planned these tests. Suggested fix: either update no-use-cases.md so it matches the added FR-PRIOMIG-024, or drop FR-PRIOMIG-024 and the wording-lock test and keep only the reworded Exclusions bullet the issue asked for.",
+    "axis": "spec",
+    "id": "R1-02"
+  },
+  {
+    "file": "tests/priority-migration-label-definitions.test.sh",
+    "line": 137,
+    "category": "test",
+    "body": "TC-006 runs priority-migration-docs.test.sh and priority-migration-traceability.test.sh from inside another test file. tests/run.sh already runs both, so each runs twice and a failure is reported twice. This also couples this test to the output format of other tests (it greps 'FAIL'). Fix: drop the loop and let run.sh cover TC-006, or state in the test cases that run.sh is the check.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "tests/priority-migration-label-definitions.test.sh",
+    "line": 87,
+    "category": "simplify",
+    "body": "The test plants about ten sed-edited copies of functional.md to check the checks themselves. This is far more machinery than a one-sentence documentation rewording needs (about 140 lines against a 1-line change), and the regexes copy the wording of the spec sentence verbatim, so any rephrasing breaks the test (coupled to wording). Consider fewer anchors (the three label names, 'pull requests', FR-PRIOMIG-007) and keep only the planted-copy cases that guard real regressions (old wording, contradiction).",
+    "axis": "standards",
+    "id": "R1-04"
+  },
+  {
+    "file": "tests/priority-migration.test.sh",
+    "line": 1136,
+    "category": "readability",
+    "body": "The section tags its cases '#184 TC-004/TC-005', while the catalogue numbers them TC-004 and TC-005 and the other sections of this file use '#NNN TC-0NN' names that collide with earlier ones. The comment admits the clash. The note is fine, but the test names are easy to confuse with #156's TC-004/005 in the same file. A distinct prefix (for example 'TC-184-004') would make grep and traceability unambiguous.",
+    "axis": "standards",
+    "id": "R1-05"
+  }
+]
