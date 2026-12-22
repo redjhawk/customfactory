@@ -40,3 +40,7 @@ The offline tests pick fake issue numbers by hand (`factory run 60`); some numbe
 
 The test is wrong, not the gate. Since #195 (daily releases) a change's changelog entry is its fragment, `changelog.d/128.md`, until the daily release moves it into `CHANGELOG.md`; `.factory/local/prompts/tests.md` says a test of that entry reads `CHANGELOG.md` and `changelog.d/*.md` together, never the fragment alone nor the topmost section. Fix TC-023 in `tests/test-issues.test.sh` that way (no `Unreleased` section, no version after 1.3.1), and write the entry in `changelog.d/128.md`; leave `CHANGELOG.md` and `core/VERSION` untouched.
 
+### redjhawk at 2026-12-22T18:22:16Z
+
+The code stages may now write `changelog.d/*.md` (PR #202 merged into `main`: `FACTORY_CODE_PATHS` allows it instead of `CHANGELOG.md`). Resume the implementation and write `changelog.d/128.md` as you proposed.
+
