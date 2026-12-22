@@ -41,6 +41,19 @@ The existing scenario `skill-testing-rules-kill-mutants` is not edited (TC-008).
 
 `tests/testing-rules.test.sh` (new; matches the locked test pattern), in the style of `tests/static.test.sh` and `tests/install.test.sh` (`check` helper, temp dirs, exit status). It extracts the bolded rules from `SKILL.md` by their leading `- **` lines. The base-branch rules of TC-004 are literals in the test. TC-012 finds the changelog entry by its text, not by position.
 
+### Dropping the pasted kill-mutants scenario (#135, FR-TESTRULES-010)
+
+Reason: `tests/testing-rules.test.sh` pastes the whole `skill-testing-rules-kill-mutants` scenario in `KILL_MUTANTS` and compares it byte for byte (`cmp`, "TC-008 the kill-mutants scenario is unchanged"). That freezes the scenario, so any later edit of it fails an unrelated, locked test file. Scope: only that test file. Risk: low, the test loses a check that guarded no behaviour; the lasting property stays guarded by the `--setup-only` check.
+
+- Remove the `KILL_MUTANTS=$(cat <<'EOF' ... EOF)` block and its comment, and the `t "TC-008 the kill-mutants scenario is unchanged"` check with its `cmp`.
+- Keep `t "TC-008 the kill-mutants scenario still builds with the updated skill" evals/run.sh --setup-only skill-testing-rules-kill-mutants` unchanged. It needs no Claude Code and fails when the scenario is missing, renamed or broken in `setup`.
+- Other pasted fixtures in the file (store tests, `RECORDS_FIXTURE`, ...) stay.
+- The paragraph "The existing scenario ... is not edited (TC-008)" above no longer binds later changes: the scenario may be edited, and TC-008 only asks that it still builds.
+
+Tests (issue #135 test cases): TC-001, TC-002, TC-003 are in `tests/testing-rules.test.sh`. TC-003 copies the repository to a temporary directory, edits the scenario's comments and blank lines, and runs the file there. No production code, `CHANGELOG.md` or `core/VERSION` change: the change is test-only and invisible to projects.
+
+**TS-TESTRULES-006** (copy and `cmp` removed, `--setup-only` check kept): FR-TESTRULES-010.
+
 ## Errors, concurrency, compatibility
 
 - A skill rule that a test author ignores is not an error of the factory; the evaluation scenario fails below its bar.
