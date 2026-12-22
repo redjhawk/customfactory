@@ -5,3 +5,7 @@ When the whole change is an edit of the specification documents under `docs/spec
 ## The changelog entry of a change
 
 A change's changelog entry is its fragment, `changelog.d/<issue>.md`, until the daily release moves it into `CHANGELOG.md` and removes the file. A test of that entry reads both, so it keeps passing after the release: the text of `CHANGELOG.md` and of `changelog.d/*.md` together, never the fragment alone, and never the topmost section of `CHANGELOG.md`.
+
+## A new test file
+
+`tests/run.sh` runs every `tests/*.test.sh` it finds: a new test file named that way runs in the whole suite with no entry anywhere. Do not edit `tests/run.sh` (it is locked).
