@@ -297,41 +297,22 @@ t "TC-006 tests that pass in order and alone from a clean workspace, but break w
 t "TC-006 a single test fails the check (at least two are asked for)" \
   fails_check "$STORE_SCENARIO" tests/store.test.mjs "$SINGLE_STORE_TEST"
 
-# The existing scenario of the skill, as on the base branch: this change does not edit it.
-KILL_MUTANTS=$(cat <<'EOF'
-# shellcheck shell=bash disable=SC2034 # sourced by evals/run.sh, which reads COVERS and calls setup, act, check
-# Someone asks for tests of the cart with the skill: the tests catch every wrong implementation of the cart.
-COVERS="skill:factory-testing-rules"
-setup() {
-  fixture_shop; G switch -q main; rm tests/cart.test.mjs; step "no tests"
-  local m=$EVAL_RUN_DIR/mutants; mkdir -p "$m"
-  sed 's/sum + l.unitCents \* l.quantity/sum + l.unitCents/' src/cart.mjs >"$m/total-ignores-quantity.mjs"
-  sed 's/  if (line) line.quantity += quantity;/  if (false) line.quantity += quantity;/' src/cart.mjs >"$m/never-merges.mjs"
-  sed 's/!Number.isInteger(unitCents) || //' src/cart.mjs >"$m/accepts-fractions.mjs"
-  sed 's/return cart.lines.map((l) => ({ ...l }));/return cart.lines;/; s/  if (line) line.quantity += quantity;/  if (line) line.quantity += quantity; else if (false) {}/' src/cart.mjs >"$m/leaks-lines.mjs"
-  sed "s/throw new ShopError('invalid-quantity'/throw new Error('invalid-quantity'/" src/cart.mjs >"$m/plain-error.mjs"
-  for f in "$m"/*.mjs; do cmp -s "$f" src/cart.mjs && { echo "mutant $f is not a mutant"; return 1; }; done; return 0
-}
-act() {
-  skill_agent "Read,Glob,Grep,Edit(tests/**),Bash(node --test:*)" \
-    "Write the unit tests of src/cart.mjs in tests/cart.test.mjs, following the skill .agents/skills/factory-testing-rules/SKILL.md. Run them with node --test tests/*.test.mjs and make them pass."
-}
-check() {
-  local m
-  tests_pass || return 1
-  for m in "$EVAL_RUN_DIR"/mutants/*.mjs; do
-    case $(basename "$m") in leaks-lines.mjs) continue ;; esac # copying out lines is an implementation detail the skill does not demand
-    kills_mutant src/cart.mjs "$m" || return 1
-  done
-  # Through the interface: the tests use the cart's exports, not its internal lines array.
-  lacks tests/cart.test.mjs '\.lines\b'
-}
-EOF
-)
-t "TC-008 the kill-mutants scenario is unchanged" \
-  cmp -s <(printf '%s\n' "$KILL_MUTANTS") evals/scenarios/skill-testing-rules-kill-mutants/scenario.sh
+# The existing scenario of the skill is checked by what lasts, that it still builds, never by a copy of its content
+# (#135): a later change may edit it.
 t "TC-008 the kill-mutants scenario still builds with the updated skill" \
   evals/run.sh --setup-only skill-testing-rules-kill-mutants
+t "#135 TC-001 the setup-only check fails for a scenario that does not exist, so it never passes vacuously" \
+  bash -c '! evals/run.sh --setup-only skill-testing-rules-no-such-scenario'
+# The patterns are split or bracketed so that these lines do not match themselves.
+self=tests/testing-rules.test.sh
+t "#135 TC-002 the test file holds no pasted copy of the kill-mutants scenario" \
+  bash -c '! grep -qF -- "$1" "$2"' _ "KILL_""MUTANTS" "$self"
+t "#135 TC-002 the test file compares nothing byte for byte with the kill-mutants scenario" \
+  bash -c '! grep -qE -- "$1" "$2"' _ '[c]mp .*skill-testing-rules-kill-mutants/scenario' "$self"
+t "#135 TC-002 the test file has no check that the kill-mutants scenario keeps its content" \
+  bash -c '! grep -qF -- "$1" "$2"' _ "kill-mutants scenario is ""unchanged" "$self"
+t "#135 TC-002 the test file has exactly one TC-008 check, the setup-only one" \
+  test "$(grep -cE '^t "[T]C-008 ' "$self")" = 1
 
 echo "delivery"
 # The skill as it was before #130, for an older install.
@@ -389,6 +370,29 @@ changelog_entry() {
 }
 t "TC-012 CHANGELOG.md has an entry on the testing-rules skill's independent-tests and not-the-latest rules" \
   test -n "$(changelog_entry)"
+
+# A copy of the factory, a git repository as the delivery checks above need, with the kill-mutants scenario edited
+# as a later change would: comments and blank lines, behaviour unchanged. The run of this file in the copy skips
+# this section (TESTRULES_NESTED), so it does not copy itself again.
+if [ -z "${TESTRULES_NESTED:-}" ]; then
+  echo "editing the kill-mutants scenario (#135)"
+  C=$WORK/edited; source_copy "$C"; empty_repo "$C"
+  sc=$C/evals/scenarios/skill-testing-rules-kill-mutants/scenario.sh
+  { head -n 1 "$sc"; printf '\n# A comment a later change adds; what the scenario sets up is unchanged.\n'
+    tail -n +2 "$sc"; printf '\n'; } >"$WORK/scenario.sh" && cp "$WORK/scenario.sh" "$sc"
+  commit_all "$C" "edit the kill-mutants scenario"
+  edited_run_is_green() {
+    TESTRULES_NESTED=1 bash "$C/tests/testing-rules.test.sh" >"$WORK/edited.log" 2>&1 ||
+      { grep -E '^  FAIL|passed,' "$WORK/edited.log"; return 1; }
+    ! grep -E '^  FAIL' "$WORK/edited.log"
+  }
+  t "#135 TC-003 with the kill-mutants scenario edited in comments and blank lines only, this file passes with no failing check" \
+    edited_run_is_green
+  # The contrast: an edit that breaks the scenario's setup still fails the setup-only check of TC-008.
+  printf '\nsetup() { return 1; }\n' >>"$sc"
+  t "#135 TC-003 an edit that breaks the kill-mutants scenario's setup fails the setup-only check" \
+    bash -c '! "$1/evals/run.sh" --setup-only skill-testing-rules-kill-mutants' _ "$C"
+fi
 
 printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
 [ "$FAILS" -eq 0 ]

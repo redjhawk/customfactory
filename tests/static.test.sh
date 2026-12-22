@@ -529,7 +529,7 @@ expect "#94 TC-026 UPDATING.md explains the migration to 1.2 with its by-hand gh
 # already used above: each name here starts with "#154". The checks and the player are in tests/interview.test.sh.
 echo "the interview evaluation (#154)"
 p=""
-grep -E '^for t in ' tests/run.sh | grep -qF 'tests/interview.test.sh' || p+="tests/run.sh does not run tests/interview.test.sh"$'\n'
+grep -E '^for t in ' tests/run.sh | grep -qE 'tests/(\*|interview)\.test\.sh' || p+="tests/run.sh does not run tests/interview.test.sh"$'\n'
 expect "#154 TC-012 tests/run.sh runs the offline tests of the interview, tests/interview.test.sh" "$p"
 
 ISCEN=evals/scenarios/skill-request-interview/scenario.sh
@@ -641,11 +641,73 @@ done
 expect "#186 TC-005 the files the TC-006 row names exist" "$p"
 
 p=""
-grep -E '^for t in ' tests/run.sh | grep -qF 'tests/static.test.sh' || p+="tests/run.sh does not run tests/static.test.sh"$'\n'
+grep -E '^for t in ' tests/run.sh | grep -qE 'tests/(\*|static)\.test\.sh' || p+="tests/run.sh does not run tests/static.test.sh"$'\n'
 # The #186 checks read files only: no model process between the section marker above and this case.
 own=$(awk '/^echo "the guard of the one-question rule in request-preparation \(#186\)"/ {on = 1} on; /^expect "#186 TC-006 / {exit}' tests/static.test.sh)
 ! grep -qE '(^|[;&|(` ])(claude|evals/run\.sh)( |$)' <<<"$own" || p+="the #186 checks start a model process"$'\n'
 expect "#186 TC-006 tests/run.sh runs tests/static.test.sh, whose #186 checks start no model process" "$p"
+
+# The closing-confirmation rule of /factory-request (#192, FR-REQPREP-004): the functional specification records
+# the rule and the one paragraph #154 added to the skill. The catalogue of #192 numbers its cases from TC-001,
+# already used above: each name here starts with "#192". Its other cases are existing checks, unchanged:
+# #192 TC-005 is TC-008 of tests/interview.test.sh (recommendation-in-closing), #192 TC-006 its TC-001 (conforming),
+# #192 TC-007 its TC-003 and TC-009 (two questions, two recommendations), and #192 TC-008 the model-driven
+# scenario evals/scenarios/skill-request-interview/.
+echo "the closing-confirmation rule of /factory-request (#192)"
+RPFUNC=docs/specifications/request-preparation/functional.md
+
+p=""
+fr004=$(grep -E '^- \*\*FR-REQPREP-004\*\*' "$RPFUNC")
+if [ -z "$fr004" ]; then
+  p+="$RPFUNC has no FR-REQPREP-004 line"$'\n'
+else
+  grep -qF 'closing confirmation' <<<"$fr004" || p+="the FR-REQPREP-004 line does not name the closing confirmation: $fr004"$'\n'
+  grep -qF 'carries no ➡️' <<<"$fr004" || p+="the FR-REQPREP-004 line does not say a message that asks nothing carries no ➡️: $fr004"$'\n'
+fi
+expect "#192 TC-001 the FR-REQPREP-004 line states the closing confirmation and that a message asking nothing carries no ➡️" "$p"
+
+p=""
+oqpm=$(exact_section "$RPFUNC" '### One question per message')
+if [ -z "$oqpm" ]; then
+  p+="$RPFUNC has no section \"### One question per message\""$'\n'
+else
+  grep -qF '❓ **Shared understanding**:' <<<"$oqpm" || p+="the section One question per message lacks ❓ **Shared understanding**:"$'\n'
+  grep -qF 'never comes without its ❓' <<<"$oqpm" || p+="the section One question per message does not say a ➡️ never comes without its ❓"$'\n'
+fi
+expect "#192 TC-002 the section One question per message holds ❓ **Shared understanding**: and says a ➡️ never comes without its ❓" "$p"
+
+p=""
+stale=$(grep -nF 'changes no text of the skill' "$RPFUNC")
+[ -z "$stale" ] || p+="$RPFUNC still says #154 changes no text of the skill: $stale"$'\n'
+excl=$(exact_section "$RPFUNC" '## Exclusions' | grep -F '#154 adds one paragraph')
+if [ -z "$excl" ]; then
+  p+="no line of the Exclusions of $RPFUNC says #154 adds one paragraph to the skill"$'\n'
+else
+  grep -qF 'closing-confirmation' <<<"$excl" || p+="the Exclusions line on #154 does not name the closing-confirmation rule: $excl"$'\n'
+  grep -qF 'skill-request-writes-issues' <<<"$excl" || p+="the Exclusions line on #154 does not name skill-request-writes-issues: $excl"$'\n'
+  grep -qF 'TC-006' <<<"$excl" || p+="the Exclusions line on #154 does not name the offline TC-006 check: $excl"$'\n'
+fi
+expect "#192 TC-003 the Exclusions say #154 adds the closing-confirmation paragraph and keeps skill-request-writes-issues and TC-006; no stale wording" "$p"
+
+p=""
+closing=$(paragraphs "$SKILL" | grep -F '❓ **Shared understanding**')
+n=$(grep -c . <<<"$closing")
+if [ "$n" != 1 ]; then
+  p+="$SKILL has $n paragraphs with ❓ **Shared understanding**, not exactly one"$'\n'
+else
+  grep -qF '➡️' <<<"$closing" || p+="the closing-confirmation paragraph has no ➡️: $closing"$'\n'
+  grep -qF 'a ➡️ never comes without its ❓' <<<"$closing" || p+="the closing-confirmation paragraph does not say a ➡️ never comes without its ❓"$'\n'
+fi
+blocks=$(awk '/^```/ {inb = !inb; if (!inb) {if (b ~ /❓/) n++; b = ""}; next} inb {b = b $0 "\n"} END {print n + 0}' "$SKILL")
+[ "$blocks" = 1 ] || p+="$SKILL has $blocks message blocks with a ❓, not exactly one"$'\n'
+expect "#192 TC-004 the skill has one closing-confirmation paragraph (❓ Shared understanding with its ➡️, no ➡️ without ❓) and one message block" "$p"
+
+# tests/run.sh runs every test file by its glob, so a change that adds one never edits the locked runner, and
+# changes developed in parallel do not conflict over its list.
+echo "the offline test runner"
+p=""
+[ "$(grep -cE '^for t in tests/\*\.test\.sh; do$' tests/run.sh)" = 1 ] || p+="tests/run.sh does not loop over tests/*.test.sh"$'\n'
+expect "tests/run.sh runs every tests/*.test.sh, with no list to edit" "$p"
 
 echo "evaluation fixtures (no agent)"
 out=$(evals/run.sh --setup-only 2>&1); rc=$?
