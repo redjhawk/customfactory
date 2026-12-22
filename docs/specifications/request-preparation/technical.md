@@ -244,3 +244,50 @@ The fixtures do not match the locked test-file pattern; the tests stage creates 
 - The stream-json shape of `claude -p` (message and session id fields) is an assumption of the player; the stub encodes the same shape, so a change in the CLI is caught only by TC-019 (real run) as an infrastructure error, never as a false pass.
 - A model that never asks a ❓ ends the session at turn 1; the check then fails with "fewer than three question turns" and "no priority question", which is the intended signal.
 - Cost: one session of up to 13 calls per run (about the cost of `skill-request-writes-issues`); `evals/run.sh --changed` picks it whenever `skills/factory-request/` changes.
+
+# Recording the closing-confirmation rule (issue #192)
+
+Test cases: `docs/changes/2026-12-22-0741-issue-192-93-154-record-the-closing-confirmation/testcases.md` (TC-001 to TC-008 there; the numbers below are those of that file).
+
+## Tiers (issue #192)
+
+- **Documentation** (`docs/specifications/request-preparation/functional.md`): changed, already written by the specification stage: FR-REQPREP-004 states the closing-confirmation rule, the "One question per message" section states it, and the Exclusions line for #154 says it adds that one paragraph.
+- **Skill text** (`skills/factory-request/SKILL.md`): not affected. The paragraph at line 27 already exists (added by #154) and stays as it is.
+- **Evals, `evals/interview.sh`, bash scripts, supervisor, prompts**: not affected. The behaviour is already enforced by `interview_check` ("recommendation without question") and the existing fixtures.
+- **Tests** (`tests/`): changed. Four offline text checks added to `tests/static.test.sh`.
+- **API contract, schema, data, migrations**: none. No refactoring. No component boundary. No manual follow-up: every path is in the editable set.
+
+## Design (issue #192)
+
+Four checks in `tests/static.test.sh`, which already reads the skill and the specification files. Expected values are literal strings, never recomputed from the documents. Each check extracts its text by heading or requirement ID, so text elsewhere in the file does not satisfy it.
+
+- **TC-001**: the line of `functional.md` starting with `- **FR-REQPREP-004**` contains `closing confirmation` and a message that asks nothing carrying no ➡️ (literal `carries no ➡️`).
+- **TC-002**: the section "One question per message" (from its heading to the next heading of the same or higher level) contains the literal `❓ **Shared understanding**:` and `never comes without its ❓` (or the equivalent literal the functional text uses; the check uses the phrase present in the section).
+- **TC-003**: the whole of `functional.md` contains no `changes no text of the skill`; its Exclusions section has a line with `#154 adds one paragraph` that also names `skill-request-writes-issues` and `TC-006`.
+- **TC-004**: `skills/factory-request/SKILL.md` has exactly one line with `❓ **Shared understanding**` that also holds `➡️` and `a ➡️ never comes without its ❓`; the existing one-message-block check stays.
+
+TC-005 to TC-007 are covered by `tests/interview.test.sh` as it is (fixtures `recommendation-in-closing`, `conforming`, and the two-question/two-recommendation fixtures). TC-008 is the model-driven `skill-request-interview` scenario. None of them changes.
+
+## Files to change (issue #192)
+
+| File | Change |
+|---|---|
+| `docs/specifications/request-preparation/functional.md` | done in the specification stage |
+| `tests/static.test.sh` | TC-001 to TC-004 |
+
+## Test files per test case (issue #192)
+
+| TC | Implemented in |
+|---|---|
+| TC-001, TC-002, TC-003, TC-004 | `tests/static.test.sh` |
+| TC-005, TC-006, TC-007 | `tests/interview.test.sh` (existing) |
+| TC-008 | `evals/scenarios/skill-request-interview/` (existing, model-driven, not offline) |
+
+## Technical requirements (issue #192)
+
+- **TS-REQPREP-016** (FR-REQPREP-004): `functional.md` states the closing-confirmation rule on the FR-REQPREP-004 line and in "One question per message", and no longer says #154 changes no skill text; `tests/static.test.sh` checks these literals.
+- **TS-REQPREP-017** (FR-REQPREP-004): the skill keeps exactly one closing-confirmation paragraph and one message block; `tests/static.test.sh` and the existing turn checks guard it.
+
+## Risks (issue #192)
+
+- The text checks are tied to literal phrases; rewording the specification requires updating them, which is the intended guard against dropping the rule silently.
