@@ -122,6 +122,7 @@ Specification: `docs/specifications/request-preparation/functional.md`
 - [UC-REQPREP-011](request-preparation/UC-REQPREP-011-offline-tests-check-the-interview-rules-on-recorded-transcripts.md): offline tests check the interview rules on recorded transcripts (FR-REQPREP-016)
 - [UC-REQPREP-012](request-preparation/UC-REQPREP-012-learn-how-an-evaluation-plays-several-turns.md): learn from the evaluation guide how a scenario plays several turns (FR-REQPREP-017)
 - [UC-REQPREP-013](request-preparation/UC-REQPREP-013-find-what-guards-the-one-question-rule.md): find what guards the one-question rule from the test-case table (FR-REQPREP-018)
+- [UC-REQPREP-014](request-preparation/UC-REQPREP-014-owner-confirms-the-shared-understanding.md): the owner confirms the shared understanding as a last ❓ question with its ➡️ (FR-REQPREP-004)
 
 ## Priority migration
 
