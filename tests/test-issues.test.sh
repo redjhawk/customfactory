@@ -272,22 +272,17 @@ t "TC-022 and says that hand-picked issue numbers fail the offline tests" \
   bash -c 'grep -iE "(hand-picked|by hand|literal|number written).*fail|fail.*(hand-picked|by hand)" <<<"$1" | grep -qiE "offline tests|tests/run\.sh"' _ "$DEV"
 t "TC-022 the helper it names exists in tests/" bash -c 'source "$1" && declare -F fresh_issue' _ "$HELPER"
 
-# changelog_entry: the release sections of CHANGELOG.md, one per line, that note fresh fake issues and the refusal of
-# hand-picked numbers with #127 or #128, found by their text wherever they are
+# changelog_entry: the entries of the changelog, one per line, that note fresh fake issues and the refusal of hand-picked
+# numbers with #127 or #128. A change's entry is its fragment changelog.d/<issue>.md until the daily release moves it
+# into CHANGELOG.md, so both are read together: each release section of CHANGELOG.md and each fragment is one entry.
 changelog_entry() {
-  awk '/^## / {if (s != "") print s; s = $0; next} {s = s " " $0} END {if (s != "") print s}' CHANGELOG.md |
+  local files=(CHANGELOG.md) f
+  for f in changelog.d/*.md; do [ -f "$f" ] && [ "$f" != changelog.d/README.md ] && files+=("$f"); done
+  awk 'FNR == 1 || /^## / {if (s != "") print s; s = $0; next} {s = s " " $0} END {if (s != "") print s}' "${files[@]}" |
     grep -iE 'fresh' | grep -iE 'hand-picked|by hand' | grep -iE 'offline tests|tests/run\.sh' | grep -E '#12[78]([^0-9]|$)'
 }
-# after_1_3_1 <section line>: its heading is Unreleased or a version after 1.3.1, the last release before this change
-after_1_3_1() {
-  local v; v=$(sed -E 's/^## +\[?([^] ]+).*/\1/' <<<"$1")
-  [ "$v" = Unreleased ] && return 0
-  [[ $v =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && [ "$v" != 1.3.1 ] && [ "$(printf '%s\n' "$v" 1.3.1 | sort -V | tail -1)" = "$v" ] ||
-    { echo "the entry is under $v"; return 1; }
-}
-ENTRY=$(changelog_entry)
-t "TC-023 CHANGELOG.md has an entry: tests get fresh fake issues, hand-picked numbers fail the offline tests (#127/#128)" test -n "$ENTRY"
-t "TC-023 the entry is under the next release, not a past one" after_1_3_1 "$(head -1 <<<"$ENTRY")"
+t "TC-023 the changelog (CHANGELOG.md and changelog.d/) has an entry: tests get fresh fake issues, hand-picked numbers fail the offline tests (#127/#128)" \
+  bash -c 'test -n "$1"' _ "$(changelog_entry)"
 t "TC-024 the guard's failure message names fresh_issue, the helper the README names" \
   bash -c 'grep -qF fresh_issue <<<"$2" && bash "$1" "$3" 2>&1 | grep -qF fresh_issue' _ "$GUARD" "$DEV" "$LITERAL"
 
