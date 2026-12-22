@@ -22,7 +22,7 @@ The `factory-testing-rules` skill, which the test authors of every project read,
 
 ## Exclusions
 
-- The factory's own tests in `tests/`: the sibling use cases of #127.
+- The factory's own tests in `tests/`: the sibling use cases of #127. The one exception is the skill's own offline tests, which FR-TESTRULES-010 covers.
 - Every other skill and stage prompt.
 - `core/docs/SKILLS.md`: it does not exist yet (#122); when it exists, it is updated by that issue or a later one, not here.
 - Checking existing tests of any project against the new rules.
@@ -44,6 +44,7 @@ Both rules are worded for any project and any language: they name no factory fil
   - **Growing record**: the test author is asked to test the changelog entry (or history entry) of one given version X in a record where X is not the topmost entry. The check: the tests pass, and still pass after a newer entry is added above X.
   - **Independent tests**: the test author is asked to write at least two test scenarios that need fixtures or stored data. The check: the tests pass when run all together, when each test is run alone, and in reverse order.
 - The existing scenario of the skill (tests that catch wrong implementations) keeps passing.
+- The offline tests check that the existing scenario still builds with the updated skill, not that its content stays as it is: a later change may edit that scenario without having to edit the skill's offline tests (#135).
 - Each scenario passes at the bar the evaluation sets for scenarios.
 
 ### Delivery
@@ -65,10 +66,12 @@ Both rules are worded for any project and any language: they name no factory fil
 - **FR-TESTRULES-007**: The task given to the test author in each new scenario does not state the rule the scenario checks.
 - **FR-TESTRULES-008**: A project that installs the factory, or updates it, gets the skill with both rules.
 - **FR-TESTRULES-009**: `CHANGELOG.md` has an entry for the change.
+- **FR-TESTRULES-010**: The offline tests of the skill check that its existing evaluation scenario (tests that catch wrong implementations) still builds with the updated skill, and hold no copy of that scenario's content: editing the scenario, with no change to its behaviour, leaves the offline tests green.
 
 ## Acceptance criteria
 
 - A test author asked to check the changelog entry of version X → its test reads section X, not the topmost; adding a section for a newer version above X leaves the test green.
 - A test author writing two scenarios on fixtures → each creates its own; each passes run alone and both pass in either order.
 - Running the skill's evaluation → its scenarios, old and new, pass at their bar.
+- Editing the existing scenario without changing what it sets up → the skill's offline tests stay green, and they still fail when the scenario no longer builds.
 - Reading the skill → the two rules contain no reference to the factory's own files, stages or commands.

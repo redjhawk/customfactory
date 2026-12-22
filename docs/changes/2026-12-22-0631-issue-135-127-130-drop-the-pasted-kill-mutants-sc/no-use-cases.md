@@ -1,0 +1,1 @@
+No user-visible behaviour. The issue removes a pasted copy of the kill-mutants scenario and its byte-for-byte `cmp` test from `tests/testing-rules.test.sh`. It only changes an internal test file, and the `--setup-only` TC-008 check stays. No actor sees a different result, so no use case applies.
