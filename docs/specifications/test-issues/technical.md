@@ -5,10 +5,10 @@ Functional specification: [functional.md](functional.md). Issue #128 (part of #1
 ## Tiers
 
 - **Offline tests (`tests/`)**: affected. A shared helper, a guard script, a test file for both, and every test file that runs the factory on a literal issue.
-- **Documentation**: affected. `README.md` section "Development", `CHANGELOG.md`.
+- **Documentation**: affected. `README.md` section "Development", changelog fragment `changelog.d/128.md`.
 - **Supervisor, bash scripts in `core/`, prompts, skills, templates, evals, installer**: not affected. No factory behaviour changes (functional.md, Exclusions).
 - **Persistence, migrations, API contract, components**: not affected. One component, no contract file, nothing hard to undo.
-- **Release**: the change is tests and documentation only: patch release `1.3.2`, `core/VERSION` raised and the entry at the top of `CHANGELOG.md`.
+- **Release**: the change is tests and documentation only: fragment `changelog.d/128.md` with `Step: patch`; `core/VERSION` and `CHANGELOG.md` stay (the daily release moves the fragment into `CHANGELOG.md`).
 
 ## Design
 
@@ -26,12 +26,12 @@ Sourced by a test file (`source "$(dirname -- "${BASH_SOURCE[0]}")/fresh-issue.s
 Not a test file: a script the suite runs, and a test file runs on throw-away folders. It scans `folder/*.test.sh` and `folder/*.test.mjs` (default `tests/` next to the script) line by line with one `grep -nE` and reports every line that matches, in file then line order, each once:
 
 ```
-(^|[^[:alnum:]_./-])(run_factory|start)[[:space:]]+["']?[0-9]
-(^|[[:space:]"'/])factory"?[[:space:]]+run[[:space:]]+["']?[0-9]
+(^|[^[:alnum:]_./-])(run_factory|start|full_run|factory_run|run_issue)[[:space:]]+["']?[0-9]
+(^|[^[:alnum:]_])(factory|FACTORY)["'}]?[[:space:]]+run[[:space:]]+["']?[0-9]
 ```
 
 - Second pattern covers `factory run 7`, `.factory/core/bin/factory run 123` and `"$FACTORY" run 70` through its variant `"?[[:space:]]+run[[:space:]]+["']?[0-9]` after `factory` or a closing quote of a variable ending in `FACTORY"`: the code stage writes the exact expression and proves it with TC-011 to TC-019. Spaces or tabs between `run` and the number, and quotes around the number, are matched (TC-013).
-- The helpers that run the factory are `run_factory` (`checks`, `log-groups`, `progress-comment`, `run-summary` test files) and `start` (`checks.test.sh`, prepares and then runs a change on an issue). TC-012 has one case per helper; the same helper with `"$ISSUE"` passes. A new helper that runs the factory is added to the first pattern by whoever adds it; the guard's own message and the README say so.
+- The helpers that run the factory are `run_factory` (`checks`, `log-groups`, `progress-comment`, `run-summary` test files), `start` (`checks.test.sh`, prepares and then runs a change on an issue), `full_run` (`ai-requests.test.sh`), `factory_run` (`launch-without-label.test.sh`) and `run_issue` (`components.test.sh`). TC-012 has one case per helper; the same helper with `"$ISSUE"` passes. A new helper that runs the factory is added to the first pattern by whoever adds it; the guard's own message and the README say so.
 - Check titles, comments and `echo` messages are scanned like code (TC-015). `factory run abc`, `factory run ""` and `factory run` with nothing after it do not match (TC-017). A number elsewhere (dependency `#60`, queue fixture, pull request, run id, comment id, `sleep 30`, `--timeout 30`) does not follow `factory run` or a helper name directly, so it does not match (TC-018).
 - A line is `file:line: text`. Output on failure: one entry per offender, then one sentence: `ask for a fresh issue: ISSUE=$(fresh_issue) (tests/fresh-issue.sh), and use "$ISSUE"`. Exit status 1. The same helper name `fresh_issue` appears in the README (TC-024).
 - On success: exactly one line, `ok   no test picks its fake issue by hand`, exit 0 (TC-008, TC-019). An empty folder passes (TC-020). An unreadable file, or a folder that does not exist, fails with the file named on stderr and exit 1: the guard checks `[ -r ]` before scanning and never reports a pass for a file it could not read.
@@ -58,7 +58,7 @@ The check count of each changed file stays what it was (TC-010). Because this st
 
 ### The test file: `tests/test-issues.test.sh` (new)
 
-In the style of `tests/testing-rules.test.sh` (`check` helper, temp dirs, exit status). Guard cases write throw-away test files in a temp folder and run the guard on it. TC-021 and TC-009 copy the tracked files of the repository to a temp directory (`git ls-files -z | cpio -pdm0` or `tar`), add `tests/zz-tmp.test.sh` there, and run that copy's `tests/run.sh` with `FACTORY_TESTS_NESTED=1`: the real `tests/` folder is never written, so the outer guard run never sees the temporary file. TC-009 runs the copy twice; the second run reverses the order of the test list through `FACTORY_TESTS_REVERSE=1` read by `run.sh` (the list is a bash array reversed on request). TC-022 to TC-024 read `README.md`, `CHANGELOG.md` and the guard's message.
+In the style of `tests/testing-rules.test.sh` (`check` helper, temp dirs, exit status). Guard cases write throw-away test files in a temp folder and run the guard on it. TC-021 and TC-009 copy the tracked files of the repository to a temp directory (`git ls-files -z | cpio -pdm0` or `tar`), add `tests/zz-tmp.test.sh` there, and run that copy's `tests/run.sh` with `FACTORY_TESTS_NESTED=1`: the real `tests/` folder is never written, so the outer guard run never sees the temporary file. TC-009 runs the copy twice; the second run reverses the order of the test list through `FACTORY_TESTS_REVERSE=1` read by `run.sh` (the list is a bash array reversed on request). TC-022 to TC-024 read `README.md`, `CHANGELOG.md` with `changelog.d/*.md`, and the guard's message.
 
 ## Errors, concurrency, compatibility
 
@@ -73,19 +73,18 @@ In the style of `tests/testing-rules.test.sh` (`check` helper, temp dirs, exit s
 - `tests/run.sh`: variable, list entry, guard step, nested skip, reverse option.
 - `tests/checks.test.sh`, `tests/e2e.test.sh`, `tests/launch-without-label.test.sh`, `tests/log-groups.test.sh`, `tests/progress-comment.test.sh`, `tests/run-summary.test.sh`: literal issues replaced.
 - `README.md`: section "Development" gets a paragraph: a test gets its fake issue with `ISSUE=$(fresh_issue)` from `tests/fresh-issue.sh`, and a number written after `factory run` or a helper that runs the factory fails `tests/hand-picked-issues.sh`, which the offline tests run.
-- `CHANGELOG.md`: entry under the top release: tests get fresh fake issues (#127, #128), hand-picked numbers fail the offline tests.
-- `core/VERSION`: `1.3.2`.
+- `changelog.d/128.md`: `Step: patch`; entry: tests get fresh fake issues (#127, #128), hand-picked numbers fail the offline tests. TC-023 reads `CHANGELOG.md` and `changelog.d/*.md` together.
 
 ## Technical IDs
 
 | TS | Maps to | Content |
 |---|---|---|
 | TS-TESTISSUE-001 | FR-TESTISSUE-001, 003 | `fresh_issue` in `tests/fresh-issue.sh`; own directory when run alone |
-| TS-TESTISSUE-002 | FR-TESTISSUE-002 | `FACTORY_TEST_ISSUES` created by `tests/run.sh`; atomic `mkdir` claims |
+| TS-TESTISSUE-002 | FR-TESTISSUE-002 | `FACTORY_TEST_ISSUES` created by `tests/run.sh`; atomic exclusive-creation claims |
 | TS-TESTISSUE-003 | FR-TESTISSUE-004, 005, 006 | Six test files take `ISSUE=$(fresh_issue)` once per scenario |
 | TS-TESTISSUE-004 | FR-TESTISSUE-007, 009 | Guard patterns in `tests/hand-picked-issues.sh` |
 | TS-TESTISSUE-005 | FR-TESTISSUE-007, 008 | Guard output and exit status; guard step in `tests/run.sh` |
-| TS-TESTISSUE-006 | FR-TESTISSUE-010, 011 | README section and CHANGELOG entry |
+| TS-TESTISSUE-006 | FR-TESTISSUE-010, 011 | README section and changelog fragment |
 
 ## Test files per test case
 
