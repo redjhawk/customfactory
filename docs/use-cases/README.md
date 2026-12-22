@@ -118,6 +118,10 @@ Specification: `docs/specifications/request-preparation/functional.md`
 - [UC-REQPREP-007](request-preparation/UC-REQPREP-007-tickets-publish-no-priority-on-use-cases.md): `factory tickets` publishes no priority on use cases (FR-REQPREP-010)
 - [UC-REQPREP-008](request-preparation/UC-REQPREP-008-evaluation-checks-the-prepared-request.md): the skill's evaluation checks the prepared request (FR-REQPREP-011)
 - [UC-REQPREP-009](request-preparation/UC-REQPREP-009-learn-how-a-request-is-prepared-from-the-documentation.md): learn how a request is prepared from the documentation (FR-REQPREP-012)
+- [UC-REQPREP-010](request-preparation/UC-REQPREP-010-evaluation-plays-the-interview-turn-by-turn.md): the skill's evaluation plays the interview turn by turn (FR-REQPREP-013 to 015)
+- [UC-REQPREP-011](request-preparation/UC-REQPREP-011-offline-tests-check-the-interview-rules-on-recorded-transcripts.md): offline tests check the interview rules on recorded transcripts (FR-REQPREP-016)
+- [UC-REQPREP-012](request-preparation/UC-REQPREP-012-learn-how-an-evaluation-plays-several-turns.md): learn from the evaluation guide how a scenario plays several turns (FR-REQPREP-017)
+- [UC-REQPREP-013](request-preparation/UC-REQPREP-013-find-what-guards-the-one-question-rule.md): find what guards the one-question rule from the test-case table (FR-REQPREP-018)
 
 ## Priority migration
 

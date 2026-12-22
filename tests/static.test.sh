@@ -525,6 +525,128 @@ grep -qi 'ai-dev' <<<"$log" && grep -qi 'priorit' <<<"$log" && grep -qiE 'ai[ -]
   p+="the 1.2.0 section of CHANGELOG.md does not mention the priorities, ai-dev and the AI requests of the migration"$'\n'
 expect "#94 TC-026 UPDATING.md explains the migration to 1.2 with its by-hand gh procedure; CHANGELOG.md 1.2.0 has upgrade notes on it" "$p"
 
+# The evaluation of the /factory-request interview (#154). The catalogue of #154 numbers its cases from TC-001,
+# already used above: each name here starts with "#154". The checks and the player are in tests/interview.test.sh.
+echo "the interview evaluation (#154)"
+p=""
+grep -E '^for t in ' tests/run.sh | grep -qF 'tests/interview.test.sh' || p+="tests/run.sh does not run tests/interview.test.sh"$'\n'
+expect "#154 TC-012 tests/run.sh runs the offline tests of the interview, tests/interview.test.sh" "$p"
+
+ISCEN=evals/scenarios/skill-request-interview/scenario.sh
+p=""
+listed=$(evals/run.sh --list 2>&1)
+grep -qE '^skill-request-interview +.*skill:factory-request' <<<"$listed" ||
+  p+="evals/run.sh --list does not show skill-request-interview covering skill:factory-request"$'\n'
+grep -qE '^skill-request-writes-issues +.*skill:factory-request' <<<"$listed" ||
+  p+="evals/run.sh --list no longer shows skill-request-writes-issues covering skill:factory-request"$'\n'
+out=$(evals/run.sh --setup-only skill-request-interview 2>&1) || p+="the fixture of skill-request-interview does not build: $(tail -3 <<<"$out")"$'\n'
+expect "#154 TC-018 the runner lists skill-request-interview, covering skill:factory-request, and builds its fixture; skill-request-writes-issues stays" "$p"
+
+p=""
+if [ -f "$ISCEN" ]; then
+  grep -qF 'interview.sh' "$ISCEN" || p+="$ISCEN does not source evals/interview.sh"$'\n'
+  act=$(awk '/^act\(\) \{/ {on = 1} on; on && /^\}/ {exit}' "$ISCEN")
+  grep -qF 'interview_play' <<<"$act" || p+="act() does not play the session with interview_play"$'\n'
+  grep -qF '/factory-request' <<<"$act" || p+="act() does not start the session with /factory-request"$'\n'
+  ! grep -qi 'priorit' <<<"$act" || p+="act() mentions the priority, which the skill must ask by itself: $(grep -oi '.\{0,30\}priorit.\{0,30\}' <<<"$act" | head -1)"$'\n'
+  chk=$(awk '/^check\(\) \{/ {on = 1} on; on && /^\}/ {exit}' "$ISCEN")
+  grep -qF 'interview_check' <<<"$chk" || p+="check() does not run interview_check on the transcript"$'\n'
+  ! grep -qE '^MIN_PASS=' "$ISCEN" || p+="$ISCEN sets MIN_PASS; the default bar is expected"$'\n'
+else
+  p+="$ISCEN does not exist"$'\n'
+fi
+expect "#154 TC-019 (offline part; the evaluation runs the model) the scenario plays /factory-request without a priority and checks the transcript" "$p"
+
+# readme_section <file> <heading regex>: the ## section whose heading matches, up to the next ## heading
+readme_section() { awk -v re="$2" '/^## / {on = (tolower($0) ~ re)} on' "$1"; }
+p=""
+sec=$(readme_section evals/README.md '(several|multi[- ]?)turns?')
+if [ -z "$sec" ]; then
+  p+="evals/README.md has no ## section on scenarios of several turns"$'\n'
+else
+  grep -qE '`yes`' <<<"$sec" || p+="the section does not name the scripted owner answer \`yes\`"$'\n'
+  grep -qiE 'same session|--resume' <<<"$sec" || p+="the section does not say the same session is resumed across turns"$'\n'
+  grep -qF '❓' <<<"$sec" || p+="the section does not say the session stops at the first turn without ❓"$'\n'
+  grep -qE '(^|[^0-9])12([^0-9]|$)' <<<"$sec" || p+="the section does not say the session stops after 12 answers"$'\n'
+  grep -qF 'transcript.md' <<<"$sec" || p+="the section does not say the results hold transcript.md"$'\n'
+  grep -iF 'transcript.md' <<<"$sec" | grep -qiE 'results' || grep -qiE 'results/' <<<"$sec" ||
+    p+="the section does not say where the transcript lands in the results"$'\n'
+fi
+expect "#154 TC-020 evals/README.md describes multi-turn scenarios: the answer yes, one session resumed, the stop at no ❓ or 12 answers, the transcript in the results" "$p"
+
+p=""
+grep -qF 'skill-request-interview' evals/README.md || p+="evals/README.md does not name skill-request-interview"$'\n'
+# Every scenario the README names: a name in backquotes, or after evals/run.sh, shaped like a scenario's (a-b-c...).
+named=$( { grep -oE '`[a-z]+(-[a-z]+){2,}`' evals/README.md | tr -d '`'
+  grep -oE 'evals/run\.sh( --[a-z-]+( [0-9]+)?)* [a-z]+(-[a-z]+){2,}' evals/README.md | grep -oE '[a-z]+(-[a-z]+){2,}$'; } | sort -u)
+for s in $named; do [ -d "skills/$s" ] || [ -f "evals/scenarios/$s/scenario.sh" ] || p+="evals/README.md names $s, which is not a scenario under evals/scenarios/"$'\n'; done
+expect "#154 TC-021 evals/README.md names skill-request-interview, and every scenario it names exists under evals/scenarios/" "$p"
+
+# Where the one-question rule is guarded (#186): the test-case table of request-preparation maps table TC-006
+# (FR-REQPREP-004, from #93) to the interview evaluation. The catalogue of #186 numbers its cases from TC-001,
+# already used above: each name here starts with "#186". "table TC-006" is the ID in the technical.md table.
+echo "the guard of the one-question rule in request-preparation (#186)"
+RPTECH=docs/specifications/request-preparation/technical.md
+# exact_section <file> <heading>: the lines of the section whose heading is exactly <heading>, up to the next heading
+exact_section() { awk -v h="$2" '/^#/ {on = ($0 == h); next} on' "$1"; }
+rp_table=$(exact_section "$RPTECH" '## Test files per test case' | grep -E '^\| *TC-')
+first_cell_has() { awk -F'|' -v id="$1" '{c = $2; if (c ~ ("(^|[^0-9])" id "([^0-9]|$)")) print}'; } # rows whose first cell lists <id>
+rp_tc006=$(first_cell_has 'TC-006' <<<"$rp_table")
+
+p=""
+if [ -z "$rp_tc006" ]; then
+  p+="no row of the test-case table of $RPTECH lists TC-006 in its first cell"$'\n'
+else
+  for path in evals/scenarios/skill-request-interview/ tests/interview.test.sh tests/static.test.sh; do
+    grep -qF "\`$path\`" <<<"$rp_tc006" || p+="the TC-006 row does not name $path"$'\n'
+  done
+fi
+expect "#186 TC-001 the table row of TC-006 names evals/scenarios/skill-request-interview/, tests/interview.test.sh and tests/static.test.sh" "$p"
+
+p=""
+[ -n "$rp_tc006" ] || p+="no row of the test-case table of $RPTECH lists TC-006 in its first cell"$'\n'
+! grep -qF 'skill-request-writes-issues' <<<"$rp_tc006" ||
+  p+="a row listing TC-006 still names skill-request-writes-issues: $(grep -F 'skill-request-writes-issues' <<<"$rp_tc006" | head -1)"$'\n'
+expect "#186 TC-002 no table row listing TC-006 names skill-request-writes-issues" "$p"
+
+p=""
+for id in TC-004 TC-009 TC-019; do
+  row=$(first_cell_has "$id" <<<"$rp_table")
+  if [ -z "$row" ]; then
+    p+="no row of the test-case table lists $id"$'\n'
+    continue
+  fi
+  grep -qF '`evals/scenarios/skill-request-writes-issues/`' <<<"$row" || p+="the $id row no longer names evals/scenarios/skill-request-writes-issues/"$'\n'
+  first_cell_has 'TC-006' <<<"$row" | grep -q . && p+="the $id row still lists TC-006"$'\n'
+done
+first_cell_has 'TC-019' <<<"$rp_table" | grep -qF '`tests/static.test.sh`' || p+="the TC-019 row no longer names tests/static.test.sh for its checker part"$'\n'
+expect "#186 TC-003 the rows of TC-004, TC-009 and TC-019 still name skill-request-writes-issues and no longer list TC-006" "$p"
+
+p=""
+risk=$(exact_section "$RPTECH" '## Risks' | grep -iE 'two questions in one message')
+if [ -z "$risk" ]; then
+  p+="the Risks section of $RPTECH has no line about two questions in one message"$'\n'
+else
+  grep -qF 'skill-request-interview' <<<"$risk" || p+="the Risks line on two questions in one message does not name skill-request-interview"$'\n'
+  # The line may say the publishing scenario does not guard the rule; it must never name it as the guard.
+  grep -iE 'skill-request-writes-issues' <<<"$risk" | grep -qviE 'does not guard|not guard|never sees' &&
+    p+="the Risks line names skill-request-writes-issues as a guard: $risk"$'\n'
+fi
+expect "#186 TC-004 the Risks line on two questions in one message names skill-request-interview as the guard" "$p"
+
+p=""
+for f in evals/scenarios/skill-request-interview/scenario.sh tests/interview.test.sh tests/static.test.sh; do
+  [ -f "$f" ] || p+="$f, named by the TC-006 row, does not exist"$'\n'
+done
+expect "#186 TC-005 the files the TC-006 row names exist" "$p"
+
+p=""
+grep -E '^for t in ' tests/run.sh | grep -qF 'tests/static.test.sh' || p+="tests/run.sh does not run tests/static.test.sh"$'\n'
+# The #186 checks read files only: no model process between the section marker above and this case.
+own=$(awk '/^echo "the guard of the one-question rule in request-preparation \(#186\)"/ {on = 1} on; /^expect "#186 TC-006 / {exit}' tests/static.test.sh)
+! grep -qE '(^|[;&|(` ])(claude|evals/run\.sh)( |$)' <<<"$own" || p+="the #186 checks start a model process"$'\n'
+expect "#186 TC-006 tests/run.sh runs tests/static.test.sh, whose #186 checks start no model process" "$p"
+
 echo "evaluation fixtures (no agent)"
 out=$(evals/run.sh --setup-only 2>&1); rc=$?
 expect "every scenario's fixture builds" "$( [ $rc = 0 ] || grep -E '^  (fail|infra)' <<<"$out")"

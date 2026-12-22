@@ -1,0 +1,33 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": false,
+    "reason": "Confirmed: technical.md:107 still maps the earlier TC-006 to `skill-request-writes-issues`, and the Risks line at :131 still calls it a guard. But the issue's actual work (a multi-turn scenario and checks) is delivered. The statement at :131 and the new '#154' sections point to the interview evaluation. The stale row is a documentation gap in docs/specifications, which the code stages may not edit, not a defect in the code.",
+    "followup": "issue",
+    "consequence": "The test-case table of request-preparation keeps saying that the one-question-per-message rule (FR-REQPREP-004) is covered by `skill-request-writes-issues`. Someone who changes or trims that scenario, or audits coverage, will look in the wrong place and may think the rule is guarded twice or not at all.",
+    "kind": "documentation",
+    "title": "Map TC-006 (FR-REQPREP-004) to the interview evaluation in request-preparation technical.md",
+    "todo": "**Problem**: `docs/specifications/request-preparation/technical.md:107` maps TC-006 (one question per message) to `evals/scenarios/skill-request-writes-issues/`. That scenario is a single `claude -p` call and never sees an interview message. The Risks line at :131 says the same.\n\n**Suggested work**: in the row at :107, move TC-006 to `evals/scenarios/skill-request-interview/`, with the turn checks in `tests/interview.test.sh` and the offline text check kept in `tests/static.test.sh`. Reword the Risks line at :131 so it names the interview scenario as the guard."
+  },
+  {
+    "id": "R1-02",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Confirmed: `interview_play` writes each call only to `$EVAL_RUN_DIR/session-<turn>.jsonl` (evals/interview.sh:64). `run_cost` in evals/run.sh:90-92 adds `total_cost_usd` only from `$dir/logs/*.json`. So every run of `skill-request-interview` reports `cost_usd: 0` in result.json and the summary, even though it is one of the costliest scenarios. That is a wrong result this change introduces, and the spec's Risks section relies on the cost being known.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "The duplication is the design: technical.md:149 and :186 say interview.sh does not source lib.sh, so the offline tests can run it without a model, and its defaults and env scrub match `skill_agent`. It works correctly. The only cost is keeping two places in sync.",
+    "followup": "note",
+    "todo": "`evals/interview.sh:65-68` repeats the model, effort and max-turns defaults and the env scrub of `evals/lib.sh` (lines 52-56 and `skill_agent` at :127-131). Either keep the defaults in one shared place, or add a header comment saying why the player cannot reuse `skill_agent` (it needs `--resume` and stream-json, and must run without lib.sh)."
+  },
+  {
+    "id": "R1-04",
+    "blocking": false,
+    "reason": "This is about readability only. The logic at evals/interview.sh:39 and :42 is correct (a turn with more than one question is reported once, not also for its recommendations), and the README states the cap of 12.",
+    "followup": "note",
+    "todo": "`evals/interview.sh:42`: name the bar of three question turns (for example `INTERVIEW_MIN_QUESTIONS=3`) next to `INTERVIEW_MAX_ANSWERS` at :8. At :39, rewrite the double negation `[ \"$q\" -gt 1 ] || [ \"$r\" -le 1 ] || ...` as an `if [ \"$q\" -eq 1 ] && [ \"$r\" -gt 1 ]`."
+  }
+]

@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.3.1 — 2026-12-21
+
+### Changes
+
+- The technical specification of request preparation names the `skill-request-interview` evaluation (with `tests/interview.test.sh` and `tests/static.test.sh`) as the guard of the one-question-per-message rule (TC-006, FR-REQPREP-004), instead of `skill-request-writes-issues`, which never sees an interview message. Documentation and tests only.
+
+## 1.3.0 — 2026-12-21
+
+### Changes
+
+- `/factory-request` asks its closing confirmation of the shared understanding as a ❓ question with its ➡️ recommendation, like every other question, and never shows a ➡️ recommendation in a message that asks nothing.
+- A new evaluation, `skill-request-interview`, plays a whole `/factory-request` session turn by turn, the owner answering `yes`, and fails when a turn asks more than one question, a question comes without its recommendation, a recommendation comes without its question, or the priority question is missing. `evals/README.md` describes multi-turn scenarios.
+
 ## 1.2.10 — 2026-12-21
 
 ### Changes

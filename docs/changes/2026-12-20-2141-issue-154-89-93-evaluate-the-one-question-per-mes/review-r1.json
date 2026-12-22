@@ -1,0 +1,34 @@
+[
+  {
+    "file": "docs/specifications/request-preparation/technical.md",
+    "line": 131,
+    "category": "spec",
+    "body": "Issue #154, Problem: \"TC-006 (FR-REQPREP-004) is mapped to `evals/scenarios/skill-request-writes-issues/` in technical.md:106 ... so it never sees an interview message.\" The diff adds the interview evaluation but leaves that mapping as it was: the table row at technical.md:107 still says `TC-004, TC-006, TC-009, TC-019 | evals/scenarios/skill-request-writes-issues/`. That scenario is a single `claude -p` call, so this is the misleading coverage claim the issue reported. The edited Risks line here still says \"the skill text and the eval (TC-006) are the only guard\". Fix: in the row at line 107, map TC-006 (FR-REQPREP-004) to `evals/scenarios/skill-request-interview/`, with the turn checks in `tests/interview.test.sh`. Keep the static check at tests/static.test.sh for its offline part. Also reword this Risks line so it names the interview scenario as the guard for one question per message.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "evals/interview.sh",
+    "line": 63,
+    "category": "bug",
+    "body": "Technical spec, Risks (#154): \"Cost: one session of up to 13 calls per run\". The evaluation's results are meant to report what a run costs. The player writes each call's output to `$EVAL_RUN_DIR/session-<turn>.jsonl`. `evals/run.sh` run_cost (line 90-94) adds up `total_cost_usd` only from `$dir/logs/*.json`. As a result, every run of `skill-request-interview` reports `cost_usd: 0` in result.json and in the summary, though it is one of the most expensive scenarios (up to 13 model calls). Fix: count the cost of the session calls too, for example by also writing each call's final `{\"type\":\"result\",...}` line to `$dir/logs/session-<turn>.json`, which run_cost already reads (LOG_DIR from evals/lib.sh). Keep `session-<turn>.jsonl` where the README says it is.",
+    "axis": "spec",
+    "id": "R1-02"
+  },
+  {
+    "file": "evals/interview.sh",
+    "line": 65,
+    "category": "simplify",
+    "body": "Duplicated code: interview_play rebuilds the session call that evals/lib.sh `skill_agent` already makes (env -u GH_TOKEN -u GITHUB_TOKEN CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1 claude -p ... --model --effort --max-turns --allowedTools), and repeats the defaults of lib.sh lines 52-56 (claude-opus-5-5, medium, 80) under a different spelling (MODEL/EFFORT/MAX_TURNS, whereas lib.sh derives them from EVAL_MODEL/EVAL_EFFORT/EVAL_MAX_TURNS). A change of default model or of the env scrub now has to be made in two places. Suggested fix: when sourced from a scenario rely on the MODEL/EFFORT/MAX_TURNS lib.sh sets, and keep the fallback defaults in one place; or document in the header why the player cannot reuse skill_agent (needs --resume and stream-json).",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "evals/interview.sh",
+    "line": 39,
+    "category": "readability",
+    "body": "Mysterious/primitive values: the bar of three question turns (`-ge 3`) and the cap of 12 answers (INTERVIEW_MAX_ANSWERS, not overridable, yet named like a tunable) are bare. Suggested fix: name the minimum (e.g. INTERVIEW_MIN_QUESTIONS=3) next to INTERVIEW_MAX_ANSWERS, so the check, the player and the README (which states 12) point to the same constants. Also `[ \"$q\" -gt 1 ] || [ \"$r\" -le 1 ] ||` is a hard-to-read double negation; an `if` stating 'one question, several recommendations' would be clearer.",
+    "axis": "standards",
+    "id": "R1-04"
+  }
+]

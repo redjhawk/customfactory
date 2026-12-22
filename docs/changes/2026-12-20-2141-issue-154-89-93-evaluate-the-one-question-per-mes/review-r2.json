@@ -1,0 +1,10 @@
+[
+  {
+    "file": "evals/interview.sh",
+    "line": 92,
+    "category": "test",
+    "body": "The R1-02 fix (`interview_log_cost` writing `$LOG_DIR/session-<turn>.json`) has no offline test: tests/interview.test.sh never sets LOG_DIR, so removing the function or its call would leave every test green and the cost back at 0. factory-testing-rules: each behaviour needs a test that fails without it. Suggested fix: add a case in tests/interview.test.sh that runs `interview_play` with the stub and `LOG_DIR` set, and asserts one `session-<turn>.json` per turn holds the stub's result line (and that nothing is written when LOG_DIR is unset).",
+    "axis": "standards",
+    "id": "R2-01"
+  }
+]

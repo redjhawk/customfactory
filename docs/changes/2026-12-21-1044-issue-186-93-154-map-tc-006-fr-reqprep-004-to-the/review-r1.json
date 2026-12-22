@@ -1,0 +1,34 @@
+[
+  {
+    "file": "tests/static.test.sh",
+    "line": 632,
+    "category": "test",
+    "body": "TC-004 of testcases.md says: \"When the Risks section is read, the line about a model asking two questions in one message. Then it contains `skill-request-interview` and does not contain `skill-request-writes-issues`.\" The new Risks line in docs/specifications/request-preparation/technical.md:132 does contain `skill-request-writes-issues` (\"`skill-request-writes-issues` is a single call and does not guard this rule\"). The test was loosened to match: it only fails if the line names that scenario without any of the phrases 'does not guard|not guard|never sees'. Because the whole Risks entry is one line, that filter runs on the whole line, so any occurrence of 'not guard' anywhere would let a line that names skill-request-writes-issues as the guard pass. For example, \"skill-request-writes-issues is the guard; skill-request-interview does not guard it\" passes. So the test does not prove TC-004 as written. Suggested fix: make the test enforce what TC-004 says, which is that the Risks line has no `skill-request-writes-issues`, and drop the last sentence of the Risks line. FR-REQPREP-018 only asks that the Risks section name the interview scenario as the guard, so that sentence is not needed. If the sentence is wanted, change TC-004 to say so and make the test check that the clause naming skill-request-writes-issues is itself the negated one, for example by matching 'skill-request-writes-issues[^.]*does not guard'.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "tests/static.test.sh",
+    "line": 646,
+    "category": "test",
+    "body": "TC-006 scans the test file's own source (awk from the section echo to the `expect \"#186 TC-006` line) for the strings `claude` / `evals/run.sh`. It is coupled to the layout of this file (marker lines, the order of cases) and nearly tautological: the check only reads text, so it can only fail if someone adds a model call in these few lines, and it passes today only because the regex is written so that its own line does not match. Drop the self-scan (the offline guarantee is already given by tests/run.sh running without a model) or keep only the `tests/run.sh runs static.test.sh` part.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "tests/static.test.sh",
+    "line": 632,
+    "category": "test",
+    "body": "The Risks check decides 'names skill-request-writes-issues as a guard' by the absence of the phrases `does not guard|not guard|never sees`. This ties the test to the exact wording of one sentence in technical.md: a harmless rewording (e.g. 'is not a guard') fails it, and the alternation `does not guard|not guard` is redundant. Simpler: assert the line names skill-request-interview, and that the writes-issues mention, if any, is followed by a negation in one stable form, or drop that half.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "tests/static.test.sh",
+    "line": 593,
+    "category": "readability",
+    "body": "`first_cell_has` is a one-use-per-call helper that reads stdin while `exact_section` takes a file argument: two helper styles side by side. The regex `(^|[^0-9])ID([^0-9]|$)` is also more complex than needed for IDs like TC-006 (a plain `grep -w` on the first cell would do). Consider one consistent signature and a shorter pattern; also these helpers are defined mid-file and could be reused by other doc checks, so a short comment on scope would help.",
+    "axis": "standards",
+    "id": "R1-04"
+  }
+]
