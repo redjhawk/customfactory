@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.2 — 2026-12-22
+
+### Changes
+
+- The factory's own tests no longer hold a byte-for-byte copy of the `skill-testing-rules-kill-mutants` evaluation scenario: they check only that the scenario still builds (`evals/run.sh --setup-only`), so a later change may edit the scenario without editing an unrelated, locked test file. Tests only.
+
 ## 1.3.1 — 2026-12-21
 
 ### Changes
