@@ -8,7 +8,7 @@ Functional specification: [functional.md](functional.md). Issue #128 (part of #1
 - **Documentation**: affected. `README.md` section "Development", `CHANGELOG.md`.
 - **Supervisor, bash scripts in `core/`, prompts, skills, templates, evals, installer**: not affected. No factory behaviour changes (functional.md, Exclusions).
 - **Persistence, migrations, API contract, components**: not affected. One component, no contract file, nothing hard to undo.
-- **Release**: `core/VERSION` stays; the change is tests and documentation only, so the entry goes under a patch release `1.3.2` (`core/VERSION` is outside the paths the code stages may edit: manual follow-up, the release step bumps it; the entry sits under the topmost heading of `CHANGELOG.md`, which the release step names).
+- **Release**: the change is tests and documentation only: patch release `1.3.2`, `core/VERSION` raised and the entry at the top of `CHANGELOG.md`.
 
 ## Design
 
@@ -16,7 +16,7 @@ Functional specification: [functional.md](functional.md). Issue #128 (part of #1
 
 Sourced by a test file (`source "$(dirname -- "${BASH_SOURCE[0]}")/fresh-issue.sh"`). It defines `fresh_issue`, which prints one positive whole number (`^[1-9][0-9]*$`) on stdout and returns 0.
 
-- State is a directory of claims, not a shell variable, so requests made in `$( )` subshells, in background processes and in different test files stay distinct (TC-002, TC-004). `fresh_issue` tries `n = 1000, 1001, ...` and claims the first for which `mkdir "$FACTORY_TEST_ISSUES/$n"` succeeds; `mkdir` is atomic, so two concurrent callers never get the same number. Starting at 1000 keeps fresh issues apart from the small numbers tests still use for other data (pull requests, run ids).
+- State is a directory of claims, not a shell variable, so requests made in `$( )` subshells, in background processes and in different test files stay distinct (TC-002, TC-004). `fresh_issue` tries `n = 1000 + (claims already in the directory), n + 1, ...` and claims the first for which an exclusive file creation `(set -C; : >"$FACTORY_TEST_ISSUES/$n")` succeeds; that creation is atomic (`O_EXCL`), so two concurrent callers never get the same number (a concurrent `mkdir` of one path was seen to succeed twice on the factory's runner). Starting at 1000 keeps fresh issues apart from the small numbers tests still use for other data (pull requests, run ids).
 - `FACTORY_TEST_ISSUES` is the directory. `tests/run.sh` creates it (`mktemp -d`), exports it and removes it on exit, so every file of one suite run shares it (TC-003, FR-TESTISSUE-002). When the variable is unset at source time (a file run alone with `bash tests/<name>.test.sh`, TC-005), the helper creates its own `mktemp -d` and exports it, so the file's subprocesses share it; it removes that directory on exit through an `EXIT` trap, set only when the sourcing script has no `EXIT` trap of its own (`trap -p EXIT` empty), otherwise the small temporary directory stays in `$TMPDIR`.
 - Callers take the number once (`ISSUE=$(fresh_issue)`) and use the variable for preparing the fake GitHub, every run (a run and its resumption), and the checks (FR-TESTISSUE-004). A scenario of an unknown issue takes a fresh one and does not prepare it (TC-007).
 - A claim never expires inside one run; the range is unbounded, so there is no exhaustion case. An unwritable `FACTORY_TEST_ISSUES` makes `fresh_issue` print an error on stderr and return 1, so a test never gets a empty or repeated number.
@@ -62,7 +62,7 @@ In the style of `tests/testing-rules.test.sh` (`check` helper, temp dirs, exit s
 
 ## Errors, concurrency, compatibility
 
-- Concurrency: claims by atomic `mkdir`; no lock file, no counter read-modify-write (TC-004).
+- Concurrency: claims by atomic exclusive file creation; no lock file, no counter read-modify-write (TC-004).
 - Failure of the helper: non-zero status and a message on stderr; callers that capture an empty value fail their own check, not silently.
 - Compatibility: tests still run on bash 4. `fresh-issue.sh` uses no feature beyond `mkdir`, `mktemp`, arithmetic.
 - The helper is new, so a project that installed the factory and copied nothing from `tests/` is unaffected (`install.sh` copies nothing from `tests/`).
@@ -74,7 +74,7 @@ In the style of `tests/testing-rules.test.sh` (`check` helper, temp dirs, exit s
 - `tests/checks.test.sh`, `tests/e2e.test.sh`, `tests/launch-without-label.test.sh`, `tests/log-groups.test.sh`, `tests/progress-comment.test.sh`, `tests/run-summary.test.sh`: literal issues replaced.
 - `README.md`: section "Development" gets a paragraph: a test gets its fake issue with `ISSUE=$(fresh_issue)` from `tests/fresh-issue.sh`, and a number written after `factory run` or a helper that runs the factory fails `tests/hand-picked-issues.sh`, which the offline tests run.
 - `CHANGELOG.md`: entry under the top release: tests get fresh fake issues (#127, #128), hand-picked numbers fail the offline tests.
-- Manual follow-up outside the paths the code stages may edit: `core/VERSION` bump to `1.3.2` by the release step. No test depends on it.
+- `core/VERSION`: `1.3.2`.
 
 ## Technical IDs
 
