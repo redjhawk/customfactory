@@ -44,3 +44,7 @@ The test is wrong, not the gate. Since #195 (daily releases) a change's changelo
 
 The code stages may now write `changelog.d/*.md` (PR #202 merged into `main`: `FACTORY_CODE_PATHS` allows it instead of `CHANGELOG.md`). Resume the implementation and write `changelog.d/128.md` as you proposed.
 
+### redjhawk at 2026-12-22T20:38:30Z
+
+PR #194's checks passed, but `tests/test-issues.test.sh` took 33 minutes in CI (the whole suite ~45, against ~12 before): it runs the whole `tests/run.sh` nested three times. Every later pull request would then exceed the 30-minute wait of the merge stage. I set the change back to the `tests` stage on the branch, with the finding in `test-findings.md`: make that file take about as long as the others without weakening what TC-009, TC-010 and TC-021 prove.
+

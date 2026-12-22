@@ -3,7 +3,8 @@
 # issue (fresh_issue) that no other request of the suite run gets; the guard tests/hand-picked-issues.sh refuses a test
 # file that writes a number as the issue of a factory run. The helper is sourced by throw-away scripts, the guard runs
 # on throw-away folders; the offending lines are built at run time ("factory $R 70"), so this file holds none and the
-# guard run on tests/ passes. Two copies of the repository run their whole suite. Offline: no GitHub, no Claude.
+# guard run on tests/ passes. Small copies of the repository run their tests/run.sh, never the whole suite: one with only
+# a planted test file, one with only the test files that shared an issue. Offline: no GitHub, no Claude.
 set -uo pipefail
 # The tests build their own repositories: a FACTORY_HOME exported by a factory run (its own config.sh) must not leak into them.
 unset -v FACTORY_HOME FACTORY_EVENT FACTORY_LABEL
@@ -286,19 +287,31 @@ t "TC-023 the changelog (CHANGELOG.md and changelog.d/) has an entry: tests get 
 t "TC-024 the guard's failure message names fresh_issue, the helper the README names" \
   bash -c 'grep -qF fresh_issue <<<"$2" && bash "$1" "$3" 2>&1 | grep -qF fresh_issue' _ "$GUARD" "$DEV" "$LITERAL"
 
-# ---- the whole offline suite, in copies of the repository ----
-# source_copy <dir>: the tracked and new files of the repository, as a git repository of its own on main
-source_copy() {
-  mkdir -p "$1"
+# ---- the suite runner, in small copies of the repository ----
+# The whole suite never runs here (tests/run.sh runs this file): each copy holds every file of the repository but the
+# test files, apart from those named, plus two placeholder test files that pass (one for the shell step, one for the
+# node step), so its tests/run.sh takes seconds, or only the time of the named files.
+# small_copy <dir> [tests/<file>]...: such a copy, as a git repository of its own on main
+small_copy() {
+  local dir=$1; shift
+  local keep=" $* "
+  mkdir -p "$dir"
   git -C "$ROOT" ls-files -z --cached --others --exclude-standard |
-    while IFS= read -r -d '' f; do [ ! -f "$ROOT/$f" ] || printf '%s\0' "$f"; done |
-    tar -C "$ROOT" --null -T - -cf - | tar -C "$1" -xf -
-  (cd "$1" && G init -q -b main && G add -A && G commit -q -m copy) >/dev/null 2>&1
+    while IFS= read -r -d '' f; do
+      [ -f "$ROOT/$f" ] || continue
+      case $f in tests/*.test.sh | tests/*.test.mjs) [[ $keep == *" $f "* ]] || continue ;; esac
+      printf '%s\0' "$f"
+    done |
+    tar -C "$ROOT" --null -T - -cf - | tar -C "$dir" -xf -
+  printf '%s\necho "  ok   a placeholder"\n' "$HEAD_LINE" >"$dir/tests/zz-ok.test.sh"
+  printf "import { test } from 'node:test';\ntest('a placeholder', () => {});\n" >"$dir/tests/zz-ok.test.mjs"
+  (cd "$dir" && G init -q -b main && G add -A && G commit -q -m copy) >/dev/null 2>&1
 }
-# suite <copy> <log> [VAR=value...]: the copy's tests/run.sh, nested (it skips this file); the status in <log>.rc
+# suite <copy> <log> [VAR=value...]: the copy's tests/run.sh; the status in <log>.rc. The outer suite lints already, so
+# the lint step of the copy runs true instead (SHELLCHECK=true).
 suite() {
   local dir=$1 log=$2; shift 2
-  (cd "$dir" && env -u FACTORY_TEST_ISSUES FACTORY_TESTS_NESTED=1 "$@" bash tests/run.sh </dev/null >"$log" 2>&1)
+  (cd "$dir" && env -u FACTORY_TEST_ISSUES SHELLCHECK=true "$@" bash tests/run.sh </dev/null >"$log" 2>&1)
   echo $? >"$log.rc"
 }
 # passed <log> / failed <log>: the suite run of that log exited 0 / not 0
@@ -313,34 +326,37 @@ runs_before() {
   [ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ]
 }
 
-echo "a hand-picked issue in the whole suite"
-COPY=$WORK/copy; source_copy "$COPY"
-printf '%s\n# a test that picks its fake issue by hand\nfactory %s 70\n' "$HEAD_LINE" "$R" >"$COPY/tests/zz-tmp.test.sh"
-suite "$COPY" "$WORK/suite-handpicked.log"
+echo "a hand-picked issue in the suite runner"
+# The planted file passes when run, so only the guard step of tests/run.sh can fail the suite on it.
+HANDPICKED=$WORK/copy-handpicked; small_copy "$HANDPICKED"
+PLANTED=$HANDPICKED/tests/zz-tmp.test.sh
+printf '%s\n# a test that picks its fake issue by hand\necho "factory %s 70"\n' "$HEAD_LINE" "$R" >"$PLANTED"
+suite "$HANDPICKED" "$WORK/suite-handpicked.log"
+t "TC-021 the planted test file itself passes when run" bash "$PLANTED"
 t "TC-021 tests/run.sh fails when a test file picks its fake issue by hand" failed "$WORK/suite-handpicked.log"
 t "TC-021 its output names tests/zz-tmp.test.sh and line 3" grep -qE '(^|[^[:alnum:]_/.-])tests/zz-tmp\.test\.sh:3([^0-9]|$)' "$WORK/suite-handpicked.log"
-rm -f "$COPY/tests/zz-tmp.test.sh"
+rm -f "$PLANTED"
+suite "$HANDPICKED" "$WORK/suite-removed.log"
+t "TC-021 once the file is removed, tests/run.sh passes again" passed "$WORK/suite-removed.log"
 
-echo "the whole suite, in order and reversed"
-suite "$COPY" "$WORK/suite.log"
-suite "$COPY" "$WORK/suite-reversed.log" FACTORY_TESTS_REVERSE=1
-t "TC-021 once the file is removed, tests/run.sh passes again" passed "$WORK/suite.log"
-t "TC-009 the whole offline suite passes" passed "$WORK/suite.log"
+# The scenarios that shared an issue before this change: 27 and 24 in tests/checks.test.sh and tests/e2e.test.sh,
+# 60 twice in tests/e2e.test.sh (#79 TC-012, #87 TC-034). Only these files run, in one pass of the suite runner that
+# holds both orders: checks, then e2e, then checks again under a name the runner sorts after e2e (zz-checks-again).
+echo "the test files that shared an issue, in the suite runner, in both orders"
+PAIR=$WORK/copy-pair; small_copy "$PAIR" tests/checks.test.sh tests/e2e.test.sh
+cp "$PAIR/tests/checks.test.sh" "$PAIR/tests/zz-checks-again.test.sh"
+suite "$PAIR" "$WORK/suite.log"
+t "TC-009 tests/run.sh passes with the test files that shared an issue, in both orders" passed "$WORK/suite.log"
 t "TC-009 no check of it fails" bash -c '! grep -E "^ *FAIL " "$1"' _ "$WORK/suite.log"
-t "TC-009 the whole offline suite passes in reverse order" passed "$WORK/suite-reversed.log"
-t "TC-009 no check of the reversed run fails" bash -c '! grep -E "^ *FAIL " "$1"' _ "$WORK/suite-reversed.log"
-t "TC-009 the reversed run runs the test files in the other order" runs_before "$WORK/suite-reversed.log" progress-comment e2e
+t "TC-009 the guard step ran in it and passed" grep -qxF "$PASS_LINE" "$WORK/suite.log"
 
 echo "the scenarios that shared an issue, in both orders"
-t "TC-010 in order, e2e runs before progress-comment" runs_before "$WORK/suite.log" e2e progress-comment
-t "TC-010 reversed, progress-comment runs before e2e" runs_before "$WORK/suite-reversed.log" progress-comment e2e
+t "TC-010 checks runs before e2e" runs_before "$WORK/suite.log" checks e2e
+t "TC-010 and again after it: e2e runs before checks" runs_before "$WORK/suite.log" e2e zz-checks-again
 # The checks of each file before this change, measured on main: their count stays.
-for fc in e2e:127 progress-comment:292 checks:130 log-groups:79 run-summary:105 launch-without-label:27 \
-  components:32 ai-requests:93; do
-  f=${fc%%:*} n=${fc#*:}
-  t "TC-010 in order, tests/$f.test.sh makes its $n checks and all pass" test "$(file_summary "$WORK/suite.log" "$f")" = "$n passed, 0 failed"
-  t "TC-010 reversed, tests/$f.test.sh makes its $n checks and all pass" test "$(file_summary "$WORK/suite-reversed.log" "$f")" = "$n passed, 0 failed"
-done
+t "TC-010 tests/e2e.test.sh, after checks, makes its 127 checks and all pass" test "$(file_summary "$WORK/suite.log" e2e)" = "127 passed, 0 failed"
+t "TC-010 tests/checks.test.sh, before e2e, makes its 130 checks and all pass" test "$(file_summary "$WORK/suite.log" checks)" = "130 passed, 0 failed"
+t "TC-010 tests/checks.test.sh, after e2e, makes its 130 checks and all pass" test "$(file_summary "$WORK/suite.log" zz-checks-again)" = "130 passed, 0 failed"
 
 printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
 [ "$FAILS" -eq 0 ]

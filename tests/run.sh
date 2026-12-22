@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
 # Every test of the agent factory. Offline: no GitHub, no Claude.
-# FACTORY_TESTS_REVERSE=1 runs the test files in reverse order; FACTORY_TESTS_NESTED=1 (a copy of the suite run by
-# tests/test-issues.test.sh) skips that file, so the suite never runs itself.
 set -uo pipefail
 # The tests build their own repositories: a FACTORY_HOME exported by a factory run (its own config.sh) must not leak into them,
 # nor the event that started that run (FACTORY_EVENT) or a project's FACTORY_LABEL.
@@ -26,12 +24,7 @@ fi
 echo "== hand-picked issues"; bash tests/hand-picked-issues.sh || rc=1
 # Every tests/*.test.sh runs: a change that adds a test file never edits this file, which is locked
 # (FACTORY_LOCKED_EXTRA) and would make parallel changes conflict.
-TESTS=()
 for t in tests/*.test.sh; do
-  if [ "${FACTORY_TESTS_REVERSE:-}" = 1 ]; then TESTS=("$t" ${TESTS[@]+"${TESTS[@]}"}); else TESTS+=("$t"); fi
-done
-for t in "${TESTS[@]}"; do
-  if [ "${FACTORY_TESTS_NESTED:-}" = 1 ] && [ "$t" = tests/test-issues.test.sh ]; then continue; fi
   echo "== $t"; bash "$t" </dev/null || rc=1
 done
 echo "== supervisor"; node --test tests/*.test.mjs || rc=1
