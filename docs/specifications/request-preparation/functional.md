@@ -34,7 +34,8 @@ The supervisor launches only use cases of a request with a priority (FR-QUEUEPRI
 - The priority of AI requests (FR-AIREQ) and how the supervisor reads priorities (FR-QUEUEPRIO): unchanged.
 - The use cases that `factory tickets` writes keep their current sections; only the skill's use case template gets the Documentation section.
 - The installed copies of the skill under `.agents/skills/` and `.claude/skills/` are refreshed by installing or updating the factory, not edited by hand.
-- Issue #154 changes no text of the skill, and does not change the evaluation that publishes the issues (`skill-request-writes-issues`) nor the offline text check of the message block (TC-006, offline part): both stay.
+- Issue #154 adds one paragraph to the skill, the closing-confirmation rule (see "One question per message"), at the owner's request after the first run of the interview evaluation; it changes no other text of the skill. It does not change the evaluation that publishes the issues (`skill-request-writes-issues`) nor the offline text check of the message block (TC-006, offline part): both stay, and the skill still has exactly one message block.
+- Issue #192 changes only this specification: no skill text, evaluation or test.
 - The interview evaluation does not slice or publish issues: it stops when the interview ends.
 
 ## Behaviour
@@ -50,6 +51,8 @@ The supervisor launches only use cases of a request with a priority (FR-QUEUEPRI
 
 - Each message of the interview asks exactly one question, with the options the skill sees and its recommended answer, worded so that "yes" accepts the recommendation.
 - The skill waits for the owner's answer before asking the next question. A need with three open decisions gives three messages, one question each.
+- Every message that asks the owner something, until the issues are published, is one ❓ question with its ➡️ recommendation, the closing confirmation included: after summarising the decisions, the skill asks the owner to confirm the shared understanding as a ❓ question (`❓ **Shared understanding**: …`) and recommends confirming it.
+- A message that asks the owner nothing (a summary, a report) carries no ➡️ recommendation: a ➡️ never comes without its ❓.
 - The skill still asks only about what the user observes and decides, and still looks facts up instead of asking.
 
 ### The Documentation section
@@ -103,7 +106,7 @@ A maintainer who changes or trims an evaluation, or audits coverage, reads the t
 - **FR-REQPREP-001**: `/factory-request` asks the owner the priority of the request, with the options `must`, `should`, `could` and `wont` and a recommended level.
 - **FR-REQPREP-002**: The request `/factory-request` creates carries exactly one priority label, the one the owner chose; the skill creates the label when it is missing and does not change an existing one.
 - **FR-REQPREP-003**: The use cases `/factory-request` creates carry no priority label.
-- **FR-REQPREP-004**: Each message of the `/factory-request` interview asks exactly one question, with its options and recommended answer, and the skill waits for the answer before asking the next one.
+- **FR-REQPREP-004**: Each message of the `/factory-request` interview asks exactly one question, with its options and recommended answer, and the skill waits for the answer before asking the next one. Every message that asks the owner something, the closing confirmation of the shared understanding included, is one ❓ question with its ➡️ recommendation; a message that asks nothing carries no ➡️.
 - **FR-REQPREP-005**: The skill's use case template has a `**Documentation**` section right before `**Depends on**`, listing the user documentation the change updates and what each must say, or `none` with the reason, and the changelog entry.
 - **FR-REQPREP-006**: Every use case `/factory-request` writes has a Documentation section.
 - **FR-REQPREP-007**: The skill does not mention the factory label (`ai-dev`, `FACTORY_LABEL`) or tell the owner to label an issue to start the factory; it says the supervisor's queue launches the use cases, and that one is launched by hand by dispatching the factory workflow with its number or with `factory run <n>`.
@@ -123,6 +126,8 @@ A maintainer who changes or trims an evaluation, or audits coverage, reads the t
 
 - A session where the owner answers `should` to the priority question → the request is created with `priority:should`; its use cases have no priority label.
 - A need with three open decisions → three messages, one question each, each with a recommendation; the second is asked only after the first is answered.
+- The interview reaches the end of its decisions → the skill summarises them and asks `❓ **Shared understanding**: …` with a ➡️ recommending confirmation; no message of the session holds a ➡️ without a ❓.
+- Reading `skills/factory-request/SKILL.md` → it states the closing-confirmation rule (the confirmation is a ❓ with its ➡️; no ➡️ without its ❓), and this specification lists that paragraph as the one skill text #154 adds.
 - Every use case created by the skill has a Documentation section right before Depends on, either listing documentation updates or `none` with a reason, and naming the changelog entry.
 - The skill's text contains no `ai-dev`, no `FACTORY_LABEL`, and says to launch a use case by dispatch or `factory run <n>`.
 - Install the factory in a new project with `gh` authenticated → the four priority labels exist on its repository.
