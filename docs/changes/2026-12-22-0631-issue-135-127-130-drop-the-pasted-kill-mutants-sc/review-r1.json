@@ -1,0 +1,18 @@
+[
+  {
+    "file": "tests/testing-rules.test.sh",
+    "line": 308,
+    "category": "test",
+    "body": "factory-testing-rules: tests verify behaviour through the interface, not the source text. The three TC-002 checks grep this test file's own source for `KILL_MUTANTS`, `cmp ... scenario` and the check name. They are coupled to the current wording and need split-string tricks (`KILL_\"\"MUTANTS`, `[c]mp`) to avoid matching themselves. The behaviour is already guarded by TC-003, which edits the scenario and runs the file. Suggest dropping the source-grep checks, or keeping at most the `grep -c` count of TC-008 checks.",
+    "axis": "standards",
+    "id": "R1-01"
+  },
+  {
+    "file": "tests/testing-rules.test.sh",
+    "line": 374,
+    "category": "simplify",
+    "body": "TC-003 re-runs the whole test file in a full copy of the repository, guarded by a TESTRULES_NESTED env flag that makes the file behave differently when nested. This is heavy and adds hidden control flow to the test. Consider running only the TC-008 setup-only check against the edited copy (`$C/evals/run.sh --setup-only ...`), which tests the same property with no recursion guard.",
+    "axis": "standards",
+    "id": "R1-02"
+  }
+]
