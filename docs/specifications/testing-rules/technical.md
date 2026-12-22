@@ -50,7 +50,7 @@ Reason: `tests/testing-rules.test.sh` pastes the whole `skill-testing-rules-kill
 - Other pasted fixtures in the file (store tests, `RECORDS_FIXTURE`, ...) stay.
 - The paragraph "The existing scenario ... is not edited (TC-008)" above no longer binds later changes: the scenario may be edited, and TC-008 only asks that it still builds.
 
-Tests (issue #135 test cases): TC-001, TC-002, TC-003 are in `tests/testing-rules.test.sh`. TC-003 copies the repository to a temporary directory, edits the scenario's comments and blank lines, and runs the file there. No production code, `CHANGELOG.md` or `core/VERSION` change: the change is test-only and invisible to projects.
+Tests (issue #135 test cases): TC-001, TC-002, TC-003 are in `tests/testing-rules.test.sh`. TC-003 copies the repository to a temporary directory, edits the scenario's comments and blank lines, and runs the file there. No production code change: the change is test-only and invisible to projects, so it is released as a patch (`core/VERSION` 1.3.2 and its `CHANGELOG.md` entry, as every merged change).
 
 **TS-TESTRULES-006** (copy and `cmp` removed, `--setup-only` check kept): FR-TESTRULES-010.
 
