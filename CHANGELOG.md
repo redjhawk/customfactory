@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.3 — 2026-12-22
+
+### Changes
+
+- The functional specification of request preparation records the closing-confirmation rule of `/factory-request` (the shared understanding is confirmed with a ❓ question and its ➡️, and a message that asks nothing carries no ➡️) and no longer says #154 changed no skill text, so a later change does not revert that paragraph as scope creep. Documentation and tests only.
+
 ## 1.3.2 — 2026-12-22
 
 ### Changes
