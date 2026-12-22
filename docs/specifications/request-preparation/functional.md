@@ -35,7 +35,7 @@ The supervisor launches only use cases of a request with a priority (FR-QUEUEPRI
 - The use cases that `factory tickets` writes keep their current sections; only the skill's use case template gets the Documentation section.
 - The installed copies of the skill under `.agents/skills/` and `.claude/skills/` are refreshed by installing or updating the factory, not edited by hand.
 - Issue #154 adds one paragraph to the skill, the closing-confirmation rule (see "One question per message"), at the owner's request after the first run of the interview evaluation; it changes no other text of the skill. It does not change the evaluation that publishes the issues (`skill-request-writes-issues`) nor the offline text check of the message block (TC-006, offline part): both stay, and the skill still has exactly one message block.
-- Issue #192 changes only this specification: no skill text, evaluation or test.
+- Issue #192 changes no skill text and no evaluation. Besides this specification, it adds use case UC-REQPREP-014 and offline text checks of this specification in `tests/static.test.sh`.
 - The interview evaluation does not slice or publish issues: it stops when the interview ends.
 
 ## Behaviour
