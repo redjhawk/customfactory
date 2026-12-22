@@ -23,7 +23,7 @@ HELPER=$ROOT/tests/fresh-issue.sh
 GUARD=$ROOT/tests/hand-picked-issues.sh
 PASS_LINE='ok   no test picks its fake issue by hand'
 # The words of the offending lines, kept apart so that no line of this file is one.
-R=run RF=run_factory ST=start
+R=run RF=run_factory ST=start FR=full_run FCR=factory_run RI=run_issue
 # shellcheck source=tests/fresh-issue.sh
 source "$HELPER"
 
@@ -216,8 +216,14 @@ t "TC-012 run_factory with a number fails, naming the file and line" \
   reports "$(folder helper-rf x.test.sh "$HEAD_LINE"$'\n'"$RF 70 true --until spec")" x.test.sh:2
 t "TC-012 start with a number fails, naming the file and line" \
   reports "$(folder helper-start x.test.sh "$HEAD_LINE"$'\n'"$ST 70 '{\"checks_returns\": 0}'")" x.test.sh:2
-t "TC-012 run_factory and start with \"\$ISSUE\" pass" \
-  passes_only "$(folder helper-var x.test.sh "$HEAD_LINE"$'\n'"$RF \"\$ISSUE\" true"$'\n'"$ST \"\$ISSUE\"")"
+t "TC-012 full_run (ai-requests) with a number fails, naming the file and line" \
+  reports "$(folder helper-full x.test.sh "$HEAD_LINE"$'\n'"$FR 70")" x.test.sh:2
+t "TC-012 factory_run (launch-without-label) with a number fails, naming the file and line" \
+  reports "$(folder helper-fcr x.test.sh "$HEAD_LINE"$'\n'"$FCR 70 FACTORY_EVENT=workflow_dispatch")" x.test.sh:2
+t "TC-012 run_issue (components) with a number fails, naming the file and line" \
+  reports "$(folder helper-ri x.test.sh "$HEAD_LINE"$'\n'"if $RI 70; then ok done; fi")" x.test.sh:2
+t "TC-012 run_factory, start, full_run, factory_run and run_issue with \"\$ISSUE\" pass" \
+  passes_only "$(folder helper-var x.test.sh "$HEAD_LINE"$'\n'"$RF \"\$ISSUE\" true"$'\n'"$ST \"\$ISSUE\""$'\n'"$FR \"\$ISSUE\""$'\n'"$FCR \"\$ISSUE\""$'\n'"if $RI \"\$ISSUE\"; then ok done; fi")"
 
 form() { reports "$(folder "form-$1" x.test.sh "$HEAD_LINE"$'\n'"$2")" x.test.sh:2; }
 t "TC-013 factory run with one digit is reported" form digit "factory $R 7"
@@ -334,7 +340,8 @@ echo "the scenarios that shared an issue, in both orders"
 t "TC-010 in order, e2e runs before progress-comment" runs_before "$WORK/suite.log" e2e progress-comment
 t "TC-010 reversed, progress-comment runs before e2e" runs_before "$WORK/suite-reversed.log" progress-comment e2e
 # The checks of each file before this change, measured on main: their count stays.
-for fc in e2e:127 progress-comment:292 checks:130 log-groups:79 run-summary:105 launch-without-label:27; do
+for fc in e2e:127 progress-comment:292 checks:130 log-groups:79 run-summary:105 launch-without-label:27 \
+  components:32 ai-requests:93; do
   f=${fc%%:*} n=${fc#*:}
   t "TC-010 in order, tests/$f.test.sh makes its $n checks and all pass" test "$(file_summary "$WORK/suite.log" "$f")" = "$n passed, 0 failed"
   t "TC-010 reversed, tests/$f.test.sh makes its $n checks and all pass" test "$(file_summary "$WORK/suite-reversed.log" "$f")" = "$n passed, 0 failed"

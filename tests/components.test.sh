@@ -6,6 +6,8 @@ unset -v FACTORY_HOME FACTORY_LABEL FACTORY_EVENT
 
 ROOT=$(cd -- "$(dirname -- "$0")/.." && pwd)
 WORK=$(mktemp -d); [ -n "${KEEP:-}" ] || trap 'pkill -f "^sleep 6[0]$" 2>/dev/null || true; rm -rf "$WORK"' EXIT
+# shellcheck source=tests/fresh-issue.sh
+source "$ROOT/tests/fresh-issue.sh"
 PASS=0 FAILS=0
 ok() { PASS=$((PASS + 1)); printf '  ok   %s\n' "$1"; }
 ko() { FAILS=$((FAILS + 1)); printf '  FAIL %s\n' "$1"; }
@@ -20,8 +22,9 @@ for t in bwrap socat; do printf '#!/bin/sh\nexit 0\n' >"$BIN/$t"; chmod +x "$BIN
 cat >"$BIN/gh" <<'EOF'
 #!/usr/bin/env bash
 echo "gh $*" >>"$GHLOG"
-issue=$(cat "$GHLOG.issue" 2>/dev/null || echo 7)
-body() { if [ "$issue" = 7 ]; then echo "Locate the phone on the map."; else cat "$GHLOG.subbody"; fi; }
+issue=$(cat "$GHLOG.issue")
+# The issue is a component's sub-issue when the test gave its body; otherwise it is the parent change.
+body() { if [ -e "$GHLOG.subbody" ]; then cat "$GHLOG.subbody"; else echo "Locate the phone on the map."; fi; }
 case "$1 $2" in
   "repo view") echo owner/repo ;;
   "issue view")
@@ -31,8 +34,8 @@ case "$1 $2" in
     elif [[ " $* " == *" title "* ]]; then echo "Locate the phone"
     elif [[ " $* " == *" state "* ]]; then echo OPEN; fi ;;
   "issue comment") cat >>"$GHLOG" ;;
-  "issue create")
-    n=$(( $(cat "$GHLOG.n" 2>/dev/null || echo 20) + 1 )); echo $n >"$GHLOG.n"
+  "issue create") # the next of the fresh issues the test listed in $GHLOG.created, one per line
+    n=$(head -1 "$GHLOG.created"); sed -i 1d "$GHLOG.created"
     while [ $# -gt 0 ]; do [ "$1" = --body ] && printf '%s\n' "$2" >"$GHLOG.body$n"; shift; done
     echo "https://github.com/owner/repo/issues/$n" ;;
   "pr list") ;;
@@ -40,7 +43,7 @@ case "$1 $2" in
   "pr view") if [ -e "$GHLOG.merged" ]; then echo MERGED; else echo OPEN; fi ;;
   "pr checks") echo '[]' ;;
   "pr merge") touch "$GHLOG.merged" ;;
-  "api repos/owner/repo/issues/7/sub_issues?per_page=100") cat "$GHLOG.siblings" 2>/dev/null || echo '[]' ;;
+  "api repos/owner/repo/issues/$(cat "$GHLOG.parent" 2>/dev/null)/sub_issues?per_page=100") cat "$GHLOG.siblings" 2>/dev/null || echo '[]' ;;
   "api repos/{owner}/{repo}/issues/"*) case $2 in */parent|*/sub_issues) ;; *) echo 900 ;; esac ;;
 esac
 exit 0
@@ -109,15 +112,15 @@ EOF
 G add -A; G commit -q -m factory; G push -q origin main
 BASE=$(git rev-parse HEAD)
 
-reset() { # reset <mode> [issue]: a fresh origin state and logs
+reset() { # reset <mode> <issue>: a fresh origin state and logs, the fake GitHub showing <issue> as a parent change
   cd "$R"; git checkout -q -f main; git reset -q --hard "$BASE"; git clean -qfdx -e .factory
   G push -q -f origin main
   # shellcheck disable=SC2046
   git push -q origin --delete $(git ls-remote --heads origin 'ai-dev/*' | sed 's#.*refs/heads/##') 2>/dev/null || true
   git fetch -q --prune origin
-  rm -f "$GHLOG"*; : >"$GHLOG"; echo "$1" >"$GHLOG.mode"; echo "${2:-7}" >"$GHLOG.issue"
+  rm -f "$GHLOG"*; : >"$GHLOG"; echo "$1" >"$GHLOG.mode"; echo "$2" >"$GHLOG.issue"; echo "$2" >"$GHLOG.parent"
 }
-run() { FACTORY_LOG_DIR=$WORK/logs FACTORY_SECURITY=0 .factory/core/bin/factory run "$1" >"$WORK/run.log" 2>&1; }
+run_issue() { FACTORY_LOG_DIR=$WORK/logs FACTORY_SECURITY=0 .factory/core/bin/factory run "$1" >"$WORK/run.log" 2>&1; }
 state() { local c; git fetch -q origin; c=$(git log --all -1 --format=%H -- "docs/changes/*issue-$1-*/state.json"); git show "$c:$(git ls-tree -r --name-only "$c" | grep -m1 "issue-$1-.*/state.json")"; }
 export -f state
 
@@ -129,9 +132,10 @@ check "a component without its function is an error" bash -c "cd '$R' && source 
 check "skipping techspec is refused" bash -c "cd '$R' && echo 'FACTORY_SKIP_STAGES=techspec' >>.factory/config.sh && source .factory/core/bin/lib.sh && FACTORY_BIN=.factory/core/bin; ! (load_config) 2>/dev/null; git checkout -q .factory/config.sh"
 
 echo "a change confined to one component"
-reset single
-if run 7; then ok "the run ends without error"; else ko "the run ends without error"; tail -30 "$WORK/run.log"; fi
-check "it is bound to server" bash -c "state 7 | jq -e '.components == [\"server\"] and .stage == \"done\"'"
+ISSUE_SINGLE=$(fresh_issue)
+reset single "$ISSUE_SINGLE"
+if run_issue "$ISSUE_SINGLE"; then ok "the run ends without error"; else ko "the run ends without error"; tail -30 "$WORK/run.log"; fi
+check "it is bound to server" bash -c "state $ISSUE_SINGLE | jq -e '.components == [\"server\"] and .stage == \"done\"'"
 check "no split" bash -c "! grep -q 'specification and contract' '$GHLOG'"
 check "only the server suite ran" bash -c "grep -qx server '$GHLOG.suites' && ! grep -qx app '$GHLOG.suites'"
 check "the developer may edit server/ only" bash -c "grep -- '## Developer' '$GHLOG.claude' | grep -q 'Edit(server/\*\*)' && ! grep -- '## Developer' '$GHLOG.claude' | grep -q 'Edit(app/'"
@@ -141,46 +145,53 @@ check "the server tests were locked" bash -c "git log --all -p | grep -q '^+.*se
 check "no verify stage, with a log line" grep -q 'component server has no project_start; no live verify stage' "$WORK/run.log"
 
 echo "a change across components without a contract"
-reset split; touch "$GHLOG.nocontract"
-run 7 || true
+ISSUE_NOCONTRACT=$(fresh_issue)
+reset split "$ISSUE_NOCONTRACT"; touch "$GHLOG.nocontract"
+run_issue "$ISSUE_NOCONTRACT" || true
 check "the techspec gate asks for a contract" grep -q 'writes no contract' "$GHLOG"
 
 echo "a contract with open points"
-reset split-open
-run 7 || true
+ISSUE_OPEN=$(fresh_issue)
+reset split-open "$ISSUE_OPEN"
+run_issue "$ISSUE_OPEN" || true
 check "the techspec gate rejects it" grep -q 'the contract has open points' "$GHLOG"
 
 echo "a change across components with a complete contract"
-reset split
-if run 7; then ok "the run ends without error"; else ko "the run ends without error"; tail -30 "$WORK/run.log"; fi
+ISSUE_SPLIT=$(fresh_issue)
+# The sub-issues the factory opens get fresh issues too, in this order: the server's, the app's, and one that must stay unused.
+SUB_SERVER=$(fresh_issue) SUB_APP=$(fresh_issue) SUB_EXTRA=$(fresh_issue)
+reset split "$ISSUE_SPLIT"; printf '%s\n' "$SUB_SERVER" "$SUB_APP" "$SUB_EXTRA" >"$GHLOG.created"
+if run_issue "$ISSUE_SPLIT"; then ok "the run ends without error"; else ko "the run ends without error"; tail -30 "$WORK/run.log"; fi
 check "the specification and contract PR is merged" bash -c "grep -q 'pr create .*specification and contract' '$GHLOG' && [ -e '$GHLOG.merged' ]"
-check "one sub-issue per component" bash -c "[ -s '$GHLOG.body21' ] && [ -s '$GHLOG.body22' ] && [ ! -e '$GHLOG.body23' ]"
-check "each one names its component and the contract" bash -c "grep -q '\"component\":\"server\"' '$GHLOG.body21' && grep -q '\"component\":\"app\"' '$GHLOG.body22' && grep -q 'contract.md' '$GHLOG.body21'"
-check "and waits, unblocked and unlabelled, for the supervisor's queue or a dispatch" bash -c "! grep -qE 'issue edit (21|22) .*--add-label' '$GHLOG' && ! grep -qi 'blocked by' '$GHLOG.body21'"
+check "one sub-issue per component" bash -c "[ -s '$GHLOG.body$SUB_SERVER' ] && [ -s '$GHLOG.body$SUB_APP' ] && [ ! -e '$GHLOG.body$SUB_EXTRA' ]"
+check "each one names its component and the contract" bash -c "grep -q '\"component\":\"server\"' '$GHLOG.body$SUB_SERVER' && grep -q '\"component\":\"app\"' '$GHLOG.body$SUB_APP' && grep -q 'contract.md' '$GHLOG.body$SUB_SERVER'"
+check "and waits, unblocked and unlabelled, for the supervisor's queue or a dispatch" bash -c "! grep -qE 'issue edit ($SUB_SERVER|$SUB_APP) .*--add-label' '$GHLOG' && ! grep -qi 'blocked by' '$GHLOG.body$SUB_SERVER'"
 check "no code was written" bash -c "! grep -q 'Developer' '$GHLOG.claude'"
-check "the parent is left for its components" bash -c "state 7 | jq -e '.stage == \"done\" and .subs.server == 21'"
-cp "$GHLOG.body21" "$WORK/sub-server.md"; cp "$GHLOG.body22" "$WORK/sub-app.md"
+check "the parent is left for its components" bash -c "state $ISSUE_SPLIT | jq -e '.stage == \"done\" and .subs.server == $SUB_SERVER'"
+cp "$GHLOG.body$SUB_SERVER" "$WORK/sub-server.md"; cp "$GHLOG.body$SUB_APP" "$WORK/sub-app.md"
 SPLIT_BASE=$(git ls-remote origin main | cut -f1)
 
 echo "a component's sub-issue"
 git fetch -q origin; git checkout -q -f main; git reset -q --hard origin/main
-rm -f "$GHLOG"*; : >"$GHLOG"; echo sneaky >"$GHLOG.mode"; echo 21 >"$GHLOG.issue"; cp "$WORK/sub-server.md" "$GHLOG.subbody"
-echo '[{"number":21,"state":"open"},{"number":22,"state":"closed"}]' >"$GHLOG.siblings"
-if run 21; then ok "the run ends without error"; else ko "the run ends without error"; tail -30 "$WORK/run.log"; fi
+rm -f "$GHLOG"*; : >"$GHLOG"; echo sneaky >"$GHLOG.mode"; echo "$SUB_SERVER" >"$GHLOG.issue"; cp "$WORK/sub-server.md" "$GHLOG.subbody"
+echo "$ISSUE_SPLIT" >"$GHLOG.parent"
+echo "[{\"number\":$SUB_SERVER,\"state\":\"open\"},{\"number\":$SUB_APP,\"state\":\"closed\"}]" >"$GHLOG.siblings"
+if run_issue "$SUB_SERVER"; then ok "the run ends without error"; else ko "the run ends without error"; tail -30 "$WORK/run.log"; fi
 check "it starts at the test cases" bash -c "! grep -q 'Functional specifier\|Technical specifier' '$GHLOG.claude'"
 check "with contract tests" bash -c "git log --all -p | grep -q '^+| TC-002 | contract'"
 check "only the server suite ran" bash -c "grep -qx server '$GHLOG.suites' && ! grep -qx app '$GHLOG.suites'"
 check "the contract is read-only for it" bash -c "grep -- '## Developer' '$GHLOG.claude' | grep -q 'disallowedTools .*Edit(docs/specifications/locate/contract.md)'"
 check "and its edit was put back" bash -c "[ \"\$(git show origin/main:docs/specifications/locate/contract.md)\" = \"\$(git show $SPLIT_BASE:docs/specifications/locate/contract.md)\" ]"
-check "the last component merged closes the parent" grep -q '^gh issue close 7' "$GHLOG"
+check "the last component merged closes the parent" grep -qE "^gh issue close $ISSUE_SPLIT( |$)" "$GHLOG"
 
 echo "a component that finds a gap in the contract"
 git checkout -q -f main; git reset -q --hard origin/main
-git push -q origin --delete ai-dev/issue-22 2>/dev/null || true
-rm -f "$GHLOG"*; : >"$GHLOG"; echo gap >"$GHLOG.mode"; echo 22 >"$GHLOG.issue"; cp "$WORK/sub-app.md" "$GHLOG.subbody"
-run 22 || true
+git push -q origin --delete "ai-dev/issue-$SUB_APP" 2>/dev/null || true
+rm -f "$GHLOG"*; : >"$GHLOG"; echo gap >"$GHLOG.mode"; echo "$SUB_APP" >"$GHLOG.issue"; cp "$WORK/sub-app.md" "$GHLOG.subbody"
+echo "$ISSUE_SPLIT" >"$GHLOG.parent"
+run_issue "$SUB_APP" || true
 check "the run stops as contract" grep -q '"reason":"contract"' "$GHLOG"
-check "and reports it on the parent" grep -q '^gh issue comment 7' "$GHLOG"
+check "and reports it on the parent" grep -qE "^gh issue comment $ISSUE_SPLIT( |$)" "$GHLOG"
 
 printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
 [ "$FAILS" -eq 0 ]

@@ -1,11 +1,5 @@
 # Changelog
 
-## 1.3.2 — 2026-12-22
-
-### Changes
-
-- Every offline test of the factory runs on its own fresh fake issue (`fresh_issue` in `tests/fresh-issue.sh`, unique across a suite run), so a test no longer fails because another one ran before it on the same issue; hand-picked issue numbers fail the offline tests (`tests/hand-picked-issues.sh` names the file and line) (#128, part of #127). Tests and documentation only.
-
 ## 1.3.1 — 2026-12-21
 
 ### Changes
