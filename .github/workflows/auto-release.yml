@@ -1,15 +1,20 @@
-# Automatic release: when a merge into main raises core/VERSION (every factory change does, see
-# .factory/local/prompts/implement.md), run the behavioural evaluations (see the Evaluations step) and, only if they
-# pass, push the tag vX.Y.Z.
-# The tag starts release.yml, which runs the offline tests and publishes the release (docs/RELEASING.md).
-# The tag is pushed with FACTORY_TOKEN: a tag pushed with the workflow's GITHUB_TOKEN would not start release.yml.
-# A failed or skipped run releases nothing; run it again from the Actions tab (workflow_dispatch) on that commit.
+# Daily release (docs/RELEASING.md): every change merged into main leaves a changelog fragment,
+# changelog.d/<issue>.md, instead of raising core/VERSION. Once a day this workflow turns the pending fragments into
+# one release: tools/release.sh computes the version (core/VERSION raised by the largest step of the fragments), the
+# offline tests and the behavioural evaluations run on main, and only if they pass it commits the CHANGELOG.md entry,
+# core/VERSION and the removal of the fragments to main, and pushes the tag vX.Y.Z.
+# The tag starts release.yml, which runs the offline tests and publishes the release.
+# The commit and the tag are pushed with FACTORY_TOKEN: a tag pushed with the workflow's GITHUB_TOKEN would not start
+# release.yml. A failed or skipped run releases nothing and changes nothing: the fragments wait for the next day, or
+# run it again from the Actions tab (workflow_dispatch), for example once a usage limit resets.
 name: auto-release
 on:
-  push:
-    branches: [main]
-    paths: ['core/VERSION']
+  schedule:
+    - cron: '23 3 * * *'
   workflow_dispatch:
+concurrency:
+  group: auto-release
+  cancel-in-progress: false
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -21,6 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: main
           fetch-depth: 0
           token: ${{ secrets.FACTORY_TOKEN }}
       - uses: actions/setup-node@v7
@@ -28,12 +34,19 @@ jobs:
       - name: Version
         id: version
         run: |
-          v=$(cat core/VERSION)
-          [[ $v =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::core/VERSION is '$v', not X.Y.Z"; exit 1; }
-          if git rev-parse -q --verify "refs/tags/v$v" >/dev/null; then
-            echo "::notice::v$v is already tagged: nothing to release"; echo "skip=1" >>"$GITHUB_OUTPUT"; exit 0
+          # Transition: a change developed before the daily release raised core/VERSION and wrote its CHANGELOG.md
+          # entry itself. While that version has no tag, release it as it is; the fragments wait for the next run.
+          cur=$(cat core/VERSION)
+          if ! git rev-parse -q --verify "refs/tags/v$cur" >/dev/null && grep -q "^## $cur " CHANGELOG.md; then
+            echo "core/VERSION $cur has its CHANGELOG.md entry but no tag: releasing it as it is"
+            { echo "version=$cur"; echo "legacy=1"; } >>"$GITHUB_OUTPUT"; exit 0
           fi
-          grep -q "^## $v " CHANGELOG.md || { echo "::error::CHANGELOG.md has no entry for $v"; exit 1; }
+          v=$(tools/release.sh next) || { echo "::error::a changelog fragment is malformed (see above): nothing released"; exit 1; }
+          if [ -z "$v" ]; then
+            echo "::notice::no changelog fragment in changelog.d/: nothing to release"; echo "skip=1" >>"$GITHUB_OUTPUT"; exit 0
+          fi
+          ! git rev-parse -q --verify "refs/tags/v$v" >/dev/null || { echo "::error::v$v is already tagged"; exit 1; }
+          echo "Pending: $(ls changelog.d | grep -vx README.md | tr '\n' ' ')→ v$v"
           echo "version=$v" >>"$GITHUB_OUTPUT"
       - name: Tools
         if: steps.version.outputs.skip != '1'
@@ -52,7 +65,7 @@ jobs:
         if: steps.version.outputs.skip != '1'
         env: {V: '${{ steps.version.outputs.version }}'}
         run: |
-          prev=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' "$GITHUB_SHA^" 2>/dev/null || true)
+          prev=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' HEAD 2>/dev/null || true)
           sel=()
           if [ -n "$prev" ] && [ "$(cut -d. -f1-2 <<<"${prev#v}")" = "$(cut -d. -f1-2 <<<"$V")" ]; then
             echo "Patch release: the scenarios covering what changed since $prev"; sel=(--changed "$prev")
@@ -68,14 +81,23 @@ jobs:
           rc=0; evals/run.sh --runs 5 --jobs 6 "${below[@]}" || rc=$?
           [ "$rc" -ne 2 ] || { echo "::error::an agent could not run (usage limit or CLI): nothing released; run this workflow again later"; exit 1; }
           [ "$rc" -eq 0 ] || { echo "::error::a scenario is still below its bar after 5 more runs: v$V is not released"; exit 1; }
-      - name: Tag
+      # The release commit holds only CHANGELOG.md, core/VERSION and the removed fragments, on top of the commit the
+      # tests and evaluations ran on. When main moved meanwhile, the push is refused and nothing is released: the next
+      # run tests the new main.
+      - name: Release
         if: steps.version.outputs.skip != '1'
+        env: {V: '${{ steps.version.outputs.version }}', LEGACY: '${{ steps.version.outputs.legacy }}'}
         run: |
-          v=${{ steps.version.outputs.version }}
           git config user.name "${FACTORY_GIT_NAME:-agent-factory}"
           git config user.email "${FACTORY_GIT_EMAIL:-agent-factory@users.noreply.github.com}"
-          git tag -a "v$v" -m "v$v" "$GITHUB_SHA"
-          git push origin "v$v"
+          if [ "$LEGACY" != 1 ]; then
+            tools/release.sh apply "$V" "$(date -u +%F)"
+            git add -A CHANGELOG.md core/VERSION changelog.d
+            git commit -q -m "release: v$V"
+            git push origin HEAD:main || { echo "::error::main moved during the release: v$V is not released; run this workflow again"; exit 1; }
+          fi
+          git tag -a "v$V" -m "v$V"
+          git push origin "v$V"
       - name: Results
         if: always()
         uses: actions/upload-artifact@v7

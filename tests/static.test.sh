@@ -529,7 +529,7 @@ expect "#94 TC-026 UPDATING.md explains the migration to 1.2 with its by-hand gh
 # already used above: each name here starts with "#154". The checks and the player are in tests/interview.test.sh.
 echo "the interview evaluation (#154)"
 p=""
-grep -E '^for t in ' tests/run.sh | grep -qF 'tests/interview.test.sh' || p+="tests/run.sh does not run tests/interview.test.sh"$'\n'
+grep -E '^for t in ' tests/run.sh | grep -qE 'tests/(\*|interview)\.test\.sh' || p+="tests/run.sh does not run tests/interview.test.sh"$'\n'
 expect "#154 TC-012 tests/run.sh runs the offline tests of the interview, tests/interview.test.sh" "$p"
 
 ISCEN=evals/scenarios/skill-request-interview/scenario.sh
@@ -641,7 +641,7 @@ done
 expect "#186 TC-005 the files the TC-006 row names exist" "$p"
 
 p=""
-grep -E '^for t in ' tests/run.sh | grep -qF 'tests/static.test.sh' || p+="tests/run.sh does not run tests/static.test.sh"$'\n'
+grep -E '^for t in ' tests/run.sh | grep -qE 'tests/(\*|static)\.test\.sh' || p+="tests/run.sh does not run tests/static.test.sh"$'\n'
 # The #186 checks read files only: no model process between the section marker above and this case.
 own=$(awk '/^echo "the guard of the one-question rule in request-preparation \(#186\)"/ {on = 1} on; /^expect "#186 TC-006 / {exit}' tests/static.test.sh)
 ! grep -qE '(^|[;&|(` ])(claude|evals/run\.sh)( |$)' <<<"$own" || p+="the #186 checks start a model process"$'\n'
@@ -701,6 +701,13 @@ fi
 blocks=$(awk '/^```/ {inb = !inb; if (!inb) {if (b ~ /❓/) n++; b = ""}; next} inb {b = b $0 "\n"} END {print n + 0}' "$SKILL")
 [ "$blocks" = 1 ] || p+="$SKILL has $blocks message blocks with a ❓, not exactly one"$'\n'
 expect "#192 TC-004 the skill has one closing-confirmation paragraph (❓ Shared understanding with its ➡️, no ➡️ without ❓) and one message block" "$p"
+
+# tests/run.sh runs every test file by its glob, so a change that adds one never edits the locked runner, and
+# changes developed in parallel do not conflict over its list.
+echo "the offline test runner"
+p=""
+[ "$(grep -cE '^for t in tests/\*\.test\.sh; do$' tests/run.sh)" = 1 ] || p+="tests/run.sh does not loop over tests/*.test.sh"$'\n'
+expect "tests/run.sh runs every tests/*.test.sh, with no list to edit" "$p"
 
 echo "evaluation fixtures (no agent)"
 out=$(evals/run.sh --setup-only 2>&1); rc=$?

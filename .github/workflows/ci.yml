@@ -14,6 +14,6 @@ jobs:
       - name: Tools
         run: sudo apt-get update -q && sudo apt-get install -y -q jq shellcheck
       - name: Shellcheck
-        run: shellcheck -x -S warning install.sh core/bin/*.sh core/bin/factory tests/*.sh evals/*.sh evals/scenarios/*/scenario.sh
+        run: shellcheck -x -S warning install.sh tools/release.sh core/bin/*.sh core/bin/factory tests/*.sh evals/*.sh evals/scenarios/*/scenario.sh
       - name: Tests
         run: tests/run.sh
