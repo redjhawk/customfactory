@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.2 — 2026-12-22
+
+### Changes
+
+- The changelog checks of the offline tests read the section of their own version, so adding a release section never breaks the test of an earlier change. The offline tests (`tests/changelog-guard.sh`, run by `tests/run.sh`) refuse a changelog check that reads the topmost section by position, naming its file and line. Tests only.
+
 ## 1.3.1 — 2026-12-21
 
 ### Changes
