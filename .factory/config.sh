@@ -11,7 +11,7 @@ FACTORY_DOCS=docs                   # specifications/, use-cases/, changes/, adr
 # FACTORY_API_CONTRACT=API.md       # a canonical API contract file the spec stages keep current (optional)
 
 # ---- the project, as the agents see it ----
-FACTORY_STACK="The agent factory itself: bash 4 scripts (core/bin, install.sh, tools), a Node 22 supervisor (core/bin/supervisor.mjs), Markdown stage prompts (core/prompts) and skills (skills/), offline tests in tests/ (bash + node --test), behavioural evals in evals/. Released as vX.Y.Z from core/VERSION and CHANGELOG.md."
+FACTORY_STACK="The agent factory itself: bash 4 scripts (core/bin, install.sh, tools), a Node 22 supervisor (core/bin/supervisor.mjs), Markdown stage prompts (core/prompts) and skills (skills/), offline tests in tests/ (bash + node --test), behavioural evals in evals/. Released once a day as vX.Y.Z from the changelog fragments of changelog.d/ (docs/RELEASING.md)."
 FACTORY_TEST_HINT="tests/run.sh (all offline tests); bash tests/<name>.test.sh for one file; node --test tests/*.test.mjs"
 FACTORY_REQUIRED_TOOLS=(bash git jq node sha256sum)  # checked before a run
 
@@ -20,7 +20,7 @@ FACTORY_REQUIRED_TOOLS=(bash git jq node sha256sum)  # checked before a run
 FACTORY_SKILL_DIRS=".agents/skills .claude/skills"
 
 # Paths the test author and the developer may edit (Claude Code Edit globs). Sensitive paths are refused.
-FACTORY_CODE_PATHS=("core/**" "skills/**" "templates/**" "tools/**" "tests/**" "evals/**" "examples/**" "install.sh" "CHANGELOG.md" "README.md" "docs/*.md")
+FACTORY_CODE_PATHS=("core/**" "skills/**" "templates/**" "tools/**" "tests/**" "evals/**" "examples/**" "install.sh" "changelog.d/*.md" "README.md" "docs/*.md")
 # Commands they may run (Claude Code Bash rules). Nothing else runs.
 FACTORY_CODE_COMMANDS=("Bash(tests/run.sh)" "Bash(bash tests/*)" "Bash(node --test:*)" "Bash(bash -n:*)" "Bash(shellcheck:*)" "Bash(evals/run.sh --setup-only:*)")
 # Test files (extended regex): locked after the TDD red gate.
