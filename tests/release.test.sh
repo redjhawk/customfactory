@@ -160,5 +160,11 @@ grep -qE '^\s*- cron:' "$ROOT/.github/workflows/auto-release.yml" || p+="auto-re
 grep -q "paths: \['core/VERSION'\]" "$ROOT/.github/workflows/auto-release.yml" && p+="auto-release.yml still runs on a push of core/VERSION"$'\n'
 expect "the prompts, RELEASING.md and auto-release.yml describe the daily release" "$p"
 
+p=""
+paths=$(grep -E '^FACTORY_CODE_PATHS=' "$ROOT/.factory/config.sh")
+grep -qF '"changelog.d/*.md"' <<<"$paths" || p+="the code stages cannot write changelog.d/*.md: $paths"$'\n'
+grep -qF '"CHANGELOG.md"' <<<"$paths" && p+="the code stages may still write CHANGELOG.md: $paths"$'\n'
+expect "the code stages may write their fragment in changelog.d/ and no longer CHANGELOG.md" "$p"
+
 printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
 [ "$FAILS" -eq 0 ]
