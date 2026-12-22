@@ -15,14 +15,15 @@ fi
 # fresh_issue: prints a positive whole number that no other request of this suite run got
 fresh_issue() {
   local dir=$FACTORY_TEST_ISSUES claims n
-  [ -d "$dir" ] && [ -w "$dir" ] || { echo "fresh_issue: cannot claim an issue in '$dir'" >&2; return 1; }
+  local refused="fresh_issue: cannot claim an issue in '$dir'"
+  [ -d "$dir" ] && [ -w "$dir" ] || { echo "$refused" >&2; return 1; }
   # Start above the claims already made, so a request does not try every number taken before it.
   claims=("$dir"/*)
   n=${#claims[@]}
   [ -e "${claims[0]}" ] || n=0
   n=$((1000 + n))
   until (set -C; : >"$dir/$n") 2>/dev/null; do
-    [ -w "$dir" ] || { echo "fresh_issue: cannot claim an issue in '$dir'" >&2; return 1; }
+    [ -w "$dir" ] || { echo "$refused" >&2; return 1; }
     n=$((n + 1))
   done
   echo "$n"
