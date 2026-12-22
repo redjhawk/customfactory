@@ -16,7 +16,9 @@ if [ -n "$SHELLCHECK" ]; then
 else
   echo "== shellcheck: not installed, skipped (CI runs it)"
 fi
-for t in tests/static.test.sh tests/interview.test.sh tests/install.test.sh tests/gates.test.sh tests/classify-check.test.sh tests/checks.test.sh tests/e2e.test.sh tests/tickets.test.sh tests/components.test.sh tests/placeholders.test.sh tests/setup.test.sh tests/log-groups.test.sh tests/progress-comment.test.sh tests/run-summary.test.sh tests/folder-rules.test.sh tests/supervisor-priority.test.sh tests/testing-rules.test.sh tests/ai-requests.test.sh tests/launch-without-label.test.sh tests/priority-migration.test.sh tests/priority-migration-docs.test.sh tests/priority-migration-traceability.test.sh tests/priority-migration-label-definitions.test.sh; do
+for t in tests/static.test.sh tests/interview.test.sh tests/install.test.sh tests/gates.test.sh tests/classify-check.test.sh tests/checks.test.sh tests/e2e.test.sh tests/tickets.test.sh tests/components.test.sh tests/placeholders.test.sh tests/setup.test.sh tests/log-groups.test.sh tests/progress-comment.test.sh tests/run-summary.test.sh tests/folder-rules.test.sh tests/supervisor-priority.test.sh tests/testing-rules.test.sh tests/ai-requests.test.sh tests/launch-without-label.test.sh tests/priority-migration.test.sh tests/priority-migration-docs.test.sh tests/priority-migration-traceability.test.sh tests/priority-migration-label-definitions.test.sh tests/changelog-checks.test.sh; do
+  # changelog-checks.test.sh runs this script on copies of the repository with FACTORY_NESTED_RUN=1: not again there.
+  [ "$t" != tests/changelog-checks.test.sh ] || [ "${FACTORY_NESTED_RUN:-}" != 1 ] || continue
   echo "== $t"; bash "$t" </dev/null || rc=1
 done
 echo "== supervisor"; node --test tests/*.test.mjs || rc=1
