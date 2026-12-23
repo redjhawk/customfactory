@@ -226,11 +226,15 @@ function cutByLimit(run) {
   return Number.isFinite(run.jobMinutes) && Number.isFinite(run.jobLimitMinutes) && run.jobMinutes >= run.jobLimitMinutes;
 }
 
-/** How long a run's job ran, in minutes: the longest of its jobs with both timestamps; undefined when none has. */
+/**
+ * How long a run's job ran, in minutes: the longest of its jobs with both timestamps; undefined when none has.
+ * gh writes an unset time as `0001-01-01T00:00:00Z`: a time not after the epoch, or an end before the start, is unknown.
+ */
 export function jobMinutes(jobs) {
   const minutes = (jobs ?? [])
-    .map((j) => (Date.parse(j.completedAt) - Date.parse(j.startedAt)) / MINUTE)
-    .filter(Number.isFinite);
+    .map((j) => [Date.parse(j.startedAt), Date.parse(j.completedAt)])
+    .filter(([start, end]) => start > 0 && end >= start)
+    .map(([start, end]) => (end - start) / MINUTE);
   return minutes.length ? Math.max(...minutes) : undefined;
 }
 
