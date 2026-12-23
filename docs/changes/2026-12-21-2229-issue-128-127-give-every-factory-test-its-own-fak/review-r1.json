@@ -1,0 +1,26 @@
+[
+  {
+    "file": "tests/hand-picked-issues.sh",
+    "line": 9,
+    "category": "spec",
+    "body": "FR-TESTISSUE-005 says: \"Every test in `tests/` that runs the factory on an issue takes that issue from the helpers; no test file gives a literal number as the issue of a factory run.\" The issue says: \"Every existing test uses it instead of a hand-picked number.\" FR-TESTISSUE-007 also refuses \"a call to a test helper that runs the factory with a literal number as its issue\". Two test files still run the factory on hand-picked issues through helpers that the guard does not know. In `tests/components.test.sh`, `run() { ... .factory/core/bin/factory run \"$1\" ... }` (line 120) is called as `run 7` (lines 133, 145, 150, 155), `run 21` (169) and `run 22` (181). In `tests/ai-requests.test.sh`, `full_run() { ... .factory/core/bin/factory run \"$1\" ... }` (lines 774-780) is called as `full_run 140`, `144` (twice), `145`, `146`, `147` and `148` (lines 783-1163). `tests/launch-without-label.test.sh` also defines a `factory_run` helper (line 131). `HELPERS='run_factory|start'` covers none of these three, so the guard passes on `tests/` (TC-008 is green) while FR-TESTISSUE-005 is not met. A new `full_run 70` or `factory_run 70` would also pass the guard, which breaks FR-TESTISSUE-007. The technical specification listed only six files, but the functional requirement covers every test. Suggested fix: migrate `components.test.sh` and `ai-requests.test.sh` to `ISSUE=$(fresh_issue)`, keeping their checks and check counts. Add `full_run` and `factory_run` to `HELPERS`. For `components.test.sh`, rename its `run` helper (for example to `run_issue`) and add that name, because a bare `run` would match prose such as `run 1001`. Add TC-012 cases for each added helper.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "tests/log-groups.test.sh",
+    "line": 270,
+    "category": "readability",
+    "body": "Mysterious name left over from the hand-picked numbers: RC66/RC67 were named after issues 66/67, which no longer exist (the issues are now ISSUE_GHA/ISSUE_LOCAL). Rename to RC_GHA and RC_LOCAL (lines 270, 271, 281, 287) so the names do not lie.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "tests/fresh-issue.sh",
+    "line": 23,
+    "category": "nit",
+    "body": "Duplicated code: the check `[ -w \"$dir\" ] || { echo \"fresh_issue: cannot claim an issue in '$dir'\" >&2; return 1; }` is written twice (line 20 and here). Extract a tiny helper or compute the message once to keep a single failure path.",
+    "axis": "standards",
+    "id": "R1-03"
+  }
+]

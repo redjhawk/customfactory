@@ -18,6 +18,8 @@ add() { local o; o=$("$@"); [ -z "$o" ] || p+="$o"$'\n'; }
 
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
+# shellcheck source=tests/fresh-issue.sh
+source "$ROOT/tests/fresh-issue.sh"
 BIN=$TMP/bin
 mkdir -p "$BIN"
 TAB=$'\t'
@@ -779,22 +781,23 @@ full_run() { # full_run <issue>: the factory takes the issue until it stops
   (cd "$RUN" && git reset -q --hard && git clean -fdq && git switch -q main) >/dev/null 2>&1
 }
 new_github
-gh_issue 140 type:use-case OPEN null 'Add items to the cart' 'As a shopper I want to add items.'
-full_run 140
+ISSUE_FULL=$(fresh_issue)
+gh_issue "$ISSUE_FULL" type:use-case OPEN null 'Add items to the cart' 'As a shopper I want to add items.'
+full_run "$ISSUE_FULL"
 AI=$(ai_requests)
 BUG=$(jq -r '[.[] | select(.labels | index("base-bug")) | .number][0] // empty' "$GH/issues.json")
-waits_on() { # waits_on [issue]: the last stop marker on the issue (#140 by default)
-  jq -r --argjson n "${1:-140}" '.[] | select(.number == $n) | .comments[] | .body' "$GH/issues.json" | sed -nE 's/.*<!-- factory-stop (\{.*\}) -->.*/\1/p' | tail -1
+waits_on() { # waits_on [issue]: the last stop marker on the issue (the full run's issue by default)
+  jq -r --argjson n "${1:-$ISSUE_FULL}" '.[] | select(.number == $n) | .comments[] | .body' "$GH/issues.json" | sed -nE 's/.*<!-- factory-stop (\{.*\}) -->.*/\1/p' | tail -1
 }
 full_problems() {
   [ -n "$AI" ] || { echo "no AI request was opened; the run said:"; tail -8 "$GH/run.log"; return; }
   [ "$(labels_of "$AI")" = "priority:must,type:ai-request" ] || echo "AI request #$AI is labelled $(labels_of "$AI")"
   [ -n "$BUG" ] && [ "$(parent_of "$BUG")" = "$AI" ] || echo "the base bug (#${BUG:-none}) is not a sub-issue of AI request #$AI"
-  [ "$(waits_on | jq -r '"\(.reason) \(.waiting_on)"' 2>/dev/null)" = "base-bug $BUG" ] || echo "#140 does not wait for #$BUG: $(waits_on)"
+  [ "$(waits_on | jq -r '"\(.reason) \(.waiting_on)"' 2>/dev/null)" = "base-bug $BUG" ] || echo "#$ISSUE_FULL does not wait for #$BUG: $(waits_on)"
 }
 p=""
 add full_problems
-expect "TC-019 a run of #140 on a failing base branch opens an AI request must holding the base bug, and #140 waits for the base bug" "$p"
+expect "TC-019 a run of #$ISSUE_FULL on a failing base branch opens an AI request must holding the base bug, and #$ISSUE_FULL waits for the base bug" "$p"
 MAX=2 pass
 p=""
 add pass_ok
@@ -1071,7 +1074,7 @@ add stopped_waiting_on 201
 expect "#143 TC-008 with no open base bug and no empty AI request, a new AI request #200 holds the new base bug #201" "$p"
 
 echo "#144: a base bug is linked to its AI request before the run can stop"
-# Full runs of changes #144 to #148 (each its own branch), on the failing base branch of the full run above.
+# Full runs of changes on fresh issues (each its own branch), on the failing base branch of the full run above.
 base_bugs() { jq -r '[.[] | select(.labels | index("base-bug")) | .number] | join(" ")' "$GH/issues.json"; }
 first_call() { grep -nE -- "$1" "$GH/calls" | head -1 | cut -d: -f1; } # first_call <regex>: its line in the calls
 run_failed() { [ "$(cat "$GH/rc")" != 0 ] || { echo "the run exited 0 although a write after the link was refused:"; tail -5 "$GH/run.log"; }; }
@@ -1100,13 +1103,14 @@ order_problems() {
 }
 
 new_github
-gh_issue 144 type:use-case OPEN null 'Add items to the cart' 'As a shopper I want to add items.'
+ISSUE_REFUSED=$(fresh_issue)
+gh_issue "$ISSUE_REFUSED" type:use-case OPEN null 'Add items to the cart' 'As a shopper I want to add items.'
 touch "$GH/refuse-writes-after-link"
-full_run 144
+full_run "$ISSUE_REFUSED"
 p=""
 add run_failed
-add is "the stop marker on #144" "$(waits_on 144)" ""
-expect "#144 TC-001 when the first write after the link is refused, the run of #144 exits non-zero without its waiting stop" "$p"
+add is "the stop marker on #$ISSUE_REFUSED" "$(waits_on "$ISSUE_REFUSED")" ""
+expect "#144 TC-001 when the first write after the link is refused, the run of #$ISSUE_REFUSED exits non-zero without its waiting stop" "$p"
 p=""
 add is "AI requests" "$(ai_requests)" "200"
 add is "base bugs" "$(base_bugs)" "201"
@@ -1115,60 +1119,64 @@ add is "parent of the base bug #201" "$(parent_of 201)" "200"
 expect "#144 TC-001 the stopped run already named base bug #201 in new AI request #200 and made it its sub-issue" "$p"
 
 rm -f "$GH/refuse-writes-after-link"
-full_run 144
+full_run "$ISSUE_REFUSED"
 p=""
 add run_ok
 add is "AI requests after the rerun" "$(ai_requests)" "200"
 add is "base bugs after the rerun" "$(base_bugs)" "201"
 add is "parent of the base bug #201" "$(parent_of 201)" "200"
-add is "the stop marker on #144" "$(waits_on 144 | jq -r '"\(.reason) \(.waiting_on)"' 2>/dev/null)" "base-bug 201"
-expect "#144 TC-004 the rerun opens no base bug and no AI request, #201 stays the sub-issue of #200 and #144 waits for it" "$p"
+add is "the stop marker on #$ISSUE_REFUSED" "$(waits_on "$ISSUE_REFUSED" | jq -r '"\(.reason) \(.waiting_on)"' 2>/dev/null)" "base-bug 201"
+expect "#144 TC-004 the rerun opens no base bug and no AI request, #201 stays the sub-issue of #200 and #$ISSUE_REFUSED waits for it" "$p"
 
 new_github
-gh_issue 145 type:use-case OPEN null 'Add items to the cart' 'As a shopper I want to add items.'
+ISSUE_REUSE=$(fresh_issue)
+gh_issue "$ISSUE_REUSE" type:use-case OPEN null 'Add items to the cart' 'As a shopper I want to add items.'
 empty_ai 150
 before_labels=$(labels_of 150)
 touch "$GH/refuse-writes-after-link"
-full_run 145
+full_run "$ISSUE_REUSE"
 p=""
 add run_failed
 add is "AI requests" "$(ai_requests)" "150"
 add has "the body of AI request #150" "$(body_of 150)" '^Work: #200$'
 add is "title of AI request #150" "$(title_of 150)" "$(title_of 200)"
-add is "title of the base bug #200" "$(title_of 200)" "Tests fail on main (blocks #145)"
+add is "title of the base bug #200" "$(title_of 200)" "Tests fail on main (blocks #$ISSUE_REUSE)"
 add is "parent of the base bug #200" "$(parent_of 200)" "150"
 add is "labels of AI request #150" "$(labels_of 150)" "$before_labels"
 expect "#144 TC-002 the stopped run reused empty AI request #150: no second one, #150 titled and naming base bug #200, its sub-issue, labels unchanged" "$p"
 
 new_github
-gh_issue 146 type:use-case OPEN null 'Add items to the cart' 'As a shopper I want to add items.'
-full_run 146
+ISSUE_NEW_AI=$(fresh_issue)
+gh_issue "$ISSUE_NEW_AI" type:use-case OPEN null 'Add items to the cart' 'As a shopper I want to add items.'
+full_run "$ISSUE_NEW_AI"
 p=""
 add run_ok
-add order_problems 200 201 146
-expect "#144 TC-003 with a new AI request #200, base bug #201 is created, then named and linked, with no write between, before the stop comment on #146" "$p"
+add order_problems 200 201 "$ISSUE_NEW_AI"
+expect "#144 TC-003 with a new AI request #200, base bug #201 is created, then named and linked, with no write between, before the stop comment on #$ISSUE_NEW_AI" "$p"
 
 new_github
-gh_issue 147 type:use-case OPEN null 'Add items to the cart' 'As a shopper I want to add items.'
+ISSUE_REUSED_AI=$(fresh_issue)
+gh_issue "$ISSUE_REUSED_AI" type:use-case OPEN null 'Add items to the cart' 'As a shopper I want to add items.'
 empty_ai 150
-full_run 147
+full_run "$ISSUE_REUSED_AI"
 p=""
 add run_ok
-add order_problems 150 200 147
-expect "#144 TC-003 with reused AI request #150, base bug #200 is created, then named and linked, with no write between, before the stop comment on #147" "$p"
+add order_problems 150 200 "$ISSUE_REUSED_AI"
+expect "#144 TC-003 with reused AI request #150, base bug #200 is created, then named and linked, with no write between, before the stop comment on #$ISSUE_REUSED_AI" "$p"
 
 new_github
-gh_issue 148 type:use-case OPEN null 'Add items to the cart' 'As a shopper I want to add items.'
+ISSUE_NO_LINK=$(fresh_issue)
+gh_issue "$ISSUE_NO_LINK" type:use-case OPEN null 'Add items to the cart' 'As a shopper I want to add items.'
 touch "$GH/refuse-link"
-full_run 148
+full_run "$ISSUE_NO_LINK"
 p=""
 add run_ok
 add has "the run's output" "$(cat "$GH/run.log")" 'could not make #201 a sub-issue of #200'
 add has "the body of the base bug #201" "$(body_of 201)" 'Part of #200\.'
 add is "parent of the base bug #201" "$(parent_of 201)" "-"
-add is "the stop marker on #148" "$(waits_on 148 | jq -r '"\(.reason) \(.waiting_on)"' 2>/dev/null)" "base-bug 201"
-add has "the labels of #148" "$(labels_of 148)" 'factory:waiting'
-expect "#144 TC-005 when the link is refused, the failure is logged, #201 says Part of #200 and the run of #148 still stops waiting for it" "$p"
+add is "the stop marker on #$ISSUE_NO_LINK" "$(waits_on "$ISSUE_NO_LINK" | jq -r '"\(.reason) \(.waiting_on)"' 2>/dev/null)" "base-bug 201"
+add has "the labels of #$ISSUE_NO_LINK" "$(labels_of "$ISSUE_NO_LINK")" 'factory:waiting'
+expect "#144 TC-005 when the link is refused, the failure is logged, #201 says Part of #200 and the run of #$ISSUE_NO_LINK still stops waiting for it" "$p"
 
 echo "#145: an AI request is created once, without its priority label only when the label is missing"
 ai_creates() { # the calls that create an AI request, one per line

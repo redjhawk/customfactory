@@ -1,0 +1,24 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": true,
+    "fix": "tests",
+    "reason": "Confirmed: tests/components.test.sh:120 defines run() that calls `factory run \"$1\"` and calls it as `run 7`/`run 22` (lines 145, 150, 181, and others), and tests/ai-requests.test.sh:777-1163 calls `full_run 140`…`full_run 148`. tests/hand-picked-issues.sh:9 has HELPERS='run_factory|start', so the guard misses them. FR-TESTISSUE-005 (every test takes its issue from the helpers) and FR-TESTISSUE-007 (helper calls with a literal number are refused) are not met. The migration touches locked test files (*.test.sh), so the test author must make the fix.",
+    "followup": "none",
+    "todo": "Migrate tests/components.test.sh (rename `run` to e.g. `run_issue`) and tests/ai-requests.test.sh (`full_run`) to `ISSUE=$(fresh_issue)`, keeping their checks. Add `full_run`, `factory_run` and the renamed helper to HELPERS in tests/hand-picked-issues.sh:9. Add TC-012 cases for each added helper."
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "followup": "note",
+    "reason": "Confirmed at tests/log-groups.test.sh:270-287: RC66/RC67 refer to issue numbers that no longer exist. This is a naming problem only and does not change behaviour.",
+    "todo": "Rename RC66/RC67 to RC_GHA/RC_LOCAL in tests/log-groups.test.sh (lines 270, 271, 281, 287)."
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "followup": "note",
+    "reason": "Confirmed: the same error message appears at tests/fresh-issue.sh:18 and :25. This is a small duplication with no behavioural effect.",
+    "todo": "In tests/fresh-issue.sh, keep a single failure path for the 'cannot claim an issue' message (lines 18 and 25), for example a local message variable or a small helper."
+  }
+]

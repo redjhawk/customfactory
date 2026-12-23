@@ -1,0 +1,18 @@
+[
+  {
+    "file": "tests/test-issues.test.sh",
+    "line": 362,
+    "category": "test",
+    "body": "R3-01 is only partly fixed. docs/specifications/test-issues/technical.md:50 says 'The check count of each changed file stays what it was (TC-010) ... the count of `ok`/`check` calls through the test's own summary line'. The new pins for the six other changed files count source lines that match `(check|expect|ok|ko) ` with grep, not the checks the file makes. That is a different quantity: the round-2 pins measured on main (commit f25e46d) were progress-comment 292, run-summary 105, launch-without-label 27, components 32, ai-requests 93, while the new literals are 223, 94, 24, 34 and 91. So 69 checks of progress-comment and 11 of run-summary are checks inside loops or helpers that no pin covers, and components has two matching lines that are not checks. A migration that shortens a loop's list, wraps a check in a branch that never runs, or comments a check out (`# check ...` still matches, because a space before the word is allowed) keeps every literal and passes. Before this change the run-time count of these files caught all three. This still weakens TC-010, and the owner's comment of 2026-12-22 forbids that. Suggested fix: pin the run-time counts from main (292/79/105/27/32/93) against each file's own summary line, without nesting the whole suite. For example, run only these six files once here (`bash tests/<f>.test.sh` with a fresh FACTORY_TEST_ISSUES) and compare `file_summary`-style output to `<n> passed, 0 failed`. Or have the outer tests/run.sh output feed the check.",
+    "axis": "spec",
+    "id": "R4-01"
+  },
+  {
+    "file": "tests/test-issues.test.sh",
+    "line": 362,
+    "category": "test",
+    "body": "factory-testing-rules: the new TC-010 pins verify through a side channel. `check_lines` greps the source text of six test files with a regex on the call-site spelling (check|expect|ok|ko followed by a space) instead of observing the checks they make. It breaks on a harmless rewrite, such as a helper renamed or a loop that makes the same checks, and it passes when a check is dropped but another line matches. The hard-coded numbers (223, 79, 94, 24, 34, 91) are also magic numbers that differ from the earlier run-time counts (292, 105, 27, 32, 93), so the 'what it was' meaning is lost. Suggested fix: keep the pin, but name the weakness in the test titles (they count call lines, not checks), or reuse the run-time `file_summary` counts from the outer suite run if the cost allows. Otherwise accept the narrower TC-010 and update technical.md:50.",
+    "axis": "standards",
+    "id": "R4-02"
+  }
+]

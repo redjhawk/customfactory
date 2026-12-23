@@ -26,6 +26,14 @@ Specification: `docs/specifications/testing-rules/functional.md`
 - [UC-TESTRULES-003](testing-rules/UC-TESTRULES-003-evaluation-shows-the-rules-applied.md): the skill's evaluation shows a test author applying the rules (FR-TESTRULES-004 to 007)
 - [UC-TESTRULES-004](testing-rules/UC-TESTRULES-004-project-gets-the-updated-skill.md): a project gets the skill with both rules (FR-TESTRULES-008, 009)
 
+## Test issues
+
+Specification: `docs/specifications/test-issues/functional.md`
+
+- [UC-TESTISSUE-001](test-issues/UC-TESTISSUE-001-test-runs-on-its-own-fake-issue.md): a test runs on its own fake issue (FR-TESTISSUE-001 to 006)
+- [UC-TESTISSUE-002](test-issues/UC-TESTISSUE-002-hand-picked-issue-number-fails-the-offline-tests.md): a hand-picked issue number fails the offline tests (FR-TESTISSUE-007 to 009)
+- [UC-TESTISSUE-003](test-issues/UC-TESTISSUE-003-learn-how-to-get-a-fresh-issue-from-the-documentation.md): learn how to get a fresh issue from the documentation (FR-TESTISSUE-010, 011)
+
 ## Pull request checks
 
 Specification: `docs/specifications/pr-checks/functional.md`

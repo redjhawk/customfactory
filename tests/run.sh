@@ -5,6 +5,10 @@ set -uo pipefail
 # nor the event that started that run (FACTORY_EVENT) or a project's FACTORY_LABEL.
 unset -v FACTORY_HOME FACTORY_EVENT FACTORY_LABEL
 cd "$(dirname -- "$0")/.." || exit 1
+# The fresh fake issues of this run (tests/fresh-issue.sh): one directory shared by every test file, so no two get the same.
+FACTORY_TEST_ISSUES=$(mktemp -d)
+export FACTORY_TEST_ISSUES
+trap 'rm -rf "$FACTORY_TEST_ISSUES"' EXIT
 rc=0
 for f in install.sh tools/release.sh core/bin/*.sh core/bin/factory tests/*.sh evals/*.sh evals/scenarios/*/scenario.sh; do bash -n "$f" || { echo "syntax error: $f"; rc=1; }; done
 node --check core/bin/supervisor.mjs || rc=1
@@ -16,6 +20,8 @@ if [ -n "$SHELLCHECK" ]; then
 else
   echo "== shellcheck: not installed, skipped (CI runs it)"
 fi
+# A test file that writes a number as the issue of a factory run fails the suite, naming the file and line.
+echo "== hand-picked issues"; bash tests/hand-picked-issues.sh || rc=1
 # Every tests/*.test.sh runs: a change that adds a test file never edits this file, which is locked
 # (FACTORY_LOCKED_EXTRA) and would make parallel changes conflict.
 for t in tests/*.test.sh; do
