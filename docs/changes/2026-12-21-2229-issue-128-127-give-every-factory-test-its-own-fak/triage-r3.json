@@ -1,0 +1,9 @@
+[
+  {
+    "id": "R3-01",
+    "blocking": true,
+    "fix": "tests",
+    "reason": "Confirmed: docs/specifications/test-issues/technical.md:50 requires that 'the check count of each changed file stays what it was (TC-010)', and the PR changes eight test files (checks, e2e, launch-without-label, log-groups, progress-comment, run-summary, components, ai-requests). Commit b3f1dad replaced the round-2 loop that pinned all eight counts with pins for checks (130) and e2e (127) only, tests/test-issues.test.sh:357-359. A migration that drops checks from the other six files now passes every test. This weakens TC-010, and the owner's comment of 2026-12-22 forbids that.",
+    "followup": "none"
+  }
+]
