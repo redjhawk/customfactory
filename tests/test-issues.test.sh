@@ -4,7 +4,7 @@
 # file that writes a number as the issue of a factory run. The helper is sourced by throw-away scripts, the guard runs
 # on throw-away folders; the offending lines are built at run time ("factory $R 70"), so this file holds none and the
 # guard run on tests/ passes. Small copies of the repository run their tests/run.sh, never the whole suite: one with only
-# a planted test file, one with only the test files that shared an issue. Offline: no GitHub, no Claude.
+# a planted test file, one with only the test files this change edits. Offline: no GitHub, no Claude.
 set -uo pipefail
 # The tests build their own repositories: a FACTORY_HOME exported by a factory run (its own config.sh) must not leak into them.
 unset -v FACTORY_HOME FACTORY_EVENT FACTORY_LABEL
@@ -340,10 +340,14 @@ suite "$HANDPICKED" "$WORK/suite-removed.log"
 t "TC-021 once the file is removed, tests/run.sh passes again" passed "$WORK/suite-removed.log"
 
 # The scenarios that shared an issue before this change: 27 and 24 in tests/checks.test.sh and tests/e2e.test.sh,
-# 60 twice in tests/e2e.test.sh (#79 TC-012, #87 TC-034). Only these files run, in one pass of the suite runner that
-# holds both orders: checks, then e2e, then checks again under a name the runner sorts after e2e (zz-checks-again).
+# 60 twice in tests/e2e.test.sh (#79 TC-012, #87 TC-034). Only the changed files run, in one pass of the suite runner
+# that holds both orders: checks, then e2e, then checks again under a name the runner sorts after e2e
+# (zz-checks-again). The other files that run the factory on an issue run once in the same pass, so their checks are
+# counted as they run.
 echo "the test files that shared an issue, in the suite runner, in both orders"
-PAIR=$WORK/copy-pair; small_copy "$PAIR" tests/checks.test.sh tests/e2e.test.sh
+PAIR=$WORK/copy-pair
+small_copy "$PAIR" tests/checks.test.sh tests/e2e.test.sh tests/progress-comment.test.sh tests/log-groups.test.sh \
+  tests/run-summary.test.sh tests/launch-without-label.test.sh tests/components.test.sh tests/ai-requests.test.sh
 cp "$PAIR/tests/checks.test.sh" "$PAIR/tests/zz-checks-again.test.sh"
 suite "$PAIR" "$WORK/suite.log"
 t "TC-009 tests/run.sh passes with the test files that shared an issue, in both orders" passed "$WORK/suite.log"
@@ -357,12 +361,9 @@ t "TC-010 and again after it: e2e runs before checks" runs_before "$WORK/suite.l
 t "TC-010 tests/e2e.test.sh, after checks, makes its 127 checks and all pass" test "$(file_summary "$WORK/suite.log" e2e)" = "127 passed, 0 failed"
 t "TC-010 tests/checks.test.sh, before e2e, makes its 130 checks and all pass" test "$(file_summary "$WORK/suite.log" checks)" = "130 passed, 0 failed"
 t "TC-010 tests/checks.test.sh, after e2e, makes its 130 checks and all pass" test "$(file_summary "$WORK/suite.log" zz-checks-again)" = "130 passed, 0 failed"
-# The other changed files run in the outer suite (TC-009); here their checks are counted without running them: the
-# lines that call a check (check, expect, ok, ko), measured on main. Replacing a number by a variable keeps every one.
-check_lines() { grep -cE '(^|[^[:alnum:]_$./-])(check|expect|ok|ko) ' "tests/$1.test.sh"; }
-for fc in progress-comment:223 log-groups:79 run-summary:94 launch-without-label:24 components:34 ai-requests:91; do
+for fc in progress-comment:292 log-groups:79 run-summary:105 launch-without-label:27 components:32 ai-requests:93; do
   f=${fc%%:*} n=${fc#*:}
-  t "TC-010 tests/$f.test.sh keeps its $n lines that make a check" test "$(check_lines "$f")" = "$n"
+  t "TC-010 tests/$f.test.sh makes its $n checks and all pass" test "$(file_summary "$WORK/suite.log" "$f")" = "$n passed, 0 failed"
 done
 
 printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
