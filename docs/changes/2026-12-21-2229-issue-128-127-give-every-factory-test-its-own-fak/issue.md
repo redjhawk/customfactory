@@ -48,3 +48,7 @@ The code stages may now write `changelog.d/*.md` (PR #202 merged into `main`: `F
 
 PR #194's checks passed, but `tests/test-issues.test.sh` took 33 minutes in CI (the whole suite ~45, against ~12 before): it runs the whole `tests/run.sh` nested three times. Every later pull request would then exceed the 30-minute wait of the merge stage. I set the change back to the `tests` stage on the branch, with the finding in `test-findings.md`: make that file take about as long as the others without weakening what TC-009, TC-010 and TC-021 prove.
 
+### redjhawk at 2026-12-23T06:55:00Z
+
+The technical specification is right: `tests/run.sh` needs the variable of the fresh fake issues and the guard step. They were lost because the tests stage resets `tests/run.sh` to `main` when it starts a round, and the round-3 TDD red commit did not make the edits again. Tests stage: make both edits to `tests/run.sh` again in this round, so they are locked with the tests, together with the fix of `test-findings.md` (`tests/test-issues.test.sh` must not run the whole suite three times).
+

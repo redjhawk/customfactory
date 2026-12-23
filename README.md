@@ -136,8 +136,6 @@ Two layers of tests, because the factory is code and text:
 
 A prompt or a skill without an evaluation fails the offline tests ([ADR 0004](docs/adr/0004-every-prompt-and-skill-has-an-evaluation.md)).
 
-A test that runs the factory on a fake issue asks for a fresh one, so no two tests share it: it sources `tests/fresh-issue.sh`, takes `ISSUE=$(fresh_issue)` once per scenario and uses `"$ISSUE"` everywhere. Hand-picked issue numbers fail the offline tests: `tests/hand-picked-issues.sh`, run by `tests/run.sh`, names each file and line that writes a number after `factory run` or after a helper that runs the factory (`run_factory`, `start`, `full_run`, `factory_run`, `run_issue`; a new such helper is added to its list).
-
 Decisions about this project are in [docs/adr/](docs/adr/). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
