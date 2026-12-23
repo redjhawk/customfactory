@@ -34,3 +34,15 @@ Checks read only the topmost `CHANGELOG.md` section (`awk '/^## / {n++} n == 1'`
 
 ## Comments by trusted authors
 
+### redjhawk at 2026-12-23T20:43:34Z
+
+The last run hit the 240-minute job timeout (GitHub reported it as cancelled, so the supervisor did not retry it). Please continue.
+
+On the test problem the developer reported: in the tests stage, add the guard step the technical specification asks for to `tests/run.sh`, between the `done` of the loop over the listed tests and `echo "== supervisor"`:
+
+```bash
+echo "== changelog guard"; bash tests/changelog-guard.sh || rc=1
+```
+
+then lock the tests again and go on with the implementation.
+

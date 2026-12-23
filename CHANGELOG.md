@@ -16,7 +16,6 @@
 
 ### Changes
 
-- The changelog checks of the offline tests read the section of their own version, so adding a release section never breaks the test of an earlier change. The offline tests (`tests/changelog-guard.sh`, run by `tests/run.sh`) refuse a changelog check that reads the topmost section by position, naming its file and line. Tests only.
 - The factory's own tests no longer hold a byte-for-byte copy of the `skill-testing-rules-kill-mutants` evaluation scenario: they check only that the scenario still builds (`evals/run.sh --setup-only`), so a later change may edit the scenario without editing an unrelated, locked test file. Tests only.
 
 ## 1.3.1 — 2026-12-21

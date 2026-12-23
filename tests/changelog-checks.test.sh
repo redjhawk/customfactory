@@ -393,29 +393,48 @@ done >"$WORK/counters.txt"
 expect "TC-014 no test file outside this one holds a first-section awk counter" "$p"
 
 echo "the changelog entry (FR-CLCHECK-008)"
-entry=$(awk '/^## / {if (s != "") print s; s = ""} {s = s " " $0} END {if (s != "") print s}' "$ROOT/CHANGELOG.md" |
+# A change's entry is its fragment changelog.d/<issue>.md until the daily release moves it into CHANGELOG.md, so both
+# are read together: each release section of CHANGELOG.md and each fragment is one entry.
+files=("$ROOT/CHANGELOG.md")
+for f in "$ROOT"/changelog.d/*.md; do [ ! -f "$f" ] || [ "$(basename -- "$f")" = README.md ] || files+=("$f"); done
+entry=$(awk 'FNR == 1 || /^## / {if (s != "") print s; s = $0; next} {s = s " " $0} END {if (s != "") print s}' "${files[@]}" |
   grep -iE 'changelog check' | grep -iF 'topmost' | grep -iF 'own version')
 p=""
-[ -n "$entry" ] || p="no section of CHANGELOG.md mentions changelog checks with \"topmost\" and \"own version\""
-expect "TC-012 a release section of CHANGELOG.md says changelog checks read their own version's section and the offline tests refuse a topmost read" "$p"
+[ -n "$entry" ] || p="no release section of CHANGELOG.md nor fragment of changelog.d/ mentions changelog checks with \"topmost\" and \"own version\""
+expect "TC-012 a release section of CHANGELOG.md or a fragment of changelog.d/ says changelog checks read their own version's section and the offline tests refuse a topmost read" "$p"
 
 echo "the offline suite on a copy of the repository (FR-CLCHECK-003, FR-CLCHECK-004)"
-# repo_copy <dir>: the tracked and new files of the factory, as a release ships them (no .git, no evaluation results,
-# no placeholder device of a sandbox), committed on main of a new repository, since some tests list its files with git.
+# repo_copy <dir> [small]: the tracked and new files of the factory, as a release ships them (no .git, no evaluation
+# results, no placeholder device of a sandbox), committed on main of a new repository, since some tests list its files
+# with git. A small copy holds no test file of the repository but one placeholder that passes per step (shell and
+# node): its tests/run.sh takes seconds, and only its guard steps can fail it.
 repo_copy() {
   mkdir -p "$1"
   git -C "$ROOT" ls-files -z --cached --others --exclude-standard |
-    while IFS= read -r -d '' f; do [ ! -f "$ROOT/$f" ] || printf '%s\0' "$f"; done |
+    while IFS= read -r -d '' f; do
+      [ -f "$ROOT/$f" ] || continue
+      [ "${2:-}" != small ] || case $f in tests/*.test.sh | tests/*.test.mjs) continue ;; esac
+      printf '%s\0' "$f"
+    done |
     tar -C "$ROOT" --null -T - -cf - | tar -C "$1" -xf -
+  [ "${2:-}" = small ] || return 0
+  printf '#!/usr/bin/env bash\necho "  ok   a placeholder"\n' >"$1/tests/zz-ok.test.sh"
+  printf "import { test } from 'node:test';\ntest('a placeholder', () => {});\n" >"$1/tests/zz-ok.test.mjs"
 }
 commit_copy() {
   git -C "$1" init -q -b main 2>/dev/null || { git -C "$1" init -q && git -C "$1" checkout -q -b main; }
   git -C "$1" add -A && git -C "$1" -c user.name=t -c user.email=t@example.com commit -q -m "$2"
 }
-# suite <copy> <log>: tests/run.sh of the copy, nested (it does not run this file again); its status.
-suite() { FACTORY_NESTED_RUN=1 bash "$1/tests/run.sh" </dev/null >"$2" 2>&1; }
-# failures <log>: the failing lines of a run, for the report.
-failures() { grep -nE 'FAIL|not ok|error|syntax|^ *[0-9]+ passed, [1-9]' "$1" | head -40; }
+# suite <copy> <log>: tests/run.sh of the copy, nested (it does not run this file again); its status. The outer suite
+# lints already, so the lint step of the copy runs true instead (SHELLCHECK=true).
+suite() { FACTORY_NESTED_RUN=1 SHELLCHECK=true bash "$1/tests/run.sh" </dev/null >"$2" 2>&1; }
+# failures <log>: the failing lines of a run, for the report: failed tests first, then other error lines.
+failures() {
+  {
+    grep -nE 'FAIL|not ok|^# fail [1-9]|^ *[0-9]+ passed, [1-9]' "$1"
+    grep -nE 'error|syntax' "$1" | grep -vE 'FAIL|not ok|^[0-9]+: *(ok |✔)'
+  } | head -40
+}
 # guard_section <log>: what the run printed under "== changelog guard", up to the next "== " line.
 guard_section() { awk '/^== / {on = ($0 == "== changelog guard"); next} on' "$1"; }
 
@@ -436,8 +455,9 @@ p=""
 [ "$st" -eq 0 ] || p=$(printf 'tests/run.sh exited %s:\n' "$st"; failures "$WORK/release-2.log")
 expect "TC-010 with a second section ## 99.1.0 on top as well, tests/run.sh still exits 0" "$p"
 
+# A small copy: the guard step of tests/run.sh is what TC-011 proves, not the other test files.
 C=$WORK/topmost
-repo_copy "$C"
+repo_copy "$C" small
 fx "$C/tests/zz-topmost.test.sh" <<'EOF'
 #!/usr/bin/env bash
 # A changelog check that reads the newest section.
@@ -454,7 +474,7 @@ p=""
 grep -qE -- "$(names zz-topmost.test.sh:5)" "$WORK/topmost-1.log" || p+="its output does not name zz-topmost.test.sh:5"$'\n'
 grep -qx '== supervisor' "$WORK/topmost-1.log" || p+="the other tests did not all run (no == supervisor line)"$'\n'
 [ -z "$p" ] || p+=$(printf 'the guard printed:\n'; guard_section "$WORK/topmost-1.log")
-expect "TC-011 a new tests/zz-topmost.test.sh, not listed in run.sh, whose line 5 reads the first section: tests/run.sh fails naming zz-topmost.test.sh:5" "$p"
+expect "TC-011 a new tests/zz-topmost.test.sh, named nowhere in run.sh, whose line 5 reads the first section: tests/run.sh fails naming zz-topmost.test.sh:5" "$p"
 fx "$C/tests/zz-topmost.test.sh" <<'EOF'
 #!/usr/bin/env bash
 # A changelog check that reads the section of its own version.

@@ -29,5 +29,7 @@ for t in tests/*.test.sh; do
   [ "$t" != tests/changelog-checks.test.sh ] || [ "${FACTORY_NESTED_RUN:-}" != 1 ] || continue
   echo "== $t"; bash "$t" </dev/null || rc=1
 done
+# A changelog check that reads the topmost section of CHANGELOG.md fails the suite, naming the file and line (#129).
+echo "== changelog guard"; bash tests/changelog-guard.sh || rc=1
 echo "== supervisor"; node --test tests/*.test.mjs || rc=1
 exit $rc
