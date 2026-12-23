@@ -218,6 +218,16 @@ export function decide(s) {
   }
 }
 
+/** How long a run's job ran, in minutes: the longest of its jobs with both timestamps; undefined when none has. */
+export function jobMinutes(jobs) {
+  return undefined; // not implemented (#207)
+}
+
+/** The job time limit (`timeout-minutes`) of a workflow file's text, the largest of its jobs; null when it has none. */
+export function parseTimeLimit(text) {
+  return null; // not implemented (#207)
+}
+
 function stageLabel(labels) {
   return labels.map((l) => /^factory:(.+)$/.exec(l)?.[1]).find(Boolean) ?? '';
 }
