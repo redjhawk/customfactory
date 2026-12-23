@@ -1110,6 +1110,24 @@ test('#207 TC-011 a job without a start or an end time gives no duration', () =>
   assert.deepEqual(minutes, [undefined, undefined, undefined, 37]);
 });
 
+test('#207 TC-011 a job with the zero time gh writes for an unset start or end gives no duration', () => {
+  const zero = '0001-01-01T00:00:00Z';
+  const minutes = [
+    jobMinutes([{ name: 'factory', startedAt: zero, completedAt: '2026-12-20T06:30:00Z' }]),
+    jobMinutes([{ name: 'factory', startedAt: '2026-12-20T02:30:00Z', completedAt: zero }]),
+    jobMinutes([{ name: 'queued', startedAt: zero, completedAt: zero }, { name: 'factory', startedAt: '2026-12-20T02:30:00Z', completedAt: '2026-12-20T03:07:00Z' }]),
+  ];
+  assert.deepEqual(minutes, [undefined, undefined, 37]);
+});
+
+test('#207 TC-011 a job that ends before it starts gives no duration', () => {
+  const minutes = [
+    jobMinutes([{ name: 'factory', startedAt: '2026-12-20T06:30:00Z', completedAt: '2026-12-20T02:30:00Z' }]),
+    jobMinutes([{ name: 'odd', startedAt: '2026-12-20T09:00:00Z', completedAt: '2026-12-20T02:30:00Z' }, { name: 'factory', startedAt: '2026-12-20T02:30:00Z', completedAt: '2026-12-20T03:07:00Z' }]),
+  ];
+  assert.deepEqual(minutes, [undefined, 37]);
+});
+
 test('#207 TC-004 the job time limit is the timeout-minutes of the factory workflow, the largest of its jobs', () => {
   const workflow = 'name: factory\non:\n  workflow_dispatch:\njobs:\n  factory:\n    runs-on: ubuntu-latest\n    timeout-minutes: 240\n    steps:\n      - run: echo\n';
   const twoJobs = 'jobs:\n  prepare:\n    timeout-minutes: 30\n  factory:\n    timeout-minutes: 240\n';
