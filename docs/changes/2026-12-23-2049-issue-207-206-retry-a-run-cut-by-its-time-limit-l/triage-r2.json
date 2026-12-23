@@ -1,0 +1,10 @@
+[
+  {
+    "id": "R2-01",
+    "blocking": true,
+    "fix": "tests",
+    "reason": "Confirmed: the jobMinutes tests (tests/supervisor.test.mjs:1103-1108) use only null, missing and garbage times, never `0001-01-01T00:00:00Z` (how gh writes an unset time) or an end before the start. TC-011 (FR-TIMELIMIT-007, start or end absent) therefore does not prove its case on the input gh really emits; the round-1 bug passed every test and the fix at core/bin/supervisor.mjs:236 could regress unnoticed.",
+    "followup": "none",
+    "todo": "In tests/supervisor.test.mjs, next to the TC-011 `jobMinutes` cases (around line 1103), add cases expecting `undefined`: `startedAt: '0001-01-01T00:00:00Z'` with a real `completedAt`; a real `startedAt` with `completedAt: '0001-01-01T00:00:00Z'`; and a `completedAt` before `startedAt`. Optionally a `decide` case where such a cancelled run gives action `none`, `cancelled by hand, waiting for the owner`."
+  }
+]
