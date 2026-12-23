@@ -24,4 +24,5 @@
 - **Interview turn**: everything `/factory-request` says (one or more assistant messages) between two answers of the owner; it ends when the skill waits for the owner. Avoid: round (that is a factory round), exchange, interview message.
 - **Round**: one implement → review → triage cycle of a change, counted from 1; round `N` is the work up to and including the `N`-th review and its triage. Avoid: iteration, cycle, pass.
 - **Sandbox placeholder**: an untracked, not ignored, 0-byte regular file without owner write permission that the stage agents' sandbox leaves in the worktree for a protected path; never committed. Avoid: stub file, dummy file, sandbox artefact.
+- **Fresh issue**: a fake issue number the factory's test helpers hand out on request, never handed out twice in one run of the offline suite; the only issue a factory test runs the factory on. Avoid: test issue number, random issue, hand-picked issue.
 - **Stage group**: the part of a run's log that holds one attempt of one stage, named `<stage> · attempt <a> · round <r>`; a collapsible group in GitHub Actions, a `=== … ===` header line locally. Avoid: log section, fold, block.

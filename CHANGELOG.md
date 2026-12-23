@@ -1,10 +1,23 @@
 # Changelog
 
+## 1.3.4 — 2026-12-23
+
+### Changes
+
+- Every offline test of the factory runs on its own fresh fake issue (`fresh_issue` in `tests/fresh-issue.sh`, unique across a suite run), so a test no longer fails because another one ran before it on the same issue; hand-picked issue numbers fail the offline tests (`tests/hand-picked-issues.sh` names the file and line) (#128, part of #127). Tests and documentation only.
+
+## 1.3.3 — 2026-12-22
+
+### Changes
+
+- The functional specification of request preparation records the closing-confirmation rule of `/factory-request` (the shared understanding is confirmed with a ❓ question and its ➡️, and a message that asks nothing carries no ➡️) and no longer says #154 changed no skill text, so a later change does not revert that paragraph as scope creep. Documentation and tests only.
+
 ## 1.3.2 — 2026-12-22
 
 ### Changes
 
 - The changelog checks of the offline tests read the section of their own version, so adding a release section never breaks the test of an earlier change. The offline tests (`tests/changelog-guard.sh`, run by `tests/run.sh`) refuse a changelog check that reads the topmost section by position, naming its file and line. Tests only.
+- The factory's own tests no longer hold a byte-for-byte copy of the `skill-testing-rules-kill-mutants` evaluation scenario: they check only that the scenario still builds (`evals/run.sh --setup-only`), so a later change may edit the scenario without editing an unrelated, locked test file. Tests only.
 
 ## 1.3.1 — 2026-12-21
 

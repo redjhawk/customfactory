@@ -1,0 +1,10 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Confirmed: functional.md:38 says #192 changes 'no skill text, evaluation or test', but the PR adds four #192 checks to tests/static.test.sh, UC-REQPREP-014 with its README entry and a technical.md section. Issue #192 exists to make this specification accurate so later stages do not revert legitimate work; the new line repeats that defect for #192's own tests.",
+    "followup": "none",
+    "todo": "Reword `docs/specifications/request-preparation/functional.md:38` to say #192 changes no skill text and no evaluation, and adds only offline text checks in `tests/static.test.sh` and use case UC-REQPREP-014; or drop the line, since Scope and technical.md already describe the change."
+  }
+]

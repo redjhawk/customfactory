@@ -13,6 +13,8 @@ unset -v GITHUB_ACTIONS GITHUB_RUN_ID GITHUB_SERVER_URL GITHUB_REPOSITORY GITHUB
 ROOT=$(cd -- "$(dirname -- "$0")/.." && pwd)
 WORK=${RS_WORK:-$(mktemp -d)}; mkdir -p "$WORK"
 [ -n "${RS_WORK:-}" ] || trap 'rm -rf "$WORK"' EXIT
+# shellcheck source=tests/fresh-issue.sh
+source "$ROOT/tests/fresh-issue.sh"
 PASS=0 FAILS=0
 ok() { PASS=$((PASS + 1)); printf '  ok   %s\n' "$1"; }
 ko() { FAILS=$((FAILS + 1)); printf '  FAIL %s\n' "$1"; }
@@ -361,10 +363,11 @@ done
 
 # ---- integration ----
 echo "tests (4 min) passes, implement (12 min) fails its gate (GitHub Actions run 4242)"
-prepare 301 tests
+ISSUE_GATE=$(fresh_issue)
+prepare "$ISSUE_GATE" tests
 MODE=implfail; SECS="tests=240 implement=720"; EXTRA_ENV=(FACTORY_MAX_ATTEMPTS=1); STEP_SUMMARY=""; RUN_ID=4242
-run_factory 301 true; S301=$SUMMARY; RC301=$RC; B301=$(progress 301)
-check "TC-001 the summary has the heading Stages of #301" heading_is "$S301" 301
+run_factory "$ISSUE_GATE" true; S301=$SUMMARY; RC301=$RC; B301=$(progress "$ISSUE_GATE")
+check "TC-001 the summary has the heading Stages of #$ISSUE_GATE" heading_is "$S301" "$ISSUE_GATE"
 check "TC-001 the table's columns: Stage, Attempt, Round, Result, Duration, Log, in this order" \
   same "$(header_of "$S301")" "$(printf 'Stage\tAttempt\tRound\tResult\tDuration\tLog')"
 check "TC-001 exactly two rows: tests ✅ 4m, then implement ❌ gate failed 12m" rows_are "$S301" \
@@ -374,34 +377,38 @@ check "TC-010 each row's Log cell links into run 4242 of owner/repo, each to its
 check "TC-018 the comment reads ✅ tests (4m)" line_is "$B301" tests '✅ tests (4m)'
 check "TC-018 the comment reads ❌ implement (12m) gate failed" line_is "$B301" implement '❌ implement (12m) gate failed'
 check "TC-024 the update sent when tests ends already holds its duration, and every later one keeps it" \
-  every_passed_tests_body 301 '✅ tests (4m)'
+  every_passed_tests_body "$ISSUE_GATE" '✅ tests (4m)'
 
 echo "the same run locally"
-prepare 302 tests
+I=$(fresh_issue)
+prepare "$I" tests
 STEP_SUMMARY=""
-run_factory 302 -; B302=$(progress 302)
-check "TC-014 a local run creates no summary file" nope compgen -G "$WORK/summary-302*"
+run_factory "$I" -; B302=$(progress "$I")
+check "TC-014 a local run creates no summary file" nope compgen -G "$WORK/summary-$I*"
 check "TC-014 the local comment reads ✅ tests (4m)" line_is "$B302" tests '✅ tests (4m)'
 check "TC-014 the local comment reads ❌ implement (12m) gate failed" line_is "$B302" implement '❌ implement (12m) gate failed'
 check "TC-023 the stage lines, links aside, are the same in GitHub Actions and locally" \
   nonempty_same "$(stage_lines "$B301")" "$(stage_lines "$B302")"
-prepare 303 tests
-EXTRA_ENV=(FACTORY_MAX_ATTEMPTS=1 GITHUB_STEP_SUMMARY="$WORK/local-summary-303.md")
-run_factory 303 -
-check "TC-014 GITHUB_STEP_SUMMARY set without GITHUB_ACTIONS: no file is created" test ! -e "$WORK/local-summary-303.md"
+I=$(fresh_issue)
+prepare "$I" tests
+EXTRA_ENV=(FACTORY_MAX_ATTEMPTS=1 GITHUB_STEP_SUMMARY="$WORK/local-summary-$I.md")
+run_factory "$I" -
+check "TC-014 GITHUB_STEP_SUMMARY set without GITHUB_ACTIONS: no file is created" test ! -e "$WORK/local-summary-$I.md"
 EXTRA_ENV=()
 
 echo "tests fails its gate once (3 min), then passes (5 min)"
-prepare 304 tests
+I=$(fresh_issue)
+prepare "$I" tests
 MODE=testsretry; SECS="tests.1=180 tests.2=300"; EXTRA_ENV=()
-run_factory 304 true --until tests
+run_factory "$I" true --until tests
 check "TC-002 two rows: tests 1 ❌ gate failed 3m, tests 2 ✅ 5m" rows_are "$SUMMARY" \
   'tests · 1 · 1 · ❌ gate failed · 3m' 'tests · 2 · 1 · ✅ · 5m'
-check "TC-002 the comment sums both attempts: ✅ tests (8m)" line_is "$(progress 304)" tests '✅ tests (8m)'
+check "TC-002 the comment sums both attempts: ✅ tests (8m)" line_is "$(progress "$I")" tests '✅ tests (8m)'
 
 echo "a run in two review rounds, implement failing its first attempt in each"
 MODE=rounds; SECS=""; EXTRA_ENV=()
-run_factory 305 true; S=$SUMMARY; L=$LOG
+I=$(fresh_issue)
+run_factory "$I" true; S=$SUMMARY; L=$LOG
 check "TC-003 the run ends without error" same "$RC" 0
 check "TC-003 the rows' stage, attempt and round are the log's groups, one for one, in order" rows_match_groups "$S" "$L"
 check "TC-003 round 2 has its rows (implement attempt 1 of round 2)" has_row "$S" 'implement · 1 · 2 · ❌ gate failed · 0s'
@@ -410,39 +417,42 @@ check "TC-003 the review of round 1, with its two reviewers, is one row" \
 
 echo "run 5001 stops at implement on a usage limit, run 5002 resumes there"
 MODE=implimit; SECS="tests=240"; EXTRA_ENV=(); RUN_ID=5001
-run_factory 306 true
+I=$(fresh_issue)
+run_factory "$I" true
 MODE=""; RUN_ID=5002
-run_factory 306 true --until implement; S=$SUMMARY
+run_factory "$I" true --until implement; S=$SUMMARY
 check "TC-004 the second run's first row is implement" same "$(stages_of_rows "$S" | head -1)" implement
 check "TC-004 no row for spec, usecases, testcases, techspec or tests" \
   nope grep -qxE 'spec|usecases|testcases|techspec|tests' <<<"$(stages_of_rows "$S")"
-check "TC-004 the comment keeps the first run's duration: ✅ tests (4m)" line_is "$(progress 306)" tests '✅ tests (4m)'
+check "TC-004 the comment keeps the first run's duration: ✅ tests (4m)" line_is "$(progress "$I")" tests '✅ tests (4m)'
 RUN_ID=4242
 
 echo "spec stops on questions after 2 min"
 MODE=questions; SECS="spec=120"; EXTRA_ENV=()
-run_factory 307 true
+I=$(fresh_issue)
+run_factory "$I" true
 check "TC-005 exactly one row: spec ⏸ 2m" rows_are "$SUMMARY" 'spec · 1 · 1 · ⏸ · 2m'
-check "TC-005 the comment reads ⏸ spec (2m)" line_is "$(progress 307)" spec '⏸ spec (2m)'
+check "TC-005 the comment reads ⏸ spec (2m)" line_is "$(progress "$I")" spec '⏸ spec (2m)'
 
 echo "one run per failure reason"
 SECS=""; EXTRA_ENV=()
-MODE=blocked; run_factory 308 true; S=$SUMMARY
+MODE=blocked; I=$(fresh_issue); run_factory "$I" true; S=$SUMMARY
 check "TC-006 a blocked report: Result ❌ blocked" same "$(result_of "$S" spec 1)" '❌ blocked'
-check "TC-006 a blocked report: the same as the comment's stop reason" same "$(result_of "$S" spec 1)" "❌ $(reason_of "$(progress 308)" spec)"
-MODE=speclimit; run_factory 309 true; S=$SUMMARY
+check "TC-006 a blocked report: the same as the comment's stop reason" same "$(result_of "$S" spec 1)" "❌ $(reason_of "$(progress "$I")" spec)"
+MODE=speclimit; I=$(fresh_issue); run_factory "$I" true; S=$SUMMARY
 check "TC-006 a usage limit: Result ❌ usage limit" same "$(result_of "$S" spec 1)" '❌ usage limit'
-check "TC-006 a usage limit: the same as the comment's stop reason" same "$(result_of "$S" spec 1)" "❌ $(reason_of "$(progress 309)" spec)"
-MODE=testsfail; run_factory 310 true; S=$SUMMARY
+check "TC-006 a usage limit: the same as the comment's stop reason" same "$(result_of "$S" spec 1)" "❌ $(reason_of "$(progress "$I")" spec)"
+MODE=testsfail; I=$(fresh_issue); run_factory "$I" true; S=$SUMMARY
 check "TC-006 the gate failing on the last attempt: Result ❌ gate failed" same "$(result_of "$S" tests 2)" '❌ gate failed'
 check "TC-006 the gate failing on the last attempt: the same as the comment's stop reason" \
-  same "$(result_of "$S" tests 2)" "❌ $(reason_of "$(progress 310)" tests)"
+  same "$(result_of "$S" tests 2)" "❌ $(reason_of "$(progress "$I")" tests)"
 check "TC-006 the earlier passed attempts stay ✅" rows_are "$S" 'spec · 1 · 1 · ✅ · 0s' 'usecases · 1 · 1 · ✅ · 0s' \
   'testcases · 1 · 1 · ✅ · 0s' 'techspec · 1 · 1 · ✅ · 0s' 'tests · 1 · 1 · ❌ gate failed · 0s' 'tests · 2 · 1 · ❌ gate failed · 0s'
 
 echo "a run to the merge: pr takes 20 s, merge 65 min, the two reviewers 6 min side by side"
 MODE=""; SECS=""; EXTRA_ENV=(RS_PR=20 RS_MERGE=3900 RS_REVIEW=360)
-run_factory 311 true; S=$SUMMARY
+I=$(fresh_issue)
+run_factory "$I" true; S=$SUMMARY
 check "TC-007 the run ends without error" same "$RC" 0
 check "TC-007 pr · 1 · 1 · ✅ · 20s" has_row "$S" 'pr · 1 · 1 · ✅ · 20s'
 check "TC-007 merge · 1 · 1 · ✅ · 1h 05m" has_row "$S" 'merge · 1 · 1 · ✅ · 1h 05m'
@@ -450,62 +460,69 @@ check "TC-009 review is one row of 6m, not the sum of its reviewers" has_row "$S
 EXTRA_ENV=()
 
 echo "implement crashes after 7 min"
-prepare 312 tests
+I=$(fresh_issue)
+prepare "$I" tests
 MODE=implcrash; SECS="implement=420"; EXTRA_ENV=()
-run_factory 312 true; S=$SUMMARY
+run_factory "$I" true; S=$SUMMARY
 check "TC-011 the crash ends the run with a non-zero status, as before" test "$RC" != 0
-check "TC-011 the summary has its heading" heading_is "$S" 312
+check "TC-011 the summary has its heading" heading_is "$S" "$I"
 check "TC-011 the rows: tests ✅, then implement ❌ error 7m" rows_are "$S" 'tests · 1 · 1 · ✅ · 0s' 'implement · 1 · 1 · ❌ error · 7m'
 
 echo "a command of the factory fails inside the tests stage"
-prepare 313 tests
+ISSUE_HOOKFAIL=$(fresh_issue)
+prepare "$ISSUE_HOOKFAIL" tests
 MODE=""; SECS=""; EXTRA_ENV=(RS_HOOKFAIL=1)
-run_factory 313 true; S=$SUMMARY
+run_factory "$ISSUE_HOOKFAIL" true; S=$SUMMARY
 check "TC-012 the run fails" test "$RC" != 0
 # The command that fails is the before hook, whose time is no part of the attempt (#140): its start is unknown.
 check "TC-012 the attempt in progress has a row with ❌ error" rows_are "$S" 'tests · 1 · 1 · ❌ error · —'
-RC313=$RC; STOP313=$(stop_body 313 | normalized 313)
+RC313=$RC; STOP313=$(stop_body "$ISSUE_HOOKFAIL" | normalized "$ISSUE_HOOKFAIL")
 EXTRA_ENV=()
 
 echo "a run that stops before any stage (an unknown stage in state.json)"
-prepare 314 nonsense
+I=$(fresh_issue)
+prepare "$I" nonsense
 MODE=""; SECS=""
-run_factory 314 true; S=$SUMMARY
+run_factory "$I" true; S=$SUMMARY
 check "TC-013 the run stops as before" test "$RC" != 0
-check "TC-013 the summary has the heading Stages of #314" heading_is "$S" 314
+check "TC-013 the summary has the heading Stages of #$I" heading_is "$S" "$I"
 check "TC-013 and the line No stage ran in this run." grep -qx 'No stage ran in this run.' "$S"
 check "TC-013 and no table" nope grep -q '^|' "$S"
 
 echo "the summary cannot be written"
 MODE=""; SECS=""; EXTRA_ENV=()
 mkdir -p "$WORK/summary-dir"
-STEP_SUMMARY=$WORK/summary-dir; run_factory 315 true --until techspec; L315=$LOG; RC315=$RC
-STEP_SUMMARY=""; run_factory 316 true --until techspec; RC316=$RC
+ISSUE_UNWRITABLE=$(fresh_issue) ISSUE_WRITABLE=$(fresh_issue)
+STEP_SUMMARY=$WORK/summary-dir; run_factory "$ISSUE_UNWRITABLE" true --until techspec; L315=$LOG; RC315=$RC
+STEP_SUMMARY=""; run_factory "$ISSUE_WRITABLE" true --until techspec; RC316=$RC
 check "TC-015 one log line says the summary could not be written (four rows, one line)" same "$(summary_failure_lines "$L315")" 1
 check "TC-015 the exit status is that of the same run with a writable summary" same "$RC315" "$RC316"
 check "TC-015 and it is 0" same "$RC315" 0
-check "TC-015 the state advances the same way" same "$(state_stage 315)" "$(state_stage 316)"
-check "TC-015 the labels are those of the same run with a writable summary" nonempty_same "$(labels_of 315)" "$(labels_of 316)"
-prepare 317 tests
+check "TC-015 the state advances the same way" same "$(state_stage "$ISSUE_UNWRITABLE")" "$(state_stage "$ISSUE_WRITABLE")"
+check "TC-015 the labels are those of the same run with a writable summary" nonempty_same "$(labels_of "$ISSUE_UNWRITABLE")" "$(labels_of "$ISSUE_WRITABLE")"
+I=$(fresh_issue)
+prepare "$I" tests
 MODE=implfail; SECS="tests=240 implement=720"; EXTRA_ENV=(FACTORY_MAX_ATTEMPTS=1); STEP_SUMMARY=$WORK/summary-dir
-run_factory 317 true; L317=$LOG; RC317=$RC
+run_factory "$I" true; L317=$LOG; RC317=$RC
 check "TC-015 a run that stops: one log line about the summary" same "$(summary_failure_lines "$L317")" 1
 check "TC-015 a run that stops: the exit status is unchanged" same "$RC317" "$RC301"
 check "TC-015 a run that stops: the stop comment is unchanged" \
-  nonempty_same "$(stop_body 317 | normalized 317)" "$(stop_body 301 | normalized 301)"
-check "TC-015 a run that stops: the labels are unchanged" nonempty_same "$(labels_of 317)" "$(labels_of 301)"
+  nonempty_same "$(stop_body "$I" | normalized "$I")" "$(stop_body "$ISSUE_GATE" | normalized "$ISSUE_GATE")"
+check "TC-015 a run that stops: the labels are unchanged" nonempty_same "$(labels_of "$I")" "$(labels_of "$ISSUE_GATE")"
 STEP_SUMMARY=""; EXTRA_ENV=()
 
 echo "GITHUB_STEP_SUMMARY unset in GitHub Actions"
 MODE=""; SECS=""; STEP_SUMMARY=-
-run_factory 318 true --until techspec
+I=$(fresh_issue)
+run_factory "$I" true --until techspec
 check "TC-016 the run ends without error" same "$RC" 0
-check "TC-016 its stages pass: the state is at tests" same "$(state_stage 318)" tests
+check "TC-016 its stages pass: the state is at tests" same "$(state_stage "$I")" tests
 check "TC-016 no line about the summary" same "$(summary_failure_lines "$LOG")" 0
 STEP_SUMMARY=""
 
 echo "a comment written before this change, and a start time that cannot be read"
-prepare 319 tests
+I=$(fresh_issue)
+prepare "$I" tests
 jq -n '
   def st(n; s; r): {name: n, state: s, attempt: (if s == "passed" then 1 else 0 end), round: (if s == "passed" then 1 else 0 end),
     run: "", url: "", reason: r, detail: ""};
@@ -513,10 +530,10 @@ jq -n '
     ((["spec", "usecases", "testcases", "techspec"] | map(st(.; "passed"; ""))) + [st("tests"; "pending"; ""), st("implement"; "pending"; ""),
      st("verify"; "skipped"; "no system to verify")] + (["pr", "review", "triage", "merge"] | map(st(.; "pending"; ""))))}]}) as $d
   | [{id: 7001, body: ("<!-- agent-factory -->\n<!-- factory-progress " + ($d | tojson) + " -->\n## Progress of this change\n")}]' \
-  >"$PCDIR/comments-319.json"
-echo unknown >"$WORK/clock-319"
+  >"$PCDIR/comments-$I.json"
+echo unknown >"$WORK/clock-$I"
 MODE=""; SECS="implement=720"; EXTRA_ENV=()
-run_factory 319 true --until implement; S=$SUMMARY; B=$(progress 319)
+run_factory "$I" true --until implement; S=$SUMMARY; B=$(progress "$I")
 check "TC-017 the attempt started while the clock could not be read shows — as its duration" has_row "$S" 'tests · 1 · 1 · ✅ · —'
 check "TC-017 the other rows keep their duration" has_row "$S" 'implement · 1 · 1 · ✅ · 12m'
 check "TC-017 the comment's tests line has no duration" line_is "$B" tests '✅ tests'
@@ -524,16 +541,18 @@ check "TC-017 the comment's implement line keeps its duration" line_is "$B" impl
 
 echo "spec stops on questions after 3 min, then passes in 2 min in a second run (local)"
 MODE=questions; SECS="spec.1=180 spec.2=120"; EXTRA_ENV=()
-run_factory 320 -
-check "TC-019 after the first run: ⏸ spec (3m)" line_is "$(progress 320)" spec '⏸ spec (3m)'
+I=$(fresh_issue)
+run_factory "$I" -
+check "TC-019 after the first run: ⏸ spec (3m)" line_is "$(progress "$I")" spec '⏸ spec (3m)'
 MODE=""
-run_factory 320 - --until spec
-check "TC-019 while the second run's spec runs, its line has no duration" line_is "$(snap 320 spec 2)" spec '🔄 **spec** attempt 1 · round 1'
-check "TC-019 after the second run: ✅ spec (5m), both runs added" line_is "$(progress 320)" spec '✅ spec (5m)'
+run_factory "$I" - --until spec
+check "TC-019 while the second run's spec runs, its line has no duration" line_is "$(snap "$I" spec 2)" spec '🔄 **spec** attempt 1 · round 1'
+check "TC-019 after the second run: ✅ spec (5m), both runs added" line_is "$(progress "$I")" spec '✅ spec (5m)'
 
 echo "the comment in the middle of a run (local, a small change)"
-echo factory:small >"$PCDIR/labels-321"; MODE=""; SECS="spec=45"; EXTRA_ENV=()
-run_factory 321 - --until testcases; M=$(snap 321 testcases 1)
+I=$(fresh_issue)
+echo factory:small >"$PCDIR/labels-$I"; MODE=""; SECS="spec=45"; EXTRA_ENV=()
+run_factory "$I" - --until testcases; M=$(snap "$I" testcases 1)
 check "TC-020 the finished line above shows its duration: ✅ spec (45s)" line_is "$M" spec '✅ spec (45s)'
 check "TC-020 the running line has no duration" no_duration_on "$M" '^🔄'
 check "TC-020 the running line reads 🔄 **testcases** attempt 1 · round 1" line_is "$M" testcases '🔄 **testcases** attempt 1 · round 1'
@@ -559,37 +578,41 @@ no_body_holds() {
 no_duration_for() { local l; l=$(line_of "$1" "$2") && [ -n "$l" ] && ! grep -q '(' <<<"$l"; }
 
 echo "hook_before_tests takes 3 min, then tests takes 4 min and passes"
-prepare 330 tests
+I=$(fresh_issue)
+prepare "$I" tests
 MODE=""; SECS="tests=240"; EXTRA_ENV=(RS_HOOKSECS=180)
-run_factory 330 true --until tests; S=$SUMMARY; L=$LOG; B=$(progress 330)
+run_factory "$I" true --until tests; S=$SUMMARY; L=$LOG; B=$(progress "$I")
 check "TC-001 the row is tests · 1 · 1 · ✅ · 4m" rows_are "$S" 'tests · 1 · 1 · ✅ · 4m'
 check "TC-001 no row shows 7m (the hook's time added)" nope grep -qE '\| *7m *\|' "$S"
 check "TC-002 the comment reads ✅ tests (4m)" line_is "$B" tests '✅ tests (4m)'
-check "TC-002 no comment body sent during the run holds (7m)" no_body_holds 330 '(7m)'
+check "TC-002 no comment body sent during the run holds (7m)" no_body_holds "$I" '(7m)'
 check "TC-003 the hook's output is inside the group tests · attempt 1 · round 1" hook_in_group "$L"
 
 echo "with the slow hook, tests fails its gate once (3 min), then passes (5 min)"
-prepare 331 tests
+I=$(fresh_issue)
+prepare "$I" tests
 MODE=testsretry; SECS="tests.1=180 tests.2=300"; EXTRA_ENV=(RS_HOOKSECS=180)
-run_factory 331 true --until tests; S=$SUMMARY; L=$LOG
+run_factory "$I" true --until tests; S=$SUMMARY; L=$LOG
 check "TC-004 two rows: tests 1 ❌ gate failed 3m, tests 2 ✅ 5m" rows_are "$S" \
   'tests · 1 · 1 · ❌ gate failed · 3m' 'tests · 2 · 1 · ✅ · 5m'
 check "TC-004 the hook ran once, before the first attempt only" same "$(hook_runs "$L")" 1
-check "TC-004 the comment sums both attempts: ✅ tests (8m)" line_is "$(progress 331)" tests '✅ tests (8m)'
+check "TC-004 the comment sums both attempts: ✅ tests (8m)" line_is "$(progress "$I")" tests '✅ tests (8m)'
 
 echo "no hook_before_tests, tests takes 4 min"
-prepare 332 tests
+I=$(fresh_issue)
+prepare "$I" tests
 MODE=""; SECS="tests=240"; EXTRA_ENV=(RS_NOHOOK=1)
-run_factory 332 true --until tests
+run_factory "$I" true --until tests
 check "TC-005 the row is tests · 1 · 1 · ✅ · 4m, as before this change" rows_are "$SUMMARY" 'tests · 1 · 1 · ✅ · 4m'
 
 echo "hook_before_tests prints, takes 3 min and fails"
-prepare 333 tests
+I=$(fresh_issue)
+prepare "$I" tests
 MODE=""; SECS=""; EXTRA_ENV=(RS_HOOKSECS=180 RS_HOOKFAIL=1)
-run_factory 333 true; S=$SUMMARY; L=$LOG; B=$(progress 333)
+run_factory "$I" true; S=$SUMMARY; L=$LOG; B=$(progress "$I")
 check "TC-006 the exit status is that of a run whose failing hook is instant" same "$RC" "$RC313"
 check "TC-006 the run fails" test "$RC" != 0
-check "TC-006 the stop comment is that of a run whose failing hook is instant" same "$(stop_body 333 | normalized 333)" "$STOP313"
+check "TC-006 the stop comment is that of a run whose failing hook is instant" same "$(stop_body "$I" | normalized "$I")" "$STOP313"
 check "TC-006 the hook's output is inside the group tests · attempt 1 · round 1" hook_in_group "$L"
 check "TC-006 the row shows no duration: tests · 1 · 1 · ❌ error · —" rows_are "$S" 'tests · 1 · 1 · ❌ error · —'
 check "TC-006 the comment's tests line shows no duration" no_duration_for "$B" tests
@@ -597,9 +620,10 @@ EXTRA_ENV=()
 
 echo "run 1 passes spec to techspec, run 2 resumes at tests with the slow hook"
 MODE=""; SECS="spec=60 usecases=120 testcases=180 techspec=300 tests=240"; EXTRA_ENV=()
-run_factory 334 true --until techspec
+I=$(fresh_issue)
+run_factory "$I" true --until techspec
 EXTRA_ENV=(RS_HOOKSECS=180)
-run_factory 334 true --until tests; S=$SUMMARY; B=$(progress 334)
+run_factory "$I" true --until tests; S=$SUMMARY; B=$(progress "$I")
 check "TC-008 run 2's summary is the one row tests · 1 · 1 · ✅ · 4m" rows_are "$S" 'tests · 1 · 1 · ✅ · 4m'
 check "TC-008 the comment reads ✅ tests (4m)" line_is "$B" tests '✅ tests (4m)'
 check "TC-008 the earlier stages keep their durations" same "$(stage_lines "$B" | head -4)" \

@@ -9,6 +9,8 @@ unset -v GITHUB_ACTIONS GITHUB_STEP_SUMMARY
 
 ROOT=$(cd -- "$(dirname -- "$0")/.." && pwd)
 WORK=${LG_WORK:-$(mktemp -d)}; [ -n "${LG_WORK:-}" ] || trap 'rm -rf "$WORK"' EXIT; mkdir -p "$WORK"
+# shellcheck source=tests/fresh-issue.sh
+source "$ROOT/tests/fresh-issue.sh"
 PASS=0 FAILS=0
 ok() { PASS=$((PASS + 1)); printf '  ok   %s\n' "$1"; }
 ko() { FAILS=$((FAILS + 1)); printf '  FAIL %s\n' "$1"; }
@@ -183,13 +185,14 @@ headers_are() { local log=$1; shift; [ "$(headers "$log")" = "$(printf '%s\n' "$
 # of the same scenario on two issues (time, issue number, dates, commit ids).
 normalized() {
   grep -vxE '::group::.*|::endgroup::|=== .* ===|[[:space:]]*' "$1" |
-    sed -E 's/\[factory [0-9]{2}:[0-9]{2}:[0-9]{2}\]/[factory]/; s/[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{4}/DATE/g; s/\b6[67]\b/N/g; s/\b[0-9a-f]{7,40}\b/HASH/g'
+    sed -E "s/\[factory [0-9]{2}:[0-9]{2}:[0-9]{2}\]/[factory]/; s/[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{4}/DATE/g; s/\b($ISSUE_GHA|$ISSUE_LOCAL)\b/N/g; s/\b[0-9a-f]{7,40}\b/HASH/g"
 }
 
 # ---- TC-001 ----
 echo "a run from spec to techspec"
 MODE=""; EXTRA_ENV=()
-run_factory 61 true --until techspec; L=$LOG
+I=$(fresh_issue)
+run_factory "$I" true --until techspec; L=$LOG
 check "TC-001 the run ends without error" test "$RC" = 0
 check "TC-001 four groups, in order: spec, usecases, testcases, techspec, each attempt 1, round 1" \
   groups_are "$L" 'spec · attempt 1 · round 1' 'usecases · attempt 1 · round 1' 'testcases · attempt 1 · round 1' 'techspec · attempt 1 · round 1'
@@ -199,7 +202,8 @@ check "TC-001 the separator is a space, a middle dot (U+00B7) and a space" env L
 # ---- TC-002 ----
 echo "a stage that fails its gate once"
 MODE=retry; EXTRA_ENV=()
-run_factory 62 true --until tests; L=$LOG
+I=$(fresh_issue)
+run_factory "$I" true --until tests; L=$LOG
 check "TC-002 the run ends without error" test "$RC" = 0
 check "TC-002 two tests groups, attempt 1 then attempt 2, and no third" \
   stage_groups_are "$L" tests 'tests · attempt 1 · round 1' 'tests · attempt 2 · round 1'
@@ -217,7 +221,8 @@ check "TC-002 every group is closed" well_formed "$L"
 # ---- TC-003, TC-004 ----
 echo "implement retried in two rounds, after a blocking triage"
 MODE=rounds; EXTRA_ENV=()
-run_factory 63 true; L=$LOG
+I=$(fresh_issue)
+run_factory "$I" true; L=$LOG
 check "TC-003 the run ends without error" test "$RC" = 0
 check "TC-003 implement attempts restart at 1 in each round" stage_groups_are "$L" implement \
   'implement · attempt 1 · round 1' 'implement · attempt 2 · round 1' 'implement · attempt 1 · round 2' 'implement · attempt 2 · round 2'
@@ -233,7 +238,8 @@ check "TC-004 every group is closed" well_formed "$L"
 
 echo "the pull request's checks fail once, and a reviewer writes no findings file"
 MODE=nowrite; EXTRA_ENV=(FACTORY_MAX_ATTEMPTS=3); echo checks >"$GHLOG.mode"; rm -f "$GHLOG.checked"
-run_factory 64 true; L=$LOG
+I=$(fresh_issue)
+run_factory "$I" true; L=$LOG
 rm -f "$GHLOG.mode" "$GHLOG.checked"
 check "TC-004 the run ends without error" test "$RC" = 0
 check "TC-004 after failed checks, implement runs in round 2" \
@@ -245,13 +251,14 @@ check "TC-004 the reviewer's second run is inside the review group" only_in_grou
 check "TC-004 every group is closed" well_formed "$L"
 
 echo "a run resumed at the review of round 2"
-G switch -q -c ai-dev/issue-65 main
-C=docs/changes/2026-12-01-1200-issue-65-add-items-to-the-cart; mkdir -p "$C" src
-echo '{"issue": 65, "stage": "review", "round": 1, "series_start": 0, "pr": "12"}' >"$C/state.json"
+I=$(fresh_issue)
+G switch -q -c "ai-dev/issue-$I" main
+C=docs/changes/2026-12-01-1200-issue-$I-add-items-to-the-cart; mkdir -p "$C" src
+echo "{\"issue\": $I, \"stage\": \"review\", \"round\": 1, \"series_start\": 0, \"pr\": \"12\"}" >"$C/state.json"
 printf '| TC-001 | FR-CART-001 | x |\n' >"$C/testcases.md"; echo implemented >src/cart.txt
-G add -A; G commit -q -m "state at the review of round 2"; G push -q origin ai-dev/issue-65; G switch -q main; G branch -q -D ai-dev/issue-65
+G add -A; G commit -q -m "state at the review of round 2"; G push -q origin "ai-dev/issue-$I"; G switch -q main; G branch -q -D "ai-dev/issue-$I"
 MODE=""; EXTRA_ENV=()
-run_factory 65 true; L=$LOG
+run_factory "$I" true; L=$LOG
 check "TC-004 the resumed run ends without error" test "$RC" = 0
 check "TC-004 a run resumed in round 2 starts at round 2" groups_are "$L" \
   'review · attempt 1 · round 2' 'triage · attempt 1 · round 2' 'merge · attempt 1 · round 2'
@@ -259,11 +266,12 @@ check "TC-004 a run resumed in round 2 starts at round 2" groups_are "$L" \
 # ---- TC-003 corner, TC-006, TC-008, TC-009 (d) ----
 echo "implement fails its last attempt (GitHub Actions, then local)"
 MODE=implfail; EXTRA_ENV=(FACTORY_MAX_ATTEMPTS=2)
-run_factory 66 true; L=$LOG; RC66=$RC
-run_factory 67 -; LL=$LOG; RC67=$RC
+ISSUE_GHA=$(fresh_issue) ISSUE_LOCAL=$(fresh_issue)
+run_factory "$ISSUE_GHA" true; L=$LOG; RC66=$RC
+run_factory "$ISSUE_LOCAL" -; LL=$LOG; RC67=$RC
 check "TC-003 at the attempt limit, as many implement groups and no more" stage_groups_are "$L" implement \
   'implement · attempt 1 · round 1' 'implement · attempt 2 · round 1'
-check "TC-006 the start of the run precedes the first group" before_first_group "$L" 'issue #66, branch ai-dev/issue-66'
+check "TC-006 the start of the run precedes the first group" before_first_group "$L" "issue #$ISSUE_GHA, branch ai-dev/issue-$ISSUE_GHA"
 check "TC-006 the stop line comes after the last group closes" after_last_group "$L" 'stopped: needs-input \(gate\)'
 check "TC-006 as many ::group:: as ::endgroup::" count_is "$(grep -c '^::group::' "$L" || true)" "$(grep -cx '::endgroup::' "$L" || true)"
 check "TC-006 every group is closed, and groups never nest" well_formed "$L"
@@ -280,17 +288,20 @@ check "TC-008 the local run's exit status is unchanged" test "$RC67" = 0
 
 echo "GITHUB_ACTIONS set to another value than true"
 MODE=""; EXTRA_ENV=()
-run_factory 68 false --until spec; L=$LOG
+I=$(fresh_issue)
+run_factory "$I" false --until spec; L=$LOG
 check "TC-008 GITHUB_ACTIONS=false: a header on its own line" grep -qx '=== spec · attempt 1 · round 1 ===' "$L"
 check "TC-008 GITHUB_ACTIONS=false: no group marker" no_markers "$L"
-run_factory 69 "" --until spec; L=$LOG
+I=$(fresh_issue)
+run_factory "$I" "" --until spec; L=$LOG
 check "TC-008 GITHUB_ACTIONS empty: a header on its own line" grep -qx '=== spec · attempt 1 · round 1 ===' "$L"
 check "TC-008 GITHUB_ACTIONS empty: no group marker" no_markers "$L"
 
 # ---- TC-007, TC-011 corner ----
 echo "a small change (label factory:small)"
 echo factory:small >"$GHLOG.labels"; MODE=""; EXTRA_ENV=()
-run_factory 70 true; L=$LOG
+I=$(fresh_issue)
+run_factory "$I" true; L=$LOG
 rm -f "$GHLOG.labels"
 check "TC-007 the run ends without error" test "$RC" = 0
 check "TC-007 no group for usecases, techspec, verify or split" count_is "$(group_count "$L" '^(usecases|techspec|verify|split) ')" 0
@@ -303,16 +314,16 @@ check "TC-007 every group is closed" well_formed "$L"
 # ---- TC-009 ----
 echo "stops inside a stage"
 EXTRA_ENV=()
-MODE=questions; run_factory 71 true; L=$LOG
+MODE=questions; I=$(fresh_issue); run_factory "$I" true; L=$LOG
 check "TC-009 questions: the stop line comes after the spec group closes" after_last_group "$L" 'stopped: needs-input \(questions\)'
 check "TC-009 questions: the spec group was opened" grep -qx '::group::spec · attempt 1 · round 1' "$L"
 check "TC-009 questions: exit status 0, as before" test "$RC" = 0
 check "TC-009 questions: every group is closed" well_formed "$L"
-MODE=blocked; run_factory 72 true; L=$LOG
+MODE=blocked; I=$(fresh_issue); run_factory "$I" true; L=$LOG
 check "TC-009 a blocked report: the stop line comes after the spec group closes" after_last_group "$L" 'stopped: needs-human \(dependency\)'
 check "TC-009 a blocked report: exit status 0, as before" test "$RC" = 0
 check "TC-009 a blocked report: every group is closed" well_formed "$L"
-MODE=crash; run_factory 73 true; L=$LOG
+MODE=crash; I=$(fresh_issue); run_factory "$I" true; L=$LOG
 check "TC-009 an agent crash: the error line comes after the spec group closes" after_last_group "$L" 'ERROR: agent spec failed'
 check "TC-009 an agent crash: the spec group was opened" grep -qx '::group::spec · attempt 1 · round 1' "$L"
 check "TC-009 an agent crash: a non-zero exit status, as before" test "$RC" != 0
@@ -321,31 +332,34 @@ MODE=""
 
 # ---- TC-010 ----
 echo "an unknown stage in state.json"
-for n in 74 75; do
+ISSUE_GHA_UNKNOWN=$(fresh_issue) ISSUE_LOCAL_UNKNOWN=$(fresh_issue)
+for n in "$ISSUE_GHA_UNKNOWN" "$ISSUE_LOCAL_UNKNOWN"; do
   G switch -q -c "ai-dev/issue-$n" main
   mkdir -p "docs/changes/2026-01-01-0000-issue-$n-x"; echo "{\"issue\": $n, \"stage\": \"nonsense\", \"round\": 0}" >"docs/changes/2026-01-01-0000-issue-$n-x/state.json"
   G add -A; G commit -q -m "state from elsewhere"; G push -q origin "ai-dev/issue-$n"; G switch -q main; G branch -q -D "ai-dev/issue-$n"
 done
-run_factory 74 true; L=$LOG
+run_factory "$ISSUE_GHA_UNKNOWN" true; L=$LOG
 check "TC-010 the run fails" test "$RC" != 0
 check "TC-010 no group is opened or closed" no_markers "$L"
 check "TC-010 the stop line names the unknown stage" grep -q "records the stage 'nonsense', which this version of the factory does not have" "$L"
-run_factory 75 -; L=$LOG
+run_factory "$ISSUE_LOCAL_UNKNOWN" -; L=$LOG
 check "TC-010 local: no header" no_headers "$L"
 check "TC-010 local: the stop line names the unknown stage" grep -q "records the stage 'nonsense'" "$L"
 
 # ---- TC-011 ----
 echo "a resumed run"
 MODE=""; EXTRA_ENV=()
-run_factory 76 true --until usecases
-run_factory 76 true --until techspec; L=$LOG
+I=$(fresh_issue)
+run_factory "$I" true --until usecases
+run_factory "$I" true --until techspec; L=$LOG
 check "TC-011 the resumed run ends without error" test "$RC" = 0
 check "TC-011 its groups start at the stage it resumes" groups_are "$L" 'testcases · attempt 1 · round 1' 'techspec · attempt 1 · round 1'
 
 # ---- TC-005 ----
 echo "preparation, hooks, agent output and gate inside the group"
-MODE=""; EXTRA_ENV=(LG_MARKERS=1 LG_GATE_ONCE="$WORK/gate-77")
-run_factory 77 true --until tests; L=$LOG
+I=$(fresh_issue)
+MODE=""; EXTRA_ENV=(LG_MARKERS=1 LG_GATE_ONCE="$WORK/gate-$I")
+run_factory "$I" true --until tests; L=$LOG
 check "TC-005 the before hook prints inside the first tests group only" only_in_group "$L" 'tests · attempt 1 · round 1' '^HOOK-MARKER-tests$'
 check "TC-005 the agent's output is inside its attempt's group" only_in_group "$L" 'tests · attempt 1 · round 1' 'AGENT-MARKER-tests-1'
 check "TC-005 the second agent's output is inside the second attempt's group" only_in_group "$L" 'tests · attempt 2 · round 1' 'AGENT-MARKER-tests-2'
@@ -354,7 +368,7 @@ check "TC-005 every group is closed" well_formed "$L"
 # The base branch moves: the implement stage merges it before its agent.
 G switch -q main; echo moved >src/other.txt; G add -A; G commit -q -m "base moves"; G push -q origin main
 EXTRA_ENV=(LG_MARKERS=1)
-run_factory 77 true --until implement; L=$LOG
+run_factory "$I" true --until implement; L=$LOG
 check "TC-005 the merge of the base branch is inside the implement group" only_in_group "$L" 'implement · attempt 1 · round 1' 'implement stage: merged main'
 check "TC-005 the implement hook is inside the implement group" only_in_group "$L" 'implement · attempt 1 · round 1' '^HOOK-MARKER-implement$'
 check "TC-005 the developer's output is inside the implement group" only_in_group "$L" 'implement · attempt 1 · round 1' 'AGENT-MARKER-implement-1'

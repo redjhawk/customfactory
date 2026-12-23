@@ -33,6 +33,14 @@ Specification: `docs/specifications/changelog-checks/functional.md`
 - [UC-CLCHECK-001](changelog-checks/UC-CLCHECK-001-new-release-section-breaks-no-changelog-check.md): a new release section on top breaks no changelog check (FR-CLCHECK-001 to 003, 006 to 008)
 - [UC-CLCHECK-002](changelog-checks/UC-CLCHECK-002-check-that-reads-the-topmost-section-is-refused.md): a check that reads the topmost section is refused, naming file and line (FR-CLCHECK-004, 005, 007)
 
+## Test issues
+
+Specification: `docs/specifications/test-issues/functional.md`
+
+- [UC-TESTISSUE-001](test-issues/UC-TESTISSUE-001-test-runs-on-its-own-fake-issue.md): a test runs on its own fake issue (FR-TESTISSUE-001 to 006)
+- [UC-TESTISSUE-002](test-issues/UC-TESTISSUE-002-hand-picked-issue-number-fails-the-offline-tests.md): a hand-picked issue number fails the offline tests (FR-TESTISSUE-007 to 009)
+- [UC-TESTISSUE-003](test-issues/UC-TESTISSUE-003-learn-how-to-get-a-fresh-issue-from-the-documentation.md): learn how to get a fresh issue from the documentation (FR-TESTISSUE-010, 011)
+
 ## Pull request checks
 
 Specification: `docs/specifications/pr-checks/functional.md`
@@ -129,6 +137,7 @@ Specification: `docs/specifications/request-preparation/functional.md`
 - [UC-REQPREP-011](request-preparation/UC-REQPREP-011-offline-tests-check-the-interview-rules-on-recorded-transcripts.md): offline tests check the interview rules on recorded transcripts (FR-REQPREP-016)
 - [UC-REQPREP-012](request-preparation/UC-REQPREP-012-learn-how-an-evaluation-plays-several-turns.md): learn from the evaluation guide how a scenario plays several turns (FR-REQPREP-017)
 - [UC-REQPREP-013](request-preparation/UC-REQPREP-013-find-what-guards-the-one-question-rule.md): find what guards the one-question rule from the test-case table (FR-REQPREP-018)
+- [UC-REQPREP-014](request-preparation/UC-REQPREP-014-owner-confirms-the-shared-understanding.md): the owner confirms the shared understanding as a last ❓ question with its ➡️ (FR-REQPREP-004)
 
 ## Priority migration
 

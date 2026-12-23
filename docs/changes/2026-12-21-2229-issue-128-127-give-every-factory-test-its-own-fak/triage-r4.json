@@ -1,0 +1,15 @@
+[
+  {
+    "id": "R4-01",
+    "blocking": true,
+    "fix": "tests",
+    "reason": "Confirmed. technical.md:50 says the count stays what it was, measured 'through the test's own summary line', and TC-010 asks for 'the suite's check count of those files'. The pin at tests/test-issues.test.sh:362-365 greps source lines instead. Its regex `(^|[^[:alnum:]_$./-])(check|expect|ok|ko) ` lets a space come before the word, so a commented-out `# check ...` still counts. Checks made in loops are not counted one by one (the literals 223/94/24/91 differ from the run-time counts 292/105/27/93), so a shorter loop list also passes. The test therefore does not prove TC-010 for these six files, and the owner's 2026-12-22 comment says TC-010 must not get weaker. The fix must still keep the file's runtime close to the others, for example by running only these six files once with a fresh FACTORY_TEST_ISSUES and comparing their summary lines to the run-time counts on main.",
+    "followup": "none"
+  },
+  {
+    "id": "R4-02",
+    "blocking": false,
+    "reason": "This is the same defect as R4-01 (the TC-010 pin counts call-site lines through a source grep, not the checks the file makes), seen from the standards axis. It is fixed by R4-01's blocking fix. Its other option, narrowing TC-010 in technical.md, would go against the owner's comment, so it is not taken.",
+    "followup": "none"
+  }
+]
