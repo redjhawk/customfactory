@@ -52,13 +52,13 @@ The check count of each changed file stays what it was (TC-010). Because this st
 ### The suite runner: `tests/run.sh` (edit)
 
 - Creates `FACTORY_TEST_ISSUES=$(mktemp -d)`, exports it, removes it in an `EXIT` trap.
-- Adds `tests/test-issues.test.sh` to its list and runs the guard directly in its own step, `echo "== hand-picked issues"; bash tests/hand-picked-issues.sh || rc=1`, so a hand-picked number fails the whole suite and names itself (TC-021).
-- Skips `tests/test-issues.test.sh` when `FACTORY_TESTS_NESTED=1`, the variable the test sets when it runs a copy of the suite (below), so the suite does not recurse.
+- Runs every `tests/*.test.sh` (so `tests/test-issues.test.sh` too) and runs the guard directly in its own step, `echo "== hand-picked issues"; bash tests/hand-picked-issues.sh || rc=1`, so a hand-picked number fails the whole suite and names itself (TC-021).
+- Has no nested or reverse option: the test file never runs the whole suite (below), so the suite cannot recurse.
 - `bash -n` and shellcheck loops already cover `tests/*.sh`, so the helper and the guard are linted.
 
 ### The test file: `tests/test-issues.test.sh` (new)
 
-In the style of `tests/testing-rules.test.sh` (`check` helper, temp dirs, exit status). Guard cases write throw-away test files in a temp folder and run the guard on it. TC-021 and TC-009 copy the tracked files of the repository to a temp directory (`git ls-files -z | cpio -pdm0` or `tar`), add `tests/zz-tmp.test.sh` there, and run that copy's `tests/run.sh` with `FACTORY_TESTS_NESTED=1`: the real `tests/` folder is never written, so the outer guard run never sees the temporary file. TC-009 runs the copy twice; the second run reverses the order of the test list through `FACTORY_TESTS_REVERSE=1` read by `run.sh` (the list is a bash array reversed on request). TC-022 to TC-024 read `README.md`, `CHANGELOG.md` with `changelog.d/*.md`, and the guard's message.
+In the style of `tests/testing-rules.test.sh` (`check` helper, temp dirs, exit status). Guard cases write throw-away test files in a temp folder and run the guard on it. TC-021 and TC-009 run `tests/run.sh` in small copies of the repository (`tar` of the tracked files), never the whole suite, so the file takes about as long as the others: each copy keeps every file but the test files, apart from those named, plus two placeholder test files that pass. TC-021 plants `tests/zz-tmp.test.sh` in a copy with no other test file: the real `tests/` folder is never written, so the outer guard run never sees it. TC-009 and TC-010 run a copy with only `tests/checks.test.sh` and `tests/e2e.test.sh` (the files that shared issues) and a second copy of `checks.test.sh` named to sort after `e2e`, so one pass of the runner holds both orders. TC-022 to TC-024 read `README.md`, `CHANGELOG.md` with `changelog.d/*.md`, and the guard's message.
 
 ## Errors, concurrency, compatibility
 
@@ -70,7 +70,7 @@ In the style of `tests/testing-rules.test.sh` (`check` helper, temp dirs, exit s
 ## Files to change
 
 - `tests/fresh-issue.sh` (new), `tests/hand-picked-issues.sh` (new), `tests/test-issues.test.sh` (new).
-- `tests/run.sh`: variable, list entry, guard step, nested skip, reverse option.
+- `tests/run.sh`: variable, guard step.
 - `tests/checks.test.sh`, `tests/e2e.test.sh`, `tests/launch-without-label.test.sh`, `tests/log-groups.test.sh`, `tests/progress-comment.test.sh`, `tests/run-summary.test.sh`: literal issues replaced.
 - `README.md`: section "Development" gets a paragraph: a test gets its fake issue with `ISSUE=$(fresh_issue)` from `tests/fresh-issue.sh`, and a number written after `factory run` or a helper that runs the factory fails `tests/hand-picked-issues.sh`, which the offline tests run.
 - `changelog.d/128.md`: `Step: patch`; entry: tests get fresh fake issues (#127, #128), hand-picked numbers fail the offline tests. TC-023 reads `CHANGELOG.md` and `changelog.d/*.md` together.
@@ -93,6 +93,6 @@ In the style of `tests/testing-rules.test.sh` (`check` helper, temp dirs, exit s
 | TC-001 to TC-005 | `tests/test-issues.test.sh` (helper sourced from throw-away scripts) |
 | TC-006, TC-007 | `tests/test-issues.test.sh` (a minimal fake GitHub scenario built there); the migrated `tests/e2e.test.sh` and `tests/launch-without-label.test.sh` scenarios exercise the same through their own checks |
 | TC-008, TC-011 to TC-020 | `tests/test-issues.test.sh` |
-| TC-009, TC-021 | `tests/test-issues.test.sh` (copy of the repository, nested run) |
-| TC-010 | `tests/test-issues.test.sh` (pairs of scenarios of `tests/e2e.test.sh` and `tests/progress-comment.test.sh` in both orders; check counts as literals) |
+| TC-009, TC-021 | `tests/test-issues.test.sh` (small copies of the repository, their `tests/run.sh`) |
+| TC-010 | `tests/test-issues.test.sh` (`tests/checks.test.sh` before and after `tests/e2e.test.sh`; check counts as literals) |
 | TC-022 to TC-024 | `tests/test-issues.test.sh` |
