@@ -357,6 +357,13 @@ t "TC-010 and again after it: e2e runs before checks" runs_before "$WORK/suite.l
 t "TC-010 tests/e2e.test.sh, after checks, makes its 127 checks and all pass" test "$(file_summary "$WORK/suite.log" e2e)" = "127 passed, 0 failed"
 t "TC-010 tests/checks.test.sh, before e2e, makes its 130 checks and all pass" test "$(file_summary "$WORK/suite.log" checks)" = "130 passed, 0 failed"
 t "TC-010 tests/checks.test.sh, after e2e, makes its 130 checks and all pass" test "$(file_summary "$WORK/suite.log" zz-checks-again)" = "130 passed, 0 failed"
+# The other changed files run in the outer suite (TC-009); here their checks are counted without running them: the
+# lines that call a check (check, expect, ok, ko), measured on main. Replacing a number by a variable keeps every one.
+check_lines() { grep -cE '(^|[^[:alnum:]_$./-])(check|expect|ok|ko) ' "tests/$1.test.sh"; }
+for fc in progress-comment:223 log-groups:79 run-summary:94 launch-without-label:24 components:34 ai-requests:91; do
+  f=${fc%%:*} n=${fc#*:}
+  t "TC-010 tests/$f.test.sh keeps its $n lines that make a check" test "$(check_lines "$f")" = "$n"
+done
 
 printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
 [ "$FAILS" -eq 0 ]
