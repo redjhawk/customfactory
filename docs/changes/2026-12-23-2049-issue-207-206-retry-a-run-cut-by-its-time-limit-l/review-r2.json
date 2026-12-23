@@ -1,0 +1,10 @@
+[
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 235,
+    "category": "test",
+    "body": "The R1-01 fix (skip a zero-time `0001-01-01T00:00:00Z` start/end and an end before the start in `jobMinutes`) has no test: the round changed no file under tests/, and the triage asked for none to be left out. The regression that motivated it can come back unnoticed. Suggested fix: add a `jobMinutes` case in the supervisor unit tests with `startedAt: '0001-01-01T00:00:00Z'` and one with an end before the start, both expecting `undefined`.",
+    "axis": "standards",
+    "id": "R2-01"
+  }
+]

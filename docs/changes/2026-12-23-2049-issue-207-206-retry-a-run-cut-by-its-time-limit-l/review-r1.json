@@ -1,0 +1,26 @@
+[
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 232,
+    "category": "bug",
+    "body": "Issue decision rule 3: \"A run cancelled by hand is never relaunched by the supervisor\". TS-TIMELIMIT-004 / FR-TIMELIMIT-007 also say that unknown job times count as cancelled by hand. `jobMinutes` only drops timestamps that `Date.parse` cannot read. `gh run view --json jobs` serialises Go `time.Time` fields, and an unset field comes out as `0001-01-01T00:00:00Z`, which `Date.parse` reads as a finite date. So a job that the owner cancelled before it ever started on a runner (it is listed, but `startedAt` is the zero time) gets a duration of about 1e9 minutes. `cutByLimit` then returns true, and the supervisor relaunches the hand-cancelled run three times and then repairs it, which breaks rule 3. Suggested fix: in `jobMinutes`, skip a job whose start or end is not after the epoch (for example `Date.parse(x) > 0`) or whose end is before its start. Add a `jobMinutes` unit case with `startedAt: '0001-01-01T00:00:00Z'` that expects `undefined`.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 598,
+    "category": "readability",
+    "body": "relevantRuns takes a `timeLimit` callback and the lazy closure in jobTimeLimit() adds indirection (function returning function, `undefined` vs `null` sentinel states). A judgement call: it is justified by calling the API only when a cancelled run ran, but a short comment on the `undefined`=not read / `null`=unreadable states in jobTimeLimit would help. `timeLimit() ?? undefined` converts null back to undefined only to satisfy cutByLimit; cutByLimit already handles null via Number.isFinite, so `?? undefined` could be dropped.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 612,
+    "category": "nit",
+    "body": "jobTimeLimit() swallows every error from `gh api` with a bare `catch` and `stdio: 'ignore'`; a missing or unreadable workflow silently turns every limit-cut run into 'cancelled by hand'. This is covered by TC-011 as designed, but a one-line log on the failure would make the silent fallback diagnosable.",
+    "axis": "standards",
+    "id": "R1-03"
+  }
+]
