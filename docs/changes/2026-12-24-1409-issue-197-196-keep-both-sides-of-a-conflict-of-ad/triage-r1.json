@@ -1,0 +1,51 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": true,
+    "fix": "code",
+    "reason": "KEEP_BOTH_AWK (core/bin/mergeboth.sh:52-58) matches marker lines exactly, and git merge-file writes CRLF markers for CRLF files, so the awk exits 0 and prints the markers unchanged. keep_both_locked stages that file, and resolve_conflicts checks for markers only in the non-locked files (factory.sh:567). The result is conflict markers committed into the new test reference, which breaks FR-BASEMERGE-007 and the data integrity of the tests.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-02",
+    "blocking": true,
+    "fix": "code",
+    "reason": "In state 2, a data line that is exactly `=======` (mergeboth.sh:56) is taken as the separator. The ancestor lines after it are then parsed as the base side, and a stray `=======` line is written into a locked file with no check after it. That silently breaks FR-BASEMERGE-002. The fix is small: pass a `--marker-size` to git merge-file that no input line reaches, or reject inputs that contain marker lines.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-03",
+    "blocking": true,
+    "fix": "code",
+    "reason": "The note goes on implement attempt 1. `running()` now runs `del(.note)` (progress.sh:75) whenever a new attempt opens (factory.sh:732), and on the line-496 path sync_base runs just before the next attempt, which erases the note at once. So the progress comment stops naming the merged files, against FR-BASEMERGE-009.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-04",
+    "blocking": true,
+    "fix": "tests",
+    "reason": "TC-015 (a) is meant to prove the rename case of FR-BASEMERGE-005, but tests/base-merge.test.sh:425-426 rewrites the file on main, so git sees a delete/modify and never a rename. With a detected rename, ort records stages 1, 2 and 3 under the new path, and keep_both_file (mergeboth.sh:70) would merge it instead of stopping. The test does not prove its case. Once the test has a real rename, the code must detect the rename and stop.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-05",
+    "blocking": false,
+    "reason": "The globals MERGE_STOP_FILES and BOTH_FILES are reset and documented in the comments of resolve_conflicts and keep_both_locked, and they work. This is only a readability point.",
+    "followup": "note",
+    "todo": "**Problem:** resolve_conflicts, keep_both_locked and merge_conflict_stop share the globals MERGE_STOP_FILES and BOTH_FILES (core/bin/factory.sh:543, core/bin/mergeboth.sh:88).\n\n**Suggested work:** describe the globals in one comment where they are first used, or return the lists on stdout."
+  },
+  {
+    "id": "R1-06",
+    "blocking": false,
+    "reason": "The fallback at factory.sh:557 only runs on I/O failures (mktemp, cat, git add) and still makes the run stop correctly. Having keep_both_locked set MERGE_STOP_FILES itself on those paths would be simpler.",
+    "followup": "note",
+    "todo": "**Problem:** core/bin/factory.sh:557 fills MERGE_STOP_FILES when keep_both_locked fails without naming a file, and then reports an I/O failure as \"a side changed existing test lines\".\n\n**Suggested work:** have keep_both_locked (core/bin/mergeboth.sh:89, 99) set MERGE_STOP_FILES on every failure path, and drop the fallback in the caller."
+  },
+  {
+    "id": "R1-07",
+    "blocking": false,
+    "reason": "The repeated `rm -rf \"$dir\"` cleanup on each exit path is correct. This is a style point only.",
+    "followup": "note",
+    "todo": "**Problem:** keep_both_file and keep_both_locked (core/bin/mergeboth.sh:68-105) repeat `rm -rf \"$dir\"` on every exit path.\n\n**Suggested work:** use a single exit point or a small cleanup wrapper."
+  }
+]

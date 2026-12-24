@@ -168,6 +168,15 @@ Specification: `docs/specifications/update-ref/functional.md`
 - [UC-UPDATEREF-005](update-ref/UC-UPDATEREF-005-offline-check-guards-the-workflow-file.md): the offline check guards the workflow file (FR-UPDATEREF-006, 007)
 - [UC-UPDATEREF-006](update-ref/UC-UPDATEREF-006-learn-the-ref-and-owner-rules-from-the-documentation.md): learn the ref and owner rules from the documentation (FR-UPDATEREF-009)
 
+## Merge of the base branch
+
+Specification: `docs/specifications/base-merge/functional.md`
+
+- [UC-BASEMERGE-001](base-merge/UC-BASEMERGE-001-added-tests-on-both-sides-are-kept.md): test cases added on both sides of a locked test file are kept (FR-BASEMERGE-001 to 003, 008 to 010)
+- [UC-BASEMERGE-002](base-merge/UC-BASEMERGE-002-changed-test-lines-stop-the-run.md): a side that changed existing test lines stops the run (FR-BASEMERGE-003 to 005)
+- [UC-BASEMERGE-003](base-merge/UC-BASEMERGE-003-other-conflicts-of-the-same-merge.md): other conflicts of the same merge are handled as today (FR-BASEMERGE-006, 007)
+- [UC-BASEMERGE-004](base-merge/UC-BASEMERGE-004-learn-the-rule-from-the-documentation.md): learn the rule from the documentation (FR-BASEMERGE-011)
+
 ## Setup
 
 - [UC-SETUP-001](setup/UC-SETUP-001-prepare-runner-flat-configuration.md): prepare the runner for a flat configuration (FR-SETUP-001)
