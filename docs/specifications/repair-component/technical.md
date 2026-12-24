@@ -27,8 +27,9 @@ Functional specification: `functional.md`. Test cases: `docs/changes/2026-12-24-
 
 `run_all_tests` is replaced by `run_suites`:
 
-- Flat, or a bound component: `run_all_tests` (the activated `project_tests`).
-- Unbound monorepo: for each name of `component_names` in order, print `==> suite: <name>`, then run `( activate_component "$c"; run_all_tests )` in a subshell with `errexit` on (the pattern of `setup_project`). On the first failure print `the suite of component <name> fails` and return 1. The output is trimmed by `gate_log | tail -60` as today, so the failing name stays in it.
+- Flat, or a bound component: `run_all_tests` (the activated `project_tests`) with `errexit` off, so its result is the exit status of `project_tests` as before this change and as in the `green` gate.
+- Unbound monorepo: for each name of `component_names` in order, print `==> suite: <name>`, then run `( set -e; activate_component "$c"; run_all_tests )` with `errexit` on, outside any `if`/`||` (the pattern of `setup_project`: `set +e`, the subshell, `rc=$?`, `set -e`). On the first failure print `the suite of component <name> fails (status <rc>)` and return 1. The output is trimmed by `gate_log | tail -60` as today, so the failing name stays in it.
+- Bash ignores `errexit` in everything that runs inside an `if`, `||` or `&&` condition, command substitutions included, even after a later `set -e`. So neither call is a condition: `check_fix` runs `out=$(set -e; run_suites 2>&1); rc=$?` between `set +e` and `set -e`, and the attempt loop runs `why=$(check_fix); rc=$?` the same way.
 
 Sensitive paths (`forbidden`) and the syntax check stay first, so they apply to every case (FR-011).
 
@@ -66,7 +67,7 @@ Flat configurations: same permissions, commands, suite and merge; the one-way ch
 - `core/bin/supervisor.mjs`: `decide` branch, `relaunchText` case `repaired`, `main` pull request lookup, header comment.
 - `core/prompts/repair.md`: one line: when the run context says no component is bound, edit only the listed paths and answer `cannot-fix` naming component code.
 - `core/docs/WORKFLOW.md`: section *Supervisor and repair* (FR-017).
-- `changelog.d/213.md`: `Step: patch`, `### Changes`, the sentence of FR-018 (format of `changelog.d/149.md`).
+- `changelog.d/213.md`: `Step: minor` (a new behaviour projects can use), `### Changes`, the sentence of FR-018 (format of `changelog.d/149.md`).
 - `tests/repair-component.test.sh` (new), `tests/supervisor.test.mjs` (extended).
 
 ## Tests
