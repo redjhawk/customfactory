@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.0 — 2026-12-24
+
+### Changes
+
+- The supervisor retries a factory run cut by its job's time limit like a crash, instead of leaving the queue stuck; a run cancelled by hand says so in the summary.
+
 ## 1.3.4 — 2026-12-23
 
 ### Changes
