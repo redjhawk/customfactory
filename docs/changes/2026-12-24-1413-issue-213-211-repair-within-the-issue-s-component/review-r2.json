@@ -1,0 +1,18 @@
+[
+  {
+    "file": "core/bin/repair.sh",
+    "line": 222,
+    "category": "readability",
+    "body": "run_suites flips errexit globally in its flat branch (`set +e; run_all_tests; return`). The shell option leaks to any caller that does not run it in a subshell, and the header comment says 'Called with errexit on', which this line contradicts. It is safe today only because check_fix calls it inside `$(set -e; ...)`. Suggested fix: run the flat suite in the same `set +e; ...; rc=$?; set -e` shape as the loop, or in a subshell, and return `$rc`, so the function leaves the option as it found it.",
+    "axis": "standards",
+    "id": "R2-01"
+  },
+  {
+    "file": "core/bin/repair.sh",
+    "line": 251,
+    "category": "nit",
+    "body": "The `set +e; x=$(...); rc=$?; set -e` dance now appears three times (check_fix, run_suites, the attempt loop), each with a comment on bash's errexit-in-condition rule. A tiny helper or one shared comment would avoid the repetition; judgement call, as setup_project uses the same pattern.",
+    "axis": "standards",
+    "id": "R2-02"
+  }
+]
