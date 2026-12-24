@@ -9,7 +9,7 @@ import test from 'node:test';
 import {
   aiRequestLines, applyGlobalLimit, blockersInBody, classify, classifyProbe, decide, FACTORY_MARKER, formatQueue, freeSlots, gateByPriority, HOLD_LABEL,
   inFactoryIssues, launchCandidates, launchComment, launchIssue, launchQueue, parseRanking, planQueue, priorityOf, queueRules, rankPrompt,
-  requestFocus, unblocked, blockersOf, limitRows,
+  requestFocus, unblocked, blockersOf, limitRows, jobMinutes, parseTimeLimit,
 } from '../core/bin/supervisor.mjs';
 
 const NOW = '2026-11-22T12:00:00Z';
@@ -1032,4 +1032,198 @@ test('#92 TC-019 a use case labelled ai-dev and factory-hold is still held', () 
 
 test('#92 TC-019 ai-dev on the request itself changes nothing', () => {
   assert.deepEqual(candidatesOf([uc(1181)], { 118: [...prio('should'), 'ai-dev'] }), [1181]);
+});
+
+// ---- #207: a run cut by its time limit is retried like a crash ----
+// GitHub ends a job that reaches its time limit (timeout-minutes, 240 here) with the run conclusion `cancelled`, like a
+// run the owner cancels by hand. main() gives each run the minutes its job ran (jobMinutes) and the job time limit
+// (jobLimitMinutes); decide() tells the two apart with them.
+const HAND = 'cancelled by hand, waiting for the owner';
+const OLD_CANCELLED = 'last run cancelled, no stop';
+// A factory run cancelled `endAgo` minutes before NOW after its job ran `job` minutes, with the 240-minute limit.
+const cancelled = (endAgo, job, extra = {}) => ({ createdAt: ago(endAgo + job + 1), updatedAt: ago(endAgo), status: 'completed',
+  conclusion: 'cancelled', jobMinutes: job, jobLimitMinutes: 240, ...extra });
+// The same run, ended `failure` (a crash today).
+const failedLike = (endAgo, job) => ({ createdAt: ago(endAgo + job + 1), updatedAt: ago(endAgo), status: 'completed', conclusion: 'failure' });
+const atImplement = (runs, comments = []) => snapshot({ labels: ['factory:implement'], runs, comments });
+const crashRelaunch = (minutes, attempt, progress = 'implement/') =>
+  sup(minutes, { action: 'relaunch', reason: 'crash', progress, counted: true, attempt });
+const pick = (d) => ({ action: d.action, busy: d.busy, why: d.why });
+
+test('#207 TC-001 a run cut at its 240-minute limit 20 minutes ago, no stop, is relaunched as a crash, first counted retry', () => {
+  const d = decide(atImplement([cancelled(20, 240)]));
+  assert.deepEqual([d.action, d.reason, d.attempt, d.counted, d.progress, d.busy], ['relaunch', 'crash', 1, true, 'implement/', true]);
+});
+
+test('#207 TC-001 a run cut by its time limit is decided exactly like the same run ended failure', () => {
+  assert.deepEqual(decide(atImplement([cancelled(20, 240)])), decide(atImplement([failedLike(20, 240)])));
+});
+
+test('#207 TC-002 a run cut by its time limit is retried after 15, 30 and 45 minutes counted from its end', () => {
+  const after = (tries, endAgo) => {
+    const d = decide(atImplement([cancelled(endAgo, 240)], Array.from({ length: tries }, (_, i) => crashRelaunch(1000 - i * 10, i + 1))));
+    return d.action === 'relaunch' ? `relaunch ${d.attempt}` : d.why;
+  };
+  assert.deepEqual([after(0, 14), after(0, 16), after(1, 29), after(1, 31), after(2, 40), after(2, 46)], [
+    'retry 1 of 3 after 2026-11-22T12:01:00Z', 'relaunch 1',
+    'retry 2 of 3 after 2026-11-22T12:01:00Z', 'relaunch 2',
+    'retry 3 of 3 after 2026-11-22T12:05:00Z', 'relaunch 3',
+  ]);
+});
+
+test('#207 TC-003 a run cut by its time limit after three counted relaunches on the same stage and round is repaired', () => {
+  const d = decide(atImplement([cancelled(200, 240)], [crashRelaunch(1000, 1), crashRelaunch(990, 2), crashRelaunch(980, 3)]));
+  assert.deepEqual([d.action, d.reason, d.attempt, d.progress, d.busy], ['repair', 'crash', 1, 'implement/', true]);
+});
+
+test('#207 TC-003 relaunches at another stage do not count: the cut run is relaunched, attempt 1', () => {
+  const tests = [crashRelaunch(1000, 1, 'tests/'), crashRelaunch(990, 2, 'tests/'), crashRelaunch(980, 3, 'tests/')];
+  const d = decide(atImplement([cancelled(200, 240)], tests));
+  assert.deepEqual([d.action, d.attempt], ['relaunch', 1]);
+});
+
+test('#207 TC-004 a job that ran 250 or exactly 240 minutes is cut by its 240-minute limit; 239 minutes is cancelled by hand', () => {
+  const outcome = (job) => {
+    const d = decide(atImplement([cancelled(20, job)]));
+    return `${d.action} ${d.reason ?? '-'} ${d.busy} ${d.why}`;
+  };
+  assert.deepEqual([outcome(250), outcome(240), outcome(239)], [
+    'relaunch crash true stopped with crash', 'relaunch crash true stopped with crash', `none - false ${HAND}`,
+  ]);
+});
+
+test('#207 TC-004 the minutes a run\'s job ran are the longest of its jobs, from their start and end', () => {
+  const jobs = [
+    { name: 'factory', startedAt: '2026-12-20T02:30:00Z', completedAt: '2026-12-20T06:30:00Z' },
+    { name: 'short', startedAt: '2026-12-20T02:30:00Z', completedAt: '2026-12-20T02:40:00Z' },
+  ];
+  assert.equal(jobMinutes(jobs), 240);
+});
+
+test('#207 TC-011 a job without a start or an end time gives no duration', () => {
+  const minutes = [
+    jobMinutes([{ name: 'factory', startedAt: '2026-12-20T02:30:00Z', completedAt: null }]),
+    jobMinutes([{ name: 'factory', completedAt: '2026-12-20T06:30:00Z' }]),
+    jobMinutes([{ name: 'factory', startedAt: 'not a date', completedAt: '2026-12-20T06:30:00Z' }]),
+    jobMinutes([{ name: 'broken', startedAt: null, completedAt: null }, { name: 'factory', startedAt: '2026-12-20T02:30:00Z', completedAt: '2026-12-20T03:07:00Z' }]),
+  ];
+  assert.deepEqual(minutes, [undefined, undefined, undefined, 37]);
+});
+
+test('#207 TC-011 a job with the zero time gh writes for an unset start or end gives no duration', () => {
+  const zero = '0001-01-01T00:00:00Z';
+  const minutes = [
+    jobMinutes([{ name: 'factory', startedAt: zero, completedAt: '2026-12-20T06:30:00Z' }]),
+    jobMinutes([{ name: 'factory', startedAt: '2026-12-20T02:30:00Z', completedAt: zero }]),
+    jobMinutes([{ name: 'queued', startedAt: zero, completedAt: zero }, { name: 'factory', startedAt: '2026-12-20T02:30:00Z', completedAt: '2026-12-20T03:07:00Z' }]),
+  ];
+  assert.deepEqual(minutes, [undefined, undefined, 37]);
+});
+
+test('#207 TC-011 a job that ends before it starts gives no duration', () => {
+  const minutes = [
+    jobMinutes([{ name: 'factory', startedAt: '2026-12-20T06:30:00Z', completedAt: '2026-12-20T02:30:00Z' }]),
+    jobMinutes([{ name: 'odd', startedAt: '2026-12-20T09:00:00Z', completedAt: '2026-12-20T02:30:00Z' }, { name: 'factory', startedAt: '2026-12-20T02:30:00Z', completedAt: '2026-12-20T03:07:00Z' }]),
+  ];
+  assert.deepEqual(minutes, [undefined, 37]);
+});
+
+test('#207 TC-004 the job time limit is the timeout-minutes of the factory workflow, the largest of its jobs', () => {
+  const workflow = 'name: factory\non:\n  workflow_dispatch:\njobs:\n  factory:\n    runs-on: ubuntu-latest\n    timeout-minutes: 240\n    steps:\n      - run: echo\n';
+  const twoJobs = 'jobs:\n  prepare:\n    timeout-minutes: 30\n  factory:\n    timeout-minutes: 240\n';
+  assert.deepEqual([parseTimeLimit(workflow), parseTimeLimit(twoJobs)], [240, 240]);
+});
+
+test('#207 TC-011 a workflow without timeout-minutes, or with it only in a comment, gives no job time limit', () => {
+  const commented = 'jobs:\n  factory:\n    runs-on: ubuntu-latest\n    # timeout-minutes: 240\n';
+  assert.deepEqual([parseTimeLimit('jobs:\n  factory:\n    runs-on: ubuntu-latest\n'), parseTimeLimit(commented), parseTimeLimit('')], [null, null, null]);
+});
+
+test('#207 TC-005 a run cut by its time limit 5 minutes ago waits for its first retry, busy', () => {
+  assert.deepEqual(pick(decide(atImplement([cancelled(5, 240)]))), { action: 'none', busy: true, why: 'retry 1 of 3 after 2026-11-22T12:10:00Z' });
+});
+
+test('#207 TC-005 the wait of a cut run reads like the wait of a failed run, never "last run cancelled, no stop"', () => {
+  const cut = decide(atImplement([cancelled(5, 240)])).why;
+  assert.deepEqual([cut, cut.includes(OLD_CANCELLED)], [decide(atImplement([failedLike(5, 240)])).why, false]);
+});
+
+test('#207 TC-006 a run cancelled by hand after 37 minutes is never relaunched, not busy, and waits for the owner', () => {
+  const recent = pick(decide(atImplement([cancelled(5, 37)])));
+  const old = pick(decide(atImplement([cancelled(600, 37)])));
+  assert.deepEqual([recent, old], [{ action: 'none', busy: false, why: HAND }, { action: 'none', busy: false, why: HAND }]);
+});
+
+test('#207 TC-007 a run cancelled by hand does not take a place', () => {
+  const hand = decide(atImplement([cancelled(30, 37)]));
+  const cut = decide(atImplement([cancelled(5, 240)]));
+  assert.deepEqual([freeSlots([hand], 1), freeSlots([hand, cut], 2)], [1, 1]);
+});
+
+const blockedEnv = { reason: 'blocked-env', stage: 'implement', round: 1 };
+
+test('#207 TC-008 a blocked stop marker after a cancelled run decides, whatever the run lasted, as after a failed run', () => {
+  const outcome = (r) => {
+    const d = decide(atImplement([r], [stop(29, blockedEnv)]));
+    return `${d.action} ${d.reason} ${d.progress}`;
+  };
+  assert.deepEqual([outcome(cancelled(30, 240)), outcome(cancelled(30, 37)), outcome(failedLike(30, 240))],
+    ['repair blocked-env implement/1', 'repair blocked-env implement/1', 'repair blocked-env implement/1']);
+});
+
+test('#207 TC-008 an error stop marker after a cancelled run gets the usual retry, whatever the run lasted', () => {
+  const outcome = (r) => {
+    const d = decide(atImplement([r], [stop(29, error)]));
+    return `${d.action} ${d.reason} ${d.attempt} ${d.progress}`;
+  };
+  assert.deepEqual([outcome(cancelled(30, 240)), outcome(cancelled(30, 37))], ['relaunch error 1 implement/1', 'relaunch error 1 implement/1']);
+});
+
+test('#207 TC-008 a stop marker older than the cancelled run does not decide', () => {
+  const cut = decide(atImplement([cancelled(30, 240)], [stop(300, error)]));
+  const hand = decide(atImplement([cancelled(30, 37)], [stop(300, error)]));
+  assert.deepEqual([`${cut.action} ${cut.reason}`, hand.why], ['relaunch crash', HAND]);
+});
+
+test('#207 TC-009 a usage-limit stop marker after a run cancelled by hand relaunches after the reset, as for any run', () => {
+  const limit = (resetsAt) => decide(atImplement([cancelled(30, 37)], [stop(20, { reason: 'usage-limit', stage: 'implement', round: 1, resets_at: resetsAt })]));
+  const after = limit('2026-11-22T11:40:00Z');
+  const before = limit('2026-11-22T13:10:00Z');
+  assert.deepEqual([after.action, after.reason, after.counted, before.action, before.limitUntil],
+    ['relaunch', 'usage-limit', false, 'none', Date.parse('2026-11-22T13:15:00Z')]);
+});
+
+test('#207 TC-010 a cancelled run without job facts is not relaunched, not busy, and not taken as cut by its time limit', () => {
+  const d = decide(atImplement([{ createdAt: ago(30), updatedAt: ago(29), status: 'completed', conclusion: 'cancelled' }]));
+  assert.deepEqual([d.action, d.busy, d.reason], ['none', false, undefined]);
+});
+
+test('#207 TC-011 a cancelled run whose job duration or job time limit is unknown is handled as cancelled by hand', () => {
+  const unknown = [
+    cancelled(30, 240, { jobMinutes: undefined }),
+    cancelled(30, 240, { jobLimitMinutes: undefined }),
+    cancelled(30, 240, { jobMinutes: NaN }),
+    cancelled(30, 240, { jobLimitMinutes: null }),
+  ];
+  const hand = { action: 'none', busy: false, why: HAND };
+  assert.deepEqual(unknown.map((r) => pick(decide(atImplement([r])))), [hand, hand, hand, hand]);
+});
+
+test('#207 TC-012 an owner comment after a cancelled run is handled as today, whatever the run lasted', () => {
+  const outcome = (job, commentAgo) => {
+    const d = decide(atImplement([cancelled(30, job)], [owner(commentAgo)]));
+    return `${d.action} ${d.reason ?? d.why}`;
+  };
+  assert.deepEqual([outcome(240, 20), outcome(37, 20), outcome(240, 5), outcome(37, 5)], [
+    'relaunch owner-comment', 'relaunch owner-comment', 'none owner comment, its run should start', 'none owner comment, its run should start',
+  ]);
+});
+
+test('#207 TC-013 after a cut run was relaunched, the next run decides under the usual rules', () => {
+  const next = (r) => decide(atImplement([cancelled(300, 240), r], [crashRelaunch(100, 1)]));
+  const failed = next(failedLike(59, 1));
+  const succeeded = next({ ...failedLike(59, 1), conclusion: 'success' });
+  const hand = next(cancelled(59, 37));
+  assert.deepEqual([`${failed.action} ${failed.reason} ${failed.attempt}`, succeeded.why, hand.why],
+    ['relaunch crash 2', 'last run success, no stop', HAND]);
 });

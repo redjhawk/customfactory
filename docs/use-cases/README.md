@@ -155,6 +155,15 @@ Specification: `docs/specifications/priority-migration/functional.md`
 - [UC-PRIOMIG-010](priority-migration/UC-PRIOMIG-010-update-workflow-cannot-rank-requests.md): the update workflow cannot rank requests, and the documentation says what to do (FR-PRIOMIG-005, 016, 019, 020)
 - [UC-PRIOMIG-011](priority-migration/UC-PRIOMIG-011-earlier-ai-request-is-recognised-without-later-edits.md): an earlier AI request is recognised even when its later edits failed (FR-PRIOMIG-009, 012, 021)
 
+## Run time limit
+
+Specification: `docs/specifications/run-time-limit/functional.md`
+
+- [UC-TIMELIMIT-001](run-time-limit/UC-TIMELIMIT-001-run-cut-by-its-time-limit-is-retried-like-a-crash.md): a run cut by its time limit is retried like a crash (FR-TIMELIMIT-001, 002, 004, 005)
+- [UC-TIMELIMIT-002](run-time-limit/UC-TIMELIMIT-002-run-cancelled-by-hand-waits-for-the-owner.md): a run cancelled by hand waits for the owner (FR-TIMELIMIT-003 to 007)
+- [UC-TIMELIMIT-003](run-time-limit/UC-TIMELIMIT-003-preview-a-cancelled-run-with-dry-run.md): preview the decision on a cancelled run with `--dry-run` (FR-TIMELIMIT-008)
+- [UC-TIMELIMIT-004](run-time-limit/UC-TIMELIMIT-004-learn-the-cancelled-run-rules-from-the-documentation.md): learn the cancelled-run rules from the documentation (FR-TIMELIMIT-009)
+
 ## Setup
 
 - [UC-SETUP-001](setup/UC-SETUP-001-prepare-runner-flat-configuration.md): prepare the runner for a flat configuration (FR-SETUP-001)
