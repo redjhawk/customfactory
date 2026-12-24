@@ -157,6 +157,17 @@ Specification: `docs/specifications/run-time-limit/functional.md`
 - [UC-TIMELIMIT-003](run-time-limit/UC-TIMELIMIT-003-preview-a-cancelled-run-with-dry-run.md): preview the decision on a cancelled run with `--dry-run` (FR-TIMELIMIT-008)
 - [UC-TIMELIMIT-004](run-time-limit/UC-TIMELIMIT-004-learn-the-cancelled-run-rules-from-the-documentation.md): learn the cancelled-run rules from the documentation (FR-TIMELIMIT-009)
 
+## Update ref
+
+Specification: `docs/specifications/update-ref/functional.md`
+
+- [UC-UPDATEREF-001](update-ref/UC-UPDATEREF-001-update-to-the-latest-or-a-chosen-release-from-a-terminal.md): update to the latest or a chosen release from a terminal (FR-UPDATEREF-001, 002)
+- [UC-UPDATEREF-002](update-ref/UC-UPDATEREF-002-terminal-rejects-a-ref-that-is-not-a-release-tag.md): the terminal rejects a ref that is not a release tag (FR-UPDATEREF-003)
+- [UC-UPDATEREF-003](update-ref/UC-UPDATEREF-003-owner-launches-the-update-workflow-by-hand.md): the owner launches the update workflow by hand; others are skipped (FR-UPDATEREF-002, 004, 005)
+- [UC-UPDATEREF-004](update-ref/UC-UPDATEREF-004-repository-variables-reach-the-update-as-data.md): repository variables reach the update as data (FR-UPDATEREF-006, 008)
+- [UC-UPDATEREF-005](update-ref/UC-UPDATEREF-005-offline-check-guards-the-workflow-file.md): the offline check guards the workflow file (FR-UPDATEREF-006, 007)
+- [UC-UPDATEREF-006](update-ref/UC-UPDATEREF-006-learn-the-ref-and-owner-rules-from-the-documentation.md): learn the ref and owner rules from the documentation (FR-UPDATEREF-009)
+
 ## Setup
 
 - [UC-SETUP-001](setup/UC-SETUP-001-prepare-runner-flat-configuration.md): prepare the runner for a flat configuration (FR-SETUP-001)

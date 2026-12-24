@@ -15,7 +15,8 @@ The factory runs agents that write code in your repository and scripts that can 
 
 - **Only trusted authors** (`FACTORY_TRUSTED_ACTORS`, by default the repository owner). The body of an issue opened by anyone else is dropped from the agents' input; their comments are not shown. The factory's own comments and the supervisor's are not instructions either.
 - **Everything else is data**: code, comments in code, review comments, logs, web pages, the output of commands. Every prompt says so.
-- **The workflows start only for the owner**: `github.actor == github.repository_owner` on labels, comments and dispatches. They never run on `pull_request` events, so a pull request from a fork cannot start them.
+- **The workflows start only for the owner**: `github.actor == github.repository_owner` on labels, comments and dispatches. They never run on `pull_request` events, so a pull request from a fork cannot start them. A manual run of `factory-update` (Run workflow) is also owner-only; its daily schedule runs as before.
+- **Workflow inputs and repository variables are data**: `factory-update` passes its `ref` input and the variables `FACTORY_GIT_NAME`, `FACTORY_GIT_EMAIL` and `FACTORY_UPDATES` to its scripts through `env:`, never as part of the shell code, and `factory update` accepts only a release tag `vX.Y.Z` as its ref.
 
 ## What the agents can do
 

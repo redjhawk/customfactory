@@ -27,4 +27,5 @@
 - **Crash**: a factory run that ended, with no stop marker after it, in a way the supervisor retries (`failure`, `timed_out`, or cut by its time limit): relaunched after 15, 30 and 45 minutes, then repaired. Avoid: failed run, broken run.
 - **Run cut by its time limit**: a factory run that ended `cancelled` after its job ran for at least the job's `timeout-minutes`; GitHub never reports it `timed_out`; a crash. Avoid: timed-out run, expired run.
 - **Run cancelled by hand**: a factory run that ended `cancelled` after its job ran for less than its time limit; never relaunched by the supervisor. Avoid: manual cancel, aborted run, user-cancelled run.
+- **Release tag**: a factory release's tag, exactly `v` and three dot-separated groups of digits (`v0.8.2`); the only ref an update accepts, empty meaning the latest release. Avoid: version string, tag name, ref (for the validated value).
 - **Stage group**: the part of a run's log that holds one attempt of one stage, named `<stage> · attempt <a> · round <r>`; a collapsible group in GitHub Actions, a `=== … ===` header line locally. Avoid: log section, fold, block.

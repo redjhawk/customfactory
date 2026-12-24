@@ -1,0 +1,37 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": false,
+    "reason": "The code does what the technical specification asks: technical.md:25 says a resolved latest tag that does not match fails 'with the same message', and update.sh:58 does exactly that. The resolved-tag check is defence in depth that no FR or planned test case requires. GitHub's releases/latest endpoint never returns pre-releases or drafts, so the misleading wording ('no --ref') shows up only when a release has an unusual tag name.",
+    "followup": "note",
+    "todo": "**Problem:** when the latest release's tag is not `vX.Y.Z`, `core/bin/update.sh:58` fails through `check_ref` with 'invalid ref ... or no --ref for the latest release'. A user who passed no `--ref` is then pointed at their own input. No test covers a malformed latest tag.\n\n**Suggested work:** for the resolved value, fail with a message that names where the tag came from (for example \"the latest release of $REPO has the tag '$REF', not a release tag vX.Y.Z\"). Add a case with a malformed `FAKE_LATEST` in `tests/update-ref.test.sh` that checks for a non-zero exit and no download."
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "Confirmed in the diff: the edited usage line in core/bin/factory:11 lost the padding that keeps the descriptions in one column. This is cosmetic in a comment and has no effect on behaviour.",
+    "followup": "note",
+    "todo": "Pad `update [--check] [--ref vX.Y.Z]` in the usage header of `core/bin/factory:11` so that 'update to a newer release' lines up with the other descriptions."
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "update.sh:37 validates an explicit --ref before any network call. update.sh:58 validates it again, which is redundant but harmless; the second check is needed only for the latest_tag path. No behaviour is wrong.",
+    "followup": "note",
+    "todo": "In `core/bin/update.sh:56-58`, keep the early check at line 37 and validate only the tag that `latest_tag` returns, so an explicit `--ref` is not checked twice. This fits with the dedicated message suggested in R1-01."
+  },
+  {
+    "id": "R1-04",
+    "blocking": false,
+    "reason": "Line 9 of the header comment in core/bin/update.sh is longer than the lines around it after the re-wrap. This is cosmetic only.",
+    "followup": "note",
+    "todo": "Re-wrap the header paragraph of `core/bin/update.sh:7-11` to the width the file uses (about 118 characters)."
+  },
+  {
+    "id": "R1-05",
+    "blocking": false,
+    "reason": "TC-016 in testcases.md explicitly allows 'a small evaluator written in the test', and the reader also serves TC-009 to TC-019 (extracting run: blocks, env values and rendering). The finding does not show that any test passes or fails wrongly. It is a maintainability concern, not a correctness one.",
+    "followup": "note",
+    "todo": "`tests/update-ref.test.sh:28-` embeds `wf.mjs` (a YAML reader and GitHub-expression evaluator, about 300 lines) in a heredoc. Consider moving it to its own helper file under `tests/` with its own checks, or trimming it to the operators the workflows actually use."
+  }
+]
