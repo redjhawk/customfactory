@@ -303,6 +303,32 @@ check "TC-003 both blocks hold the change's line then main's" \
 check "TC-003 no conflict marker is left in the file" no_markers tests/two.test.sh
 check "TC-003 the run did not stop" not_stopped
 
+echo "additions on both sides in a locked test file with CRLF line endings (TC-001, TC-002)"
+# git writes the conflict markers of a CRLF file with CRLF endings: they are still markers, and every CR is kept.
+new_case
+on_main "ancestor" tests/crlf.test.sh '# head\r\n# case A\r\n'
+past_red tests/crlf.test.sh '# head\r\n# case A\r\n# case 158\r\n'
+on_main "main appends #157" tests/crlf.test.sh '# head\r\n# case A\r\n# case 157\r\n'
+run_factory --until implement
+check "TC-001 CRLF: the file holds case A, the change's line then main's, each line ending in CRLF" \
+  file_is tests/crlf.test.sh '# head\r\n# case A\r\n# case 158\r\n# case 157\r\n'
+check "TC-002 CRLF: no conflict marker is left in the file" no_markers tests/crlf.test.sh
+check "TC-001 CRLF: the merge agent did not run" no_merge_agent
+check "TC-001 CRLF: the run went on" went_on
+
+echo "additions on both sides in a locked test file holding a data line equal to a marker (TC-001, TC-002)"
+# The common version and the change's added lines each hold a line "=======" (a heredoc): data, not a marker.
+new_case
+on_main "ancestor" tests/eq.test.sh '# head\ncat >/dev/null <<X\n=======\nX\n# case A\n'
+past_red tests/eq.test.sh '# head\ncat >/dev/null <<X\n=======\nX\n# case A\ncat >/dev/null <<Y\n=======\nY\n'
+on_main "main appends #157" tests/eq.test.sh '# head\ncat >/dev/null <<X\n=======\nX\n# case A\n# case 157\n'
+run_factory --until implement
+check "TC-002 marker-like data: both '=======' lines are kept, the change's lines then main's" \
+  file_is tests/eq.test.sh '# head\ncat >/dev/null <<X\n=======\nX\n# case A\ncat >/dev/null <<Y\n=======\nY\n# case 157\n'
+check "TC-001 marker-like data: the merge agent did not run" no_merge_agent
+check "TC-001 marker-like data: the run did not stop" not_stopped
+check "TC-001 marker-like data: the run went on" went_on
+
 echo "additions on both sides in a FACTORY_LOCKED_EXTRA file (TC-004)"
 new_case
 on_main "ancestor" tests/fixtures/list.txt 'alpha\n' tests/a.test.sh '# a\n'
