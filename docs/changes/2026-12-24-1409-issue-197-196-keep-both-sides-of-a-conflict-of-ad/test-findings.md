@@ -1,0 +1,8 @@
+# Blocking review findings about the tests (round 1)
+
+## R1-04 [spec] `core/bin/mergeboth.sh:70`
+
+FR-BASEMERGE-005: "A conflict in a locked file that is not a conflicted block of a file present in the ancestor, the change and the base branch (delete/modify, add/add, rename, binary) stops the run with `merge-conflict`." The only gate is the stage check here (stages 1, 2 and 3 present at the path). When git detects a rename (main renames a locked test file with similar content and appends lines, the change appends at the same place), ort records all three stages under the new path. keep_both_file then merges it automatically instead of stopping. TC-015 (a) does not exercise this: tests/base-merge.test.sh:426 rewrites the whole content on main, so git sees a delete/modify and no rename. The test would pass with an implementation that silently merges real renames. Suggested fix: write TC-015 (a) with a rename git detects (similar content plus an appended line on each side). To stop on it as FR-BASEMERGE-005 says, detect the rename, for example from `git ls-files -u` paths that have no entry in HEAD or in MERGE_HEAD, or from `git diff --name-status -M HEAD MERGE_HEAD`, and return 1.
+
+Triage: TC-015 (a) is meant to prove the rename case of FR-BASEMERGE-005, but tests/base-merge.test.sh:425-426 rewrites the file on main, so git sees a delete/modify and never a rename. With a detected rename, ort records stages 1, 2 and 3 under the new path, and keep_both_file (mergeboth.sh:70) would merge it instead of stopping. The test does not prove its case. Once the test has a real rename, the code must detect the rename and stop.
+
