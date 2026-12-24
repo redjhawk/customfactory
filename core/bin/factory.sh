@@ -21,6 +21,7 @@ source "$FACTORY_BIN/lib.sh"
 source "$FACTORY_BIN/progress.sh"
 source "$FACTORY_BIN/runsummary.sh"
 source "$FACTORY_BIN/gates.sh"
+source "$FACTORY_BIN/mergeboth.sh"
 
 usage() { sed -n '2,4p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 
@@ -531,37 +532,54 @@ stage_tests() {
 }
 
 # resolve_conflicts any|no-tests: after a merge of the base branch that stopped on conflicts, a merge agent
-# resolves them, with Edit on exactly the conflicted files. Fails, leaving the merge to abort, when the merge
-# failed for another reason, when a conflicted test file must stay locked (no-tests: after the TDD red commit,
-# where the merge commit becomes the test reference), when a conflicted file is sensitive, or when conflict
-# markers remain. The resolved files are staged; the gates that follow check the result as usual.
+# resolves them, with Edit on exactly the conflicted files. In no-tests mode (after the TDD red commit, where the
+# merge commit becomes the test reference) the conflicted locked files are never given to the agent: each is
+# merged keeping both sides when both only added lines (mergeboth.sh), and the merge stops for the owner when a
+# side changed existing test lines (MERGE_STOP_FILES). Fails, leaving the merge to abort, when the merge failed
+# for another reason, when a conflicted file is sensitive, or when conflict markers remain. The resolved files are
+# staged; the gates that follow check the result as usual.
 resolve_conflicts() {
-  local files f
+  local files f locked="" others=""
+  MERGE_STOP_FILES="" BOTH_FILES=""
   git rev-parse -q --verify MERGE_HEAD >/dev/null || return 1
-  files=$(git diff --name-only --diff-filter=U)
+  files=$(git diff --name-only --diff-filter=U | sort)
   [ -n "$files" ] || return 1
-  if [ "$1" = no-tests ] && grep -qE "$FACTORY_TEST_FILE_PATTERN" <<<"$files"; then
-    log "merge conflict in locked test files, left to the owner: $(grep -E "$FACTORY_TEST_FILE_PATTERN" <<<"$files" | tr '\n' ' ')"
-    return 1
-  fi
   for f in $files; do
     if is_sensitive "$f"; then log "merge conflict in sensitive file $f, left to the owner"; return 1; fi
   done
-  MERGE_FILES=$(tr '\n' ' ' <<<"$files")
-  log "merge conflict in: $MERGE_FILES; the merge agent resolves it"
-  run_agent merge merge "- Merging origin/$FACTORY_BASE_BRANCH into $BRANCH stopped on conflicts in: $MERGE_FILES"
-  # shellcheck disable=SC2086
-  if git grep -n -E '^(<<<<<<<|=======$|>>>>>>>)' -- $files >&2; then
-    log "conflict markers remain after the merge agent"
-    return 1
+  if [ "$1" = no-tests ]; then
+    for f in $files; do
+      if is_locked_path "$f"; then locked+="$f"$'\n'; else others+="$f"$'\n'; fi
+    done
+    # shellcheck disable=SC2086
+    if [ -n "$locked" ] && ! keep_both_locked $locked; then
+      log "merge conflict in locked test files where a side changed existing test lines, left to the owner: $MERGE_STOP_FILES"
+      [ -n "$MERGE_STOP_FILES" ] || MERGE_STOP_FILES=$(tr '\n' ' ' <<<"${locked%$'\n'}")
+      return 1
+    fi
+    files=${others%$'\n'}
   fi
-  # shellcheck disable=SC2086
-  git add -- $files
+  if [ -n "$files" ]; then
+    MERGE_FILES=$(tr '\n' ' ' <<<"$files")
+    log "merge conflict in: $MERGE_FILES; the merge agent resolves it"
+    run_agent merge merge "- Merging origin/$FACTORY_BASE_BRANCH into $BRANCH stopped on conflicts in: $MERGE_FILES"
+    # shellcheck disable=SC2086
+    if git grep -n -E '^(<<<<<<<|=======$|>>>>>>>)' -- $files >&2; then
+      log "conflict markers remain after the merge agent"
+      return 1
+    fi
+    # shellcheck disable=SC2086
+    git add -- $files
+  fi
+  [ -z "$BOTH_FILES" ] || progress_note "merged keeping both sides: $(backticked "$BOTH_FILES")"
 }
 
 merge_conflict_stop() { # merge_conflict_stop <when> <merge output>
+  local why="failed, and the merge agent could not resolve it:"
   git merge --abort >/dev/null 2>&1 || true
-  stop_for_user needs-human merge-conflict "Merging \`$FACTORY_BASE_BRANCH\` into \`$BRANCH\` $1 failed, and the merge agent could not resolve it:
+  [ -z "${MERGE_STOP_FILES:-}" ] ||
+    why="stopped on a conflict in the locked test files $(backticked "$MERGE_STOP_FILES"): a side changed existing test lines, so the owner decides."
+  stop_for_user needs-human merge-conflict "Merging \`$FACTORY_BASE_BRANCH\` into \`$BRANCH\` $1 $why
 \`\`\`
 $(tail -30 <<<"$2")
 \`\`\`
