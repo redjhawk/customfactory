@@ -1,0 +1,16 @@
+[
+  {
+    "id": "R2-01",
+    "blocking": false,
+    "reason": "Confirmed: run_suites' flat branch (core/bin/repair.sh:222) runs `set +e` and returns without restoring it. Its only caller, check_fix:209, runs it inside a `$(set -e; ...)` subshell, so the option cannot reach the script's shell and nothing goes wrong today. It is a hazard for a future caller, not a current bug.",
+    "followup": "note",
+    "todo": "**Problem:** `run_suites` in `core/bin/repair.sh:222` turns errexit off in its flat branch (`set +e; run_all_tests; return`) and never turns it back on. The header comment says it is 'Called with errexit on', and this line contradicts it. It is safe only because `check_fix` (line 209) calls it in a subshell.\n\n**Suggested work:** use the same shape as the component loop: `set +e; run_all_tests; rc=$?; set -e; return \"$rc\"`. Another option is to run it in a subshell. Either way the function leaves errexit as it found it."
+  },
+  {
+    "id": "R2-02",
+    "blocking": false,
+    "reason": "Accurate: the `set +e; ...; rc=$?; set -e` pattern appears in check_fix (repair.sh:208-211), run_suites (226-229) and the attempt loop (251-254), and setup_project uses it too. It is a style choice with no functional effect.",
+    "followup": "note",
+    "todo": "**Problem:** `core/bin/repair.sh` repeats the errexit dance `set +e; x=$(...); rc=$?; set -e` three times (lines 208-211, 226-229, 251-254), and each copy has its own comment on bash's errexit-in-condition rule.\n\n**Suggested work:** keep one shared comment near the top of the file explaining the rule, or add a small helper that runs a command with errexit on and captures its status. If a helper is added, apply it to setup_project as well, to keep the pattern consistent."
+  }
+]
