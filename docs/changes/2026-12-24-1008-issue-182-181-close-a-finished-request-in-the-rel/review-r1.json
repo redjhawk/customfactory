@@ -1,0 +1,34 @@
+[
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 946,
+    "category": "bug",
+    "body": "FR-REQCLOSE-010: \"A request the owner reopened after the factory closed it is closed again only once it has a descendant not listed in its latest closing comment\". The only thing that tells a reopened request from an interrupted closing is `closedAfter`, which uses a strict `Date.parse(e.created_at) > at`. GitHub timestamps only go down to the second. In the no-release flow the supervisor makes just two `gh` calls, the comment and then the close, so the `closed` event can easily get the same `created_at` second as the closing comment. When it does, `closedAfter` returns false after the owner reopens the request. `closePlan` then treats it as an interrupted closing and returns `close` with `comment: false`, so the factory closes the reopened request again on the next pass, with no new descendant. The same can happen in the released flow when the milestone already exists and the calls are fast. The tests can't catch this because the fake gh adds 1 s per write (`.clock += 1`). Fix: compare with `>=`. A `closed` event from before the comment can't share the comment's second in practice, because the comment is only posted while the request is open. Better still, have `closedAfter` look at the issue's latest `closed`/`reopened` events, e.g. a `reopened` event after the marker means it was reopened. Add an integration case where the comment and the close have the same timestamp.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 618,
+    "category": "spec",
+    "body": "FR-REQCLOSE-010 and the Reopened flow say the supervisor \"leaves it open while every one of its descendants is listed in its latest closing comment\". FR-REQCLOSE-011 limits the `#<n> finished, waiting for a release` line to finished requests \"kept open by FR-REQCLOSE-008\". In `closePlan`, the `release.waiting` check runs before the reopened `skip` check. So a request the owner reopened, with no new descendant, gets a waiting line on every pass whenever its work is not in a published release. Two ways this happens: (a) it was closed with 'no release names it' and the repository later starts publishing releases that don't contain the old merges, or (b) a listed descendant was reopened and closed again with a new PR merged after the latest release. The owner reads 'finished, waiting for a release' and expects it to close by itself later, but it never will, because once released it hits `skip`. Fix: run the reopened check (`closedAfter && covers(...)` → `skip`) before the `waiting` check.",
+    "axis": "spec",
+    "id": "R1-02"
+  },
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 616,
+    "category": "simplify",
+    "body": "Speculative generality: closePlan takes a `request` parameter it never reads (the caller builds `{ number }` just to pass it). Drop the parameter and the argument at line 984. Also `closedAfter` shadows the module function of the same name; rename the parameter (e.g. `reopened`/`closedSince`).",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 961,
+    "category": "readability",
+    "body": "closeFinishedRequests is long and mixes reading (descendants, pull requests, releases, comments, events), decision and writing (comment, milestone, close) in one loop, with a lazy-cache closure for releases. Consider extracting a `readRequest(...)` step and a `closeRequest(...)` write step so each can be read on its own; the pure decision logic is already well separated.",
+    "axis": "standards",
+    "id": "R1-04"
+  }
+]
