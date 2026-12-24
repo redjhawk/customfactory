@@ -660,7 +660,7 @@ export function rank(candidates, model) {
 const runLink = () => (process.env.GITHUB_RUN_ID
   ? `\nSupervisor run: ${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}` : '');
 
-function relaunchText(d) {
+export function relaunchText(d) {
   switch (d.reason) {
     case 'owner-comment': return 'Your last comment started no factory run: the supervisor starts one now.';
     case 'usage-limit': return 'The Claude usage limit has reset: the supervisor resumes the factory.';
