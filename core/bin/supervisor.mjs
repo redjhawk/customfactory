@@ -615,8 +615,9 @@ export function covers(m, descendants) {
  */
 export function closePlan(request, descendants, comments, release, trusted, closedAfter) {
   const version = release.tag ?? null;
-  if (release.waiting) return { action: 'wait', version, comment: false };
+  // A request the owner reopened stays open, without a waiting line, until it has a new descendant.
   if (closedAfter && covers(closingMarker(comments, trusted), descendants)) return { action: 'skip', version, comment: false };
+  if (release.waiting) return { action: 'wait', version, comment: false };
   // Never two closing comments naming the same version (or two saying no release names it).
   return { action: 'close', version, comment: !closingMarkers(comments, trusted).some((m) => m.version === version) };
 }
@@ -941,9 +942,10 @@ function tagContains(tag, sha) {
   throw new Error(`git cannot tell whether ${tag} contains ${sha}`);
 }
 
-// Whether the issue was closed after the time `at` (ms).
+// Whether the issue was closed at or after the time `at` (ms). GitHub times go down to the second, so the close that
+// follows the closing comment can share its second; a close before the comment cannot, the comment needs an open issue.
 function closedAfter(repo, number, at) {
-  return allPages(`repos/${repo}/issues/${number}/events`).some((e) => e.event === 'closed' && Date.parse(e.created_at) > at);
+  return allPages(`repos/${repo}/issues/${number}/events`).some((e) => e.event === 'closed' && Date.parse(e.created_at) >= at);
 }
 
 function ensureMilestone(repo, title) {
