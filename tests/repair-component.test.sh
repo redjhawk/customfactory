@@ -189,7 +189,10 @@ fix <<<'echo "echo fixed" >agent/tests/run.sh'
 repair 8
 eq "TC-001 an agent issue's repair may edit agent's code paths and the shared paths, not server's" "$(edits)" "Edit(.factory-repair/**) Edit(.factory/local/**) Edit(agent/**) Edit(docs/**) "
 eq "TC-001 and may run agent's commands, not server's" "$(cmds)" "Bash(agent-suite:*) "
-check "TC-001 the prompt gives agent's stack, not server's" nope hasF "$(prompt 1)" "Rust server (stack literal S1)"
+check "TC-001 the prompt gives agent's stack" hasF "$(prompt 1)" "Shell agent (stack literal A1)"
+check "TC-001 the prompt gives agent's test hint" hasF "$(prompt 1)" "bash agent/tests/run.sh (hint literal A2)"
+check "TC-001 the prompt does not give server's stack" nope hasF "$(prompt 1)" "Rust server (stack literal S1)"
+check "TC-001 the prompt does not give server's test hint" nope hasF "$(prompt 1)" "cargo test in server (hint literal S2)"
 
 scn tc002-src
 fix <<<'echo "fn x() { fixed }" >server/tests/x.rs'
