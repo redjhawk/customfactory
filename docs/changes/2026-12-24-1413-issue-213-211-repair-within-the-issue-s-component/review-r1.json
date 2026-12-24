@@ -1,0 +1,42 @@
+[
+  {
+    "file": "tests/repair-component.test.sh",
+    "line": 192,
+    "category": "test",
+    "body": "TC-001 corner case: 'Same with component `agent`: the permissions are `agent/`'s, not `server/`'s', and FR-REPAIRCOMP-001 says the agent 'is told that component's stack and test hint'. For the agent issue, the test only checks that server's stack literal is absent from the prompt. It never checks that agent's stack ('Shell agent (stack literal A1)') or test hint ('bash agent/tests/run.sh (hint literal A2)') is present. A run context that dropped the Stack line for a bound component, or printed the flat defaults, would still pass. Suggested fix: add hasF checks for both agent literals in prompt 1 of the tc001-agent scenario.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "core/bin/repair.sh",
+    "line": 220,
+    "category": "spec",
+    "body": "The technical specification (Check of the fix) says that in an unbound monorepo each component's suite runs as `( activate_component \"$c\"; run_all_tests )` 'in a subshell with `errexit` on (the pattern of `setup_project`)'. The implementation runs `( activate_component \"$c\" && run_all_tests ) || { ...; return 1; }`. A subshell on the left of `||` runs with errexit off, so a component's project_tests whose failing command is not its last command reports success, and FR-REPAIRCOMP-006 ('the fix is merged only when all of them pass') can be met by a failing suite. The bound and flat paths behave the same as before this change, so the risk is limited to the new loop. Suggested fix: follow setup_project with `set +e; ( set -e; activate_component \"$c\"; run_all_tests ); rc=$?; set -e`, then name the component when rc is not 0. Note that check_fix calls run_suites inside `if ! out=$(...)`, where bash ignores -e even after a later `set -e`, so the call site must change too. Alternatively, state in the technical specification that the loop keeps the flat suite's semantics (the exit status of project_tests).",
+    "axis": "spec",
+    "id": "R1-02"
+  },
+  {
+    "file": "core/bin/repair.sh",
+    "line": 151,
+    "category": "readability",
+    "body": "component_context builds the editable-paths list with a tr | sed | paste | sed pipeline run on the tools string, and mixes two modes (bound / unbound) in one function with an early return. Suggest computing the list from REPAIR_CODE_PATHS and the fixed paths directly (a small helper), instead of parsing the Edit(...) rules back out of $tools.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "core/bin/repair.sh",
+    "line": 144,
+    "category": "nit",
+    "body": "`unbound` is a vague name for a global predicate (unbound what?). Suggest `no_component_bound` or similar. Also the docstring says `component_context <tools>` but the parameter is only used in the unbound branch.",
+    "axis": "standards",
+    "id": "R1-04"
+  },
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 9,
+    "category": "nit",
+    "body": "The header comment still says the fix 'must pass the whole suite' while repair.sh now runs the bound component's suite; the added sentence below makes the paragraph inconsistent. Align the wording with repair.sh (\"the suite\").",
+    "axis": "standards",
+    "id": "R1-05"
+  }
+]
