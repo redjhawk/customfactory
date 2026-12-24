@@ -1,0 +1,18 @@
+[
+  {
+    "file": "core/bin/mergeboth.sh",
+    "line": 73,
+    "category": "test",
+    "body": "The round 1 fixes for R1-01 (CRLF markers) and R1-02 (a data line equal to a marker, e.g. `=======`) add `marker_size`, the `--marker-size` merge and the CR-tolerant awk, but tests/base-merge.test.sh gains no case for either: its only changes are the rename case and the `unset`. factory-testing-rules: a behaviour fixed after review needs a test that fails without the fix. Add a CRLF locked file and a locked file with a `=======` line to the TC-0xx cases, and expect the keep-both result without markers (or a stop for the unsafe case).",
+    "axis": "standards",
+    "id": "R2-01"
+  },
+  {
+    "file": "tests/base-merge.test.sh",
+    "line": 428,
+    "category": "nit",
+    "body": "`renamed_conflict` leaks the temporary worktree when `git worktree add` succeeds and a later step fails, and it returns early on a failed add without removing `$d`. Use a trap or remove `$d` on every path. It also asserts git's rename detection (a property of git, not of the factory); keep it only as the set-up guard it is, which the comment states.",
+    "axis": "standards",
+    "id": "R2-02"
+  }
+]
