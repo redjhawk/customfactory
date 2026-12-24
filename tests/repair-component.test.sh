@@ -187,7 +187,7 @@ show_log "$f"
 scn tc001-agent
 fix <<<'echo "echo fixed" >agent/tests/run.sh'
 repair 8
-eq "TC-001 an agent issue's repair may edit agent's code paths and the shared paths, not server's" "$(edits)" "${SHARED}Edit(agent/**) "
+eq "TC-001 an agent issue's repair may edit agent's code paths and the shared paths, not server's" "$(edits)" "Edit(.factory-repair/**) Edit(.factory/local/**) Edit(agent/**) Edit(docs/**) "
 eq "TC-001 and may run agent's commands, not server's" "$(cmds)" "Bash(agent-suite:*) "
 check "TC-001 the prompt gives agent's stack, not server's" nope hasF "$(prompt 1)" "Rust server (stack literal S1)"
 
@@ -308,7 +308,7 @@ eq "TC-011 the repair run exits 0" "$(cat "$SCN/rc")" 0
 show_log "$f"
 
 # TC-020 on the same run: the supervisor relaunches once after the owner merges the pull request.
-eq "TC-020 the agent issue's repair had agent's permissions" "$(edits) $(cmds)" "${SHARED}Edit(agent/**)  Bash(agent-suite:*) "
+eq "TC-020 the agent issue's repair had agent's permissions" "$(edits) $(cmds)" "Edit(.factory-repair/**) Edit(.factory/local/**) Edit(agent/**) Edit(docs/**)  Bash(agent-suite:*) "
 check "TC-020 the pull request was opened and not merged" test -n "$(pr_opened && ! merged && echo y)"
 check "TC-020 the issue is labelled factory:needs-human" grep -qxF 'issue edit 8 --add-label factory:needs-human' "$SCN/gh.log"
 cat >"$WORK/e2e.mjs" <<'EOF'
