@@ -23,7 +23,9 @@ mkdir -p "$BIN"
 # prs [{number, merged, oid}] (the pull requests linked as closing the issue), comments [{user: {login}, body,
 # created_at}], events [{event, created_at}]}}, releases [{tag_name, draft, prerelease, published_at}],
 # milestones [{number, title}], clock}. Writes change the state; their time is 2026-12-24T12:00:00Z plus the clock, in
-# seconds, which each write advances. Every call is logged to $FAKE_FIX/calls, every write call to $FAKE_FIX/writes.
+# seconds, which each write advances; when $FAKE_FIX/same-second exists, a close does not advance it, so it shares the
+# second of the comment written just before (as on GitHub, whose times go down to the second). Every call is logged to
+# $FAKE_FIX/calls, every write call to $FAKE_FIX/writes.
 # A call whose arguments contain a line of $FAKE_FIX/fail fails as GitHub would on a server error.
 cat >"$BIN/gh" <<'EOF'
 #!/usr/bin/env bash
@@ -47,7 +49,9 @@ opt() { # opt <flag> <args>...: the value after the first <flag>
 }
 comment_on() { upd --arg n "$1" --arg b "$2" ".clock += 1 | .issues[\$n].comments += [{user: {login: \"owner\"}, body: \$b, created_at: $NOW}]"; }
 close_it() {
-  upd --arg n "$1" ".clock += 1 | .issues[\$n].state = \"closed\" | .issues[\$n].state_reason = \"completed\"
+  local tick=1
+  [ ! -e "$fix/same-second" ] || tick=0
+  upd --arg n "$1" --argjson tick "$tick" ".clock += \$tick | .issues[\$n].state = \"closed\" | .issues[\$n].state_reason = \"completed\"
     | .issues[\$n].events += [{event: \"closed\", created_at: $NOW}]"
 }
 ISSUE='{number, title, state, state_reason, milestone, labels: (.labels | map({name: .}))}'
@@ -639,6 +643,25 @@ add is_open 10
 add writes_on 10
 add heads_are 10 'Released in v1.3.0'
 expect "TC-018 a request reopened by the owner after the factory closed it in v1.3.0, with no new descendant, stays open and gets no write on two passes" "$p"
+
+released_fixture
+touch "$FIX/same-second"
+pass
+p=""
+[ "$(q '.issues["10"].state')" = closed ] || p="precondition: the first pass did not close #10"$'\n'
+same=$(q '.issues["10"] | (.comments[-1].created_at == ([.events[] | select(.event == "closed")][-1].created_at))')
+[ "$same" = true ] || p+="precondition: the close of #10 does not share the second of its closing comment"$'\n'
+reopen 10
+pass
+add exit_ok
+add is_open 10
+add writes_on 10
+pass
+add exit_ok
+add is_open 10
+add writes_on 10
+add heads_are 10 'Released in v1.3.0'
+expect "TC-018 a request closed in the same second as its closing comment, then reopened with no new descendant, stays open and gets no write on two passes" "$p"
 
 reopened_fixture
 use_case 10 14 C completed

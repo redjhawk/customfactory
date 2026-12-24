@@ -1297,3 +1297,8 @@ test('#182 TC-021 a reopened request with a descendant missing from its closing 
   const descendants = [desc(11, 'A', 'CLOSED'), desc(12, 'B', 'CLOSED'), desc(14, 'C', 'CLOSED')];
   assert.equal(closePlan(request10, descendants, closedComments(), { tag: 'v1.3.0' }, ['owner'], true).action, 'close');
 });
+
+test('#182 TC-018 a reopened request with no new descendant is skipped, not waiting, even while its work waits for a release', () => {
+  const descendants = [desc(11, 'A', 'CLOSED'), desc(12, 'B', 'CLOSED')];
+  assert.equal(closePlan(request10, descendants, closedComments(), { tag: null, waiting: true }, ['owner'], true).action, 'skip');
+});
