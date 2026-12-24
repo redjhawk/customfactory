@@ -19,3 +19,9 @@ Non-blocking review findings. Issues were opened only for those with a named con
 **Problem:** keep_both_file and keep_both_locked (core/bin/mergeboth.sh:68-105) repeat `rm -rf "$dir"` on every exit path.
 
 **Suggested work:** use a single exit point or a small cleanup wrapper.
+
+## R2-02 Problem:** `renamed_conflict` in tests/base-merge.test.sh:428-435 leaves the empty tempora
+
+**Problem:** `renamed_conflict` in tests/base-merge.test.sh:428-435 leaves the empty temporary directory `$d` behind when `git worktree add` fails, and cleans up on more than one path.
+
+**Suggested work:** remove `$d` on every path (a `trap` or one cleanup at the end) when the test file is next edited.
