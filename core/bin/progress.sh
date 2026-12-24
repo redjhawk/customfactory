@@ -221,6 +221,7 @@ progress_after() { # progress_after <cause>: the end of a section's heading, ` a
     test-problem) printf ' after a test problem' ;;
     verify) printf ' after verify' ;;
     checks) printf " after the pull request's checks" ;;
+    merge-update) printf ' after the update from the base branch' ;;
   esac
 }
 
