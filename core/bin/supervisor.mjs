@@ -553,6 +553,43 @@ export function parseRanking(stdout) {
   }
 }
 
+// ---- closing finished requests (#182, docs/specifications/request-closing) ----
+// Stubs: the behaviour is not implemented yet.
+
+/** descendants: [{ number, title, state: 'OPEN'|'CLOSED' }]. True when not empty and every one is closed (any reason). */
+export function descendantsDone(descendants) {
+  return false;
+}
+
+/**
+ * prs: merge commit SHAs of the descendants' merged pull requests; releases: [{ tag, publishedAt }] published;
+ * contains(tag, sha): boolean. Returns { tag } (earliest by publishedAt containing every SHA), { tag: null, waiting: true }
+ * or { tag: null } (no release).
+ */
+export function releaseOf(prs, releases, contains) {
+  return { tag: undefined };
+}
+
+/** The body of the closing comment; descendants: [{ number, title, prs: [pull request numbers] }]; version null: no release. */
+export function closingComment(version, descendants) {
+  return '';
+}
+
+/** The marker { version, descendants } of the latest closing comment of a trusted author, or null. */
+export function closingMarker(comments, trusted) {
+  return null;
+}
+
+/** The decision for one finished request: { action: 'wait'|'skip'|'close', version, comment: boolean }. */
+export function closePlan(request, descendants, comments, release, trusted, closedAfter) {
+  return { action: undefined };
+}
+
+/** The summary lines of the requests' closing. */
+export function closeLines(results) {
+  return [];
+}
+
 // ---- side effects ----
 
 function gh(args, input) {
