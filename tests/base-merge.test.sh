@@ -7,7 +7,7 @@
 # text; the developer writes src/cart.txt). Blocks are those of the three-way merge with the common version (diff3).
 set -euo pipefail
 # The tests build their own repositories: a FACTORY_HOME exported by a factory run (its own config.sh) must not leak into them.
-unset -v FACTORY_HOME
+unset -v FACTORY_HOME FACTORY_LABEL FACTORY_EVENT
 unset -v GITHUB_ACTIONS GITHUB_RUN_ID GITHUB_SERVER_URL GITHUB_REPOSITORY GITHUB_STEP_SUMMARY
 
 ROOT=$(cd -- "$(dirname -- "$0")/.." && pwd)
@@ -420,14 +420,25 @@ check "TC-014 the merge agent did not run" no_merge_agent
 
 echo "a locked test file renamed on main and edited on the change; a binary locked file (TC-015)"
 new_case
-on_main "ancestor" tests/old.test.sh '# one\n# two\n# three\n'
-past_red tests/old.test.sh '# one\n# two\n# three\n# four\n'
-# Renamed and rewritten on main: git sees the old path deleted there.
-on_main "main renames it" tests/old.test.sh - tests/renamed.test.sh '# x1\n# x2\n# x3\n# x4\n# x5\n'
+on_main "ancestor" tests/old.test.sh '# one\n# two\n# three\n# four\n# five\n'
+past_red tests/old.test.sh '# one\n# two\n# three\n# four\n# five\n# change six\n'
+# Renamed on main with similar content and a line appended at the same place as the change's: git detects the
+# rename and records the common version, the change's and main's under the new path, a block of additions only.
+on_main "main renames it" tests/old.test.sh - tests/renamed.test.sh '# one\n# two\n# three\n# four\n# five\n# main six\n'
+renamed_conflict() { # the merge git makes here is a detected rename with all three versions under the new path
+  local d; d=$(mktemp -d) || return 1
+  git worktree add -q --detach "$d" "origin/$BR" >/dev/null 2>&1 || return 1
+  git -C "$d" -c user.name=t -c user.email=t@t merge --no-commit main >/dev/null 2>&1
+  local stages; stages=$(git -C "$d" ls-files -u -- tests/renamed.test.sh | awk '{print $3}' | sort -u | paste -sd' ')
+  git -C "$d" merge --abort >/dev/null 2>&1; git worktree remove -f "$d" >/dev/null 2>&1
+  [ "$stages" = "1 2 3" ]
+}
+check "TC-015 (a) rename: the set-up is a rename git detects (stages 1, 2 and 3 under the new path)" renamed_conflict
 run_factory --until implement
 check "TC-015 (a) rename: the run stops with merge-conflict" stopped_merge_conflict
-check "TC-015 (a) rename: the stop comment names the file as it conflicts" stop_names tests/old.test.sh
-check "TC-015 (a) rename: nothing of the merge is committed" nothing_committed tests/old.test.sh '# one\n# two\n# three\n# four\n'
+check "TC-015 (a) rename: the stop comment names the file as it conflicts" stop_names tests/renamed.test.sh
+check "TC-015 (a) rename: nothing of the merge is committed" nothing_committed tests/old.test.sh '# one\n# two\n# three\n# four\n# five\n# change six\n'
+check "TC-015 (a) rename: the merge agent did not run" no_merge_agent
 new_case
 on_main "ancestor" tests/fixtures/data.bin 'a\0b\n'
 past_red tests/fixtures/data.bin 'a\0b\nchange\n' tests/a.test.sh '# a\n'
