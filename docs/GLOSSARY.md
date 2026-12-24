@@ -27,4 +27,9 @@
 - **Crash**: a factory run that ended, with no stop marker after it, in a way the supervisor retries (`failure`, `timed_out`, or cut by its time limit): relaunched after 15, 30 and 45 minutes, then repaired. Avoid: failed run, broken run.
 - **Run cut by its time limit**: a factory run that ended `cancelled` after its job ran for at least the job's `timeout-minutes`; GitHub never reports it `timed_out`; a crash. Avoid: timed-out run, expired run.
 - **Run cancelled by hand**: a factory run that ended `cancelled` after its job ran for less than its time limit; never relaunched by the supervisor. Avoid: manual cancel, aborted run, user-cancelled run.
+- **Descendant**: a sub-issue of a request, or a sub-issue of a descendant, at any depth (use cases and the technical tasks below them). Avoid: child, sub-task, nested issue.
+- **Finished request**: an open request with at least one descendant, all of them closed (completed or not planned); the supervisor closes it once its work is released. Avoid: done request, completed epic.
+- **Published release**: a git tag with a GitHub release that is not a draft (a prerelease counts). Avoid: tag (alone), version, release draft.
+- **Release of a request**: the earliest published release whose tag contains the merge commits of every merged pull request of the request's descendants; named in its closing comment and milestone. Avoid: request version, shipping release.
+- **Closing comment**: the comment the supervisor posts on a request when it closes it (`Released in vX.Y.Z`, or that no release names it), listing its descendants and their pull requests. Avoid: release comment, close note.
 - **Stage group**: the part of a run's log that holds one attempt of one stage, named `<stage> · attempt <a> · round <r>`; a collapsible group in GitHub Actions, a `=== … ===` header line locally. Avoid: log section, fold, block.
