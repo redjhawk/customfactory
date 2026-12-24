@@ -32,4 +32,5 @@
 - **Published release**: a git tag with a GitHub release that is not a draft (a prerelease counts). Avoid: tag (alone), version, release draft.
 - **Release of a request**: the earliest published release whose tag contains the merge commits of every merged pull request of the request's descendants; named in its closing comment and milestone. Avoid: request version, shipping release.
 - **Closing comment**: the comment the supervisor posts on a request when it closes it (`Released in vX.Y.Z`, or that no release names it), listing its descendants and their pull requests. Avoid: release comment, close note.
+- **Release tag**: a factory release's tag, exactly `v` and three dot-separated groups of digits (`v0.8.2`); the only ref an update accepts, empty meaning the latest release. Avoid: version string, tag name, ref (for the validated value).
 - **Stage group**: the part of a run's log that holds one attempt of one stage, named `<stage> · attempt <a> · round <r>`; a collapsible group in GitHub Actions, a `=== … ===` header line locally. Avoid: log section, fold, block.

@@ -1,0 +1,42 @@
+[
+  {
+    "file": "core/bin/update.sh",
+    "line": 58,
+    "category": "bug",
+    "body": "TS-UPDATEREF-002 says the resolved latest tag is held to the same rule ('A mismatch fails with the same message'). Because line 58 calls check_ref, that message ends with 'or no --ref for the latest release'. When the release API returns a tag that does not match vX.Y.Z (for example a pre-release marked as latest), a user who passed no --ref gets an error about an 'invalid ref' and is told to drop a --ref they never gave, so they will look for the problem in their own input. No test covers this path either: every case sets FAKE_LATEST=v1.2.3. Suggested fix: for the resolved value, fail with a message that names the source, such as \"the latest release of $REPO has the tag '$REF', not a release tag vX.Y.Z\". Add a check-step or CLI case with a malformed FAKE_LATEST that asserts a non-zero exit and that nothing is downloaded.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "core/bin/factory",
+    "line": 11,
+    "category": "nit",
+    "body": "The usage table in the header aligns descriptions in one column; the edited line lost its padding, so 'update to a newer release' no longer lines up with the other commands. Pad it back to the same column.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "core/bin/update.sh",
+    "line": 58,
+    "category": "simplify",
+    "body": "check_ref runs twice on the same value: once after option parsing (line 37) and again here for a ref coming from latest_tag. The second call is justified only for the latest-tag path, so validate there only: `REF=$(latest_tag) && check_ref \"$REF\"`-style, or keep a single check after REF is resolved (drop line 37 and check once here). Note that with a single late check an invalid --ref would first hit the network/manifest steps, so the early check is the better one to keep; then guard only the latest_tag branch.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "core/bin/update.sh",
+    "line": 9,
+    "category": "nit",
+    "body": "The re-wrapped header comment leaves the third line far longer than its neighbours (about 125 characters, against about 118 and 115 around it). Re-wrap the paragraph to the width the file already uses.",
+    "axis": "standards",
+    "id": "R1-04"
+  },
+  {
+    "file": "tests/update-ref.test.sh",
+    "line": 42,
+    "category": "test",
+    "body": "The test embeds a home-made mini YAML reader and a GitHub-expression evaluator (wf.mjs, about 300 lines of JS inside a bash heredoc). It is speculative generality and a maintenance burden: it supports operators and functions the workflow does not use, and a bug in it can pass or fail the test regardless of the workflow. Prefer a much smaller approach: grep the few lines under test, or use an existing parser. If the evaluator stays, move it to tests/ as its own .mjs file with its own checks so it is not hidden in a heredoc.",
+    "axis": "standards",
+    "id": "R1-05"
+  }
+]

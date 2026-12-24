@@ -170,6 +170,17 @@ Specification: `docs/specifications/request-closing/functional.md`
 - [UC-REQCLOSE-007](request-closing/UC-REQCLOSE-007-preview-request-closing-with-dry-run.md): preview the closing with `--dry-run` (FR-REQCLOSE-011, 013)
 - [UC-REQCLOSE-008](request-closing/UC-REQCLOSE-008-learn-request-closing-from-the-documentation.md): learn how requests close from the documentation (FR-REQCLOSE-014)
 
+## Update ref
+
+Specification: `docs/specifications/update-ref/functional.md`
+
+- [UC-UPDATEREF-001](update-ref/UC-UPDATEREF-001-update-to-the-latest-or-a-chosen-release-from-a-terminal.md): update to the latest or a chosen release from a terminal (FR-UPDATEREF-001, 002)
+- [UC-UPDATEREF-002](update-ref/UC-UPDATEREF-002-terminal-rejects-a-ref-that-is-not-a-release-tag.md): the terminal rejects a ref that is not a release tag (FR-UPDATEREF-003)
+- [UC-UPDATEREF-003](update-ref/UC-UPDATEREF-003-owner-launches-the-update-workflow-by-hand.md): the owner launches the update workflow by hand; others are skipped (FR-UPDATEREF-002, 004, 005)
+- [UC-UPDATEREF-004](update-ref/UC-UPDATEREF-004-repository-variables-reach-the-update-as-data.md): repository variables reach the update as data (FR-UPDATEREF-006, 008)
+- [UC-UPDATEREF-005](update-ref/UC-UPDATEREF-005-offline-check-guards-the-workflow-file.md): the offline check guards the workflow file (FR-UPDATEREF-006, 007)
+- [UC-UPDATEREF-006](update-ref/UC-UPDATEREF-006-learn-the-ref-and-owner-rules-from-the-documentation.md): learn the ref and owner rules from the documentation (FR-UPDATEREF-009)
+
 ## Setup
 
 - [UC-SETUP-001](setup/UC-SETUP-001-prepare-runner-flat-configuration.md): prepare the runner for a flat configuration (FR-SETUP-001)
