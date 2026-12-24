@@ -168,6 +168,19 @@ Specification: `docs/specifications/update-ref/functional.md`
 - [UC-UPDATEREF-005](update-ref/UC-UPDATEREF-005-offline-check-guards-the-workflow-file.md): the offline check guards the workflow file (FR-UPDATEREF-006, 007)
 - [UC-UPDATEREF-006](update-ref/UC-UPDATEREF-006-learn-the-ref-and-owner-rules-from-the-documentation.md): learn the ref and owner rules from the documentation (FR-UPDATEREF-009)
 
+## Repair within the issue's component
+
+Specification: `docs/specifications/repair-component/functional.md`
+
+- [UC-REPAIRCOMP-001](repair-component/UC-REPAIRCOMP-001-repair-works-in-the-issue-s-component.md): a repair works in the issue's component (FR-REPAIRCOMP-001 to 003)
+- [UC-REPAIRCOMP-002](repair-component/UC-REPAIRCOMP-002-issue-without-a-component-is-repaired-in-shared-paths.md): an issue without a component is repaired in the shared paths only (FR-REPAIRCOMP-004 to 006)
+- [UC-REPAIRCOMP-003](repair-component/UC-REPAIRCOMP-003-one-way-fix-waits-for-the-owner.md): a one-way fix is left to the owner (FR-REPAIRCOMP-008 to 010)
+- [UC-REPAIRCOMP-004](repair-component/UC-REPAIRCOMP-004-owner-merges-a-one-way-repair-and-the-issue-resumes.md): the owner merges a one-way repair and the issue resumes once (FR-REPAIRCOMP-013 to 016)
+- [UC-REPAIRCOMP-005](repair-component/UC-REPAIRCOMP-005-ordinary-fix-is-merged-and-the-issue-relaunched.md): a fix that is not one-way is merged and the issue relaunched (FR-REPAIRCOMP-011, 012)
+- [UC-REPAIRCOMP-006](repair-component/UC-REPAIRCOMP-006-owner-closes-a-one-way-repair-without-merging.md): the owner closes a one-way repair without merging (FR-REPAIRCOMP-015)
+- [UC-REPAIRCOMP-007](repair-component/UC-REPAIRCOMP-007-flat-configuration-repair-is-unchanged.md): a repair in a flat configuration is unchanged (FR-REPAIRCOMP-007)
+- [UC-REPAIRCOMP-008](repair-component/UC-REPAIRCOMP-008-learn-the-repair-rules-from-the-documentation.md): learn the repair rules from the documentation (FR-REPAIRCOMP-017, 018)
+
 ## Setup
 
 - [UC-SETUP-001](setup/UC-SETUP-001-prepare-runner-flat-configuration.md): prepare the runner for a flat configuration (FR-SETUP-001)
