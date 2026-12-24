@@ -9,7 +9,7 @@ import test from 'node:test';
 import {
   aiRequestLines, applyGlobalLimit, blockersInBody, classify, classifyProbe, decide, FACTORY_MARKER, formatQueue, freeSlots, gateByPriority, HOLD_LABEL,
   inFactoryIssues, launchCandidates, launchComment, launchIssue, launchQueue, parseRanking, planQueue, priorityOf, queueRules, rankPrompt,
-  requestFocus, unblocked, blockersOf, limitRows, jobMinutes, parseTimeLimit,
+  requestFocus, unblocked, blockersOf, limitRows, jobMinutes, parseTimeLimit, relaunchText,
 } from '../core/bin/supervisor.mjs';
 
 const NOW = '2026-11-22T12:00:00Z';
@@ -1226,4 +1226,103 @@ test('#207 TC-013 after a cut run was relaunched, the next run decides under the
   const hand = next(cancelled(59, 37));
   assert.deepEqual([`${failed.action} ${failed.reason} ${failed.attempt}`, succeeded.why, hand.why],
     ['relaunch crash 2', 'last run success, no stop', HAND]);
+});
+
+// #213: a repair that touches a one-way path or content leaves its pull request to the owner (supervisor marker
+// one-way, with the pull request's number); the issue resumes once, when the owner merges it.
+const gateAt = (stage, round) => ({ reason: 'gate', stage, round });
+const oneWay = (minutes, pr = 50, progress = 'implement/1') => ({ author: 'owner', createdAt: ago(minutes),
+  body: `${FACTORY_MARKER}\n<!-- factory-supervisor ${JSON.stringify({ action: 'one-way', reason: 'repair-one-way', progress, pr })} -->\n` +
+    `The repair opened https://github.com/owner/repo/pull/${pr}. Merging it resumes the factory at stage \`implement\`.` });
+const repairedRelaunch = (minutes, progress = 'implement/1') => sup(minutes, { action: 'relaunch', reason: 'repaired', progress, counted: false, attempt: 0 });
+const ownerRelaunch = (minutes) => sup(minutes, { action: 'relaunch', reason: 'owner-comment', progress: '', counted: false, attempt: 0 });
+const oneWayComments = [stop(290, gateAt('implement', 1)), repairing(200, 'implement/1'), oneWay(100)];
+const waitingOneWay = (over = {}) => snapshot({ labels: ['ai-dev', 'factory:needs-human'], runs: [run(300, 'failure')], comments: oneWayComments, ...over });
+
+test('#213 TC-014 a merged one-way repair relaunches the issue at the stage and round where it stopped, uncounted, without an owner comment', () => {
+  const d = decide(waitingOneWay({ pulls: { 50: 'MERGED' } }));
+  assert.deepEqual([d.action, d.reason, d.progress, d.counted, d.busy], ['relaunch', 'repaired', 'implement/1', false, true]);
+});
+
+test('#213 TC-014 the relaunch comment after the merge is the one of a merged repair, naming the pull request', () => {
+  assert.equal(relaunchText(decide(waitingOneWay({ pulls: { 50: 'MERGED' } }))),
+    'The supervisor repaired the cause of the stop in #50 and resumes the factory.');
+});
+
+test('#213 TC-014 a merged one-way repair of a stop at another stage and round relaunches that stage and round', () => {
+  const d = decide(snapshot({ runs: [run(300, 'failure')], pulls: { 50: 'MERGED' },
+    comments: [stop(290, { reason: 'blocked-env', stage: 'tests', round: 0 }), repairing(200, 'tests/0'), oneWay(100, 50, 'tests/0')] }));
+  assert.deepEqual([d.action, d.reason, d.progress], ['relaunch', 'repaired', 'tests/0']);
+});
+
+test('#213 TC-015 once relaunched for the merged pull request, later passes do not relaunch the issue again', () => {
+  const after = (comments, runs) => decide(waitingOneWay({ pulls: { 50: 'MERGED' }, comments: [...oneWayComments, ...comments], runs }));
+  const actions = [
+    after([repairedRelaunch(5)], [run(300, 'failure')]),
+    after([repairedRelaunch(60)], [run(300, 'failure'), run(55, null, 'in_progress')]),
+    after([repairedRelaunch(60)], [run(300, 'failure'), run(55, 'success')]),
+  ].map((d) => d.action);
+  assert.deepEqual(actions, ['none', 'none', 'none']);
+});
+
+test('#213 TC-015 a newer one-way repair merged for a later stop relaunches once for it as well', () => {
+  const later = [...oneWayComments, repairedRelaunch(95), stop(80, gateAt('implement', 2)), repairing(70, 'implement/2'), oneWay(60, 51, 'implement/2')];
+  const d = decide(snapshot({ runs: [run(300, 'failure'), run(90, 'failure')], comments: later, pulls: { 50: 'MERGED', 51: 'MERGED' } }));
+  assert.deepEqual([d.action, d.reason, d.progress], ['relaunch', 'repaired', 'implement/2']);
+});
+
+test('#213 TC-015 a pass repeated on the same snapshot returns the same decision', () => {
+  const s = waitingOneWay({ pulls: { 50: 'MERGED' } });
+  assert.deepEqual(decide(s), decide(s));
+});
+
+test('#213 TC-016 while the one-way pull request is open the supervisor waits for the owner, neither relaunching nor repairing', () => {
+  const d = decide(waitingOneWay({ pulls: { 50: 'OPEN' } }));
+  assert.equal(d.action, 'none');
+  assert.match(d.why, /owner/);
+});
+
+test('#213 TC-016 an open one-way pull request a day old does not turn into a new repair', () => {
+  const d = decide(snapshot({ runs: [run(1610, 'failure')], pulls: { 50: 'OPEN' },
+    comments: [stop(1600, gateAt('implement', 1)), repairing(1550, 'implement/1'), oneWay(1500)] }));
+  assert.equal(d.action, 'none');
+});
+
+test('#213 TC-017 a one-way pull request closed without merging relaunches nothing: the issue waits for the owner', () => {
+  const d = decide(waitingOneWay({ pulls: { 50: 'CLOSED' } }));
+  assert.equal(d.action, 'none');
+  assert.match(d.why, /owner/);
+});
+
+test('#213 TC-017 after a closed one-way pull request, an owner comment after the stop resumes the issue as for any stop', () => {
+  const d = decide(waitingOneWay({ pulls: { 50: 'CLOSED' }, comments: [...oneWayComments, owner(30)] }));
+  assert.deepEqual([d.action, d.reason], ['relaunch', 'owner-comment']);
+});
+
+test('#213 TC-017 an owner comment older than the stop does not resume a closed one-way repair', () => {
+  const d = decide(waitingOneWay({ pulls: { 50: 'CLOSED' }, comments: [owner(400), ...oneWayComments] }));
+  assert.equal(d.action, 'none');
+});
+
+test('#213 TC-018 when the owner resumed the issue by a comment, the later merge of the pull request relaunches nothing', () => {
+  const resumed = [...oneWayComments, owner(80), ownerRelaunch(70)];
+  const actions = [
+    decide(waitingOneWay({ pulls: { 50: 'MERGED' }, comments: resumed })),
+    decide(waitingOneWay({ pulls: { 50: 'MERGED' }, comments: resumed, runs: [run(300, 'failure'), run(65, 'success')] })),
+  ].map((d) => d.action);
+  assert.deepEqual(actions, ['none', 'none']);
+});
+
+test('#213 TC-018 an owner comment before the merge, not yet relaunched, gives one relaunch for the owner comment only', () => {
+  const d = decide(waitingOneWay({ pulls: { 50: 'MERGED' }, comments: [...oneWayComments, owner(80)] }));
+  assert.deepEqual([d.action, d.reason], ['relaunch', 'owner-comment']);
+});
+
+test('#213 TC-019 an unreadable or unknown pull request relaunches nothing and waits, without a crash', () => {
+  const actions = [
+    decide(waitingOneWay({ pulls: {} })),
+    decide(waitingOneWay()),
+    decide(waitingOneWay({ pulls: { 49: 'MERGED' } })),
+  ].map((d) => d.action);
+  assert.deepEqual(actions, ['none', 'none', 'none']);
 });

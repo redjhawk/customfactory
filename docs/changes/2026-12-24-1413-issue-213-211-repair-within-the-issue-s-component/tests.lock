@@ -1,0 +1,3 @@
+5e1e4f28a2d8908aa3d76e6f1dfeb36ade20b550dcc5cf9697448499bede14b3  tests/repair-component.test.sh
+30bfb7835e1b96d920f39926287bc428399b75eaa97237255f7f50ecea6087e4  tests/run.sh
+33416f1cbe1ec918d002c909cef702ffd73143b3f8524b0b0c6ec6ae92e6e13a  tests/supervisor.test.mjs
