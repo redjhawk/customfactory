@@ -1,0 +1,40 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": false,
+    "reason": "Confirmed: suite_failed_after_update (factory.sh:1459-1464) clears only update_suite_pending, so after implement → review → triage → merge, stage_merge (factory.sh:1527) still runs review_after_update. But this is exactly what the technical specification orders (technical.md:30, 'keep update_review_pending as it is'), and FR-009 is still met (the resolution gets its review round before the merge). The extra round is wasted work, not a contract violation.",
+    "followup": "issue",
+    "consequence": "After a conflicted update whose suite fails, the change gets a second, redundant review round on code the implement round's review already covered; it counts against FACTORY_MAX_ROUNDS and can stop the run as needs-input/max-rounds for no reason.",
+    "kind": "bug",
+    "title": "Skip the redundant post-update review round after a suite failure",
+    "todo": "**Problem**: `suite_failed_after_update` (`core/bin/factory.sh:1459`) leaves `update_review_pending=1`, so after the implement → review → triage loop, `stage_merge` (`core/bin/factory.sh:1527`) runs `review_after_update` again, a second review round on the merge resolution that the implement round's review already covered (it reviews the changes since `reviewed_head`, merge commit included). That round counts towards `FACTORY_MAX_ROUNDS`.\n\n**Suggested work**: clear `update_review_pending` when the suite failure sends the change back to implement (or when any review round starts), update `docs/specifications/merge-update/technical.md` step 2, and add a test: a suite failure after an agent-resolved update, then green, gives one review round only."
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "Confirmed: AGENT_FILES is a process global set by resolve_conflicts (factory.sh:571); in the same run the main loop re-enters stage_merge with it still set, so only a run resumed after a crash between the push and the review step gives a stop text without file names. The stop and its state are still correct; only the text is less precise in a rare path.",
+    "followup": "note",
+    "todo": "`review_after_update` (`core/bin/factory.sh:1474`) names the resolved files from the global `AGENT_FILES`, empty in a run resumed after a crash following the update push. Save the agent-resolved files in `state.json` next to `update_review_pending` (or read them from the `## <file>` headings of `merge-resolution.md`) and use them in the max-rounds stop text."
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "Confirmed: lib.sh:642 hardcodes merge-resolution.md while factory.sh:1344 defines MERGE_RECORD_FILE (and factory.sh:575 also hardcodes it). Today the names agree, so nothing breaks; it is duplicated knowledge.",
+    "followup": "note",
+    "todo": "Define the merge record name once (for example `MERGE_RECORD_FILE` in `core/bin/lib.sh`) and use it in `tools_for` (`core/bin/lib.sh:642`), the run context line (`core/bin/factory.sh:575`) and `update_branch` / `restore_merge_record` / `post_resolution_comment` in `core/bin/factory.sh`."
+  },
+  {
+    "id": "R1-04",
+    "blocking": false,
+    "reason": "Confirmed: the inner loop at factory.sh:1449 reuses the outer loop's `f`; the outer `f` is not read after it and the outer read reassigns it each iteration, so behaviour is correct. Readability only.",
+    "followup": "note",
+    "todo": "In `post_resolution_comment` (`core/bin/factory.sh:1449`), rename the inner loop variable to `kept` and declare it `local`."
+  },
+  {
+    "id": "R1-05",
+    "blocking": false,
+    "reason": "Style suggestion: stage_merge (factory.sh:1497-1531) is longer with mid-function locals, but its steps follow the technical specification in order and behave correctly.",
+    "followup": "note",
+    "todo": "Move the post-update checks of `stage_merge` (`core/bin/factory.sh:1517-1531`: suite, review round, `wait_pr_head`) into one helper such as `after_update_checks`, and declare `updated` and `suite` with the other locals at the top of the function."
+  }
+]

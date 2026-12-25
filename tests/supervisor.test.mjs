@@ -149,6 +149,15 @@ test('stops that need the owner are not relaunched', () => {
   }
 });
 
+test('TC-020 a merge-conflict stop at the merge stage is never relaunched; a merge-failed stop of the same age is', () => {
+  const at = (reason, minutes) => snapshot({ runs: [run(minutes + 5, 'failure')], comments: [stop(minutes, { reason, stage: 'merge', round: 2 })] });
+  for (const minutes of [16, 31, 46, 120, 1000]) {
+    assert.equal(decide(at('merge-conflict', minutes)).action, 'none', `merge-conflict after ${minutes} minutes`);
+  }
+  const control = decide(at('merge-failed', 16));
+  assert.deepEqual([control.action, control.reason], ['relaunch', 'merge-failed']);
+});
+
 test('an owner comment that started no run is relaunched once its grace period is over', () => {
   const s = (commentAgo, runs) => snapshot({ runs, comments: [stop(100, { reason: 'gate', stage: 'testcases', round: 0 }), owner(commentAgo)] });
   assert.equal(decide(s(5, [run(110)])).action, 'none');

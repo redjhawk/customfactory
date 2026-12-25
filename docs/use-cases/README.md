@@ -177,6 +177,21 @@ Specification: `docs/specifications/base-merge/functional.md`
 - [UC-BASEMERGE-003](base-merge/UC-BASEMERGE-003-other-conflicts-of-the-same-merge.md): other conflicts of the same merge are handled as today (FR-BASEMERGE-006, 007)
 - [UC-BASEMERGE-004](base-merge/UC-BASEMERGE-004-learn-the-rule-from-the-documentation.md): learn the rule from the documentation (FR-BASEMERGE-011)
 
+## Update of a ready pull request at the merge stage
+
+Specification: `docs/specifications/merge-update/functional.md`
+
+- [UC-MERGEUPDATE-001](merge-update/UC-MERGEUPDATE-001-behind-branch-is-updated-and-merged.md): a ready branch that is only behind is updated and merged (FR-MERGEUPDATE-001, 003, 006 to 009, 011)
+- [UC-MERGEUPDATE-002](merge-update/UC-MERGEUPDATE-002-conflict-is-resolved-reviewed-and-merged.md): a conflict of the update is resolved, reviewed once more and merged (FR-MERGEUPDATE-001, 004 to 009, 011, 012, 015)
+- [UC-MERGEUPDATE-003](merge-update/UC-MERGEUPDATE-003-refused-merge-because-the-base-moved.md): a merge refused because the base moved is cured by an update (FR-MERGEUPDATE-001, 002, 004, 016)
+- [UC-MERGEUPDATE-004](merge-update/UC-MERGEUPDATE-004-suite-or-check-fails-after-the-update.md): the suite or a check fails after the update (FR-MERGEUPDATE-006 to 008)
+- [UC-MERGEUPDATE-005](merge-update/UC-MERGEUPDATE-005-third-conflict-stops-for-the-owner.md): a third conflict stops the run for the owner (FR-MERGEUPDATE-011 to 013, 017)
+- [UC-MERGEUPDATE-006](merge-update/UC-MERGEUPDATE-006-conflict-the-factory-may-not-resolve.md): a conflict the factory may not resolve names its kind and file (FR-MERGEUPDATE-004, 011, 014, 017)
+- [UC-MERGEUPDATE-007](merge-update/UC-MERGEUPDATE-007-no-review-round-left-after-a-resolution.md): a resolved conflict with no review round left stops for the owner (FR-MERGEUPDATE-009, 010)
+- [UC-MERGEUPDATE-008](merge-update/UC-MERGEUPDATE-008-other-merge-failures-stop-as-today.md): branch protection and other merge failures stop as today (FR-MERGEUPDATE-003, 016)
+- [UC-MERGEUPDATE-009](merge-update/UC-MERGEUPDATE-009-base-side-kept-is-flagged-for-review.md): a block resolved by keeping the base's side is flagged (FR-MERGEUPDATE-005, 015)
+- [UC-MERGEUPDATE-010](merge-update/UC-MERGEUPDATE-010-learn-the-merge-update-from-the-documentation.md): learn the merge update from the documentation (FR-MERGEUPDATE-017, 018)
+
 ## Setup
 
 - [UC-SETUP-001](setup/UC-SETUP-001-prepare-runner-flat-configuration.md): prepare the runner for a flat configuration (FR-SETUP-001)

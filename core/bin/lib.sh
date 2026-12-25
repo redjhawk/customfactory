@@ -636,8 +636,10 @@ tools_for() {
     verify) t="Read,Glob,Grep$(edit_rules "$CHANGE_DIR/**")$(join_rules "${FACTORY_VERIFY_COMMANDS[@]}")" ;;
     # The tickets agent only reads the project and writes its result; tickets.sh publishes it.
     tickets) t="Read,Glob,Grep$(edit_rules "$CHANGE_DIR/**")" ;;
-    # Exactly the files of a failed merge (MERGE_FILES, set by resolve_conflicts in factory.sh).
+    # Exactly the files of a failed merge (MERGE_FILES, set by resolve_conflicts in factory.sh), and at the merge
+    # stage (MERGE_RECORD=1) the agent's account of its resolution.
     merge)  local -a merge_files; read -ra merge_files <<<"${MERGE_FILES:-}"
+            [ "${MERGE_RECORD:-}" != 1 ] || merge_files+=("$CHANGE_DIR/merge-resolution.md")
             t="Read,Glob,Grep$(edit_rules "${merge_files[@]}"),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git status:*)" ;;
     *) die "unknown tool profile $1" ;;
   esac

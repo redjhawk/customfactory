@@ -526,9 +526,8 @@ check "TC-019 the log has no line about keeping both sides" log_never_kept_both
 check "TC-019 the file is what the merge agent wrote" file_is tests/a.test.sh 'resolved by the merge agent\n'
 
 echo "the conflict resolution every merge after the red commit calls (TC-020)"
-# The merge stage of #108 does not exist yet; it will call the same function as sync_base. This case calls that
-# function on a repository in a merge state, as that stage would.
-echo "  note: the merge stage of #108 does not exist yet; the shared resolve_conflicts no-tests proves the rule for it"
+# The merge stage (#108) calls the same function as sync_base; tests/merge-update.test.sh runs that stage. This case
+# calls the function on a repository in a merge state.
 new_case
 on_main "ancestor" tests/a.test.sh '# a\n'
 past_red tests/a.test.sh '# a\n# change a\n'
