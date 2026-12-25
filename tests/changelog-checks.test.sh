@@ -410,9 +410,13 @@ FRAG=$ROOT/changelog.d/129.md
 TECH=$ROOT/docs/specifications/changelog-checks/technical.md
 FUNC=$ROOT/docs/specifications/changelog-checks/functional.md
 RELEASING=$ROOT/docs/RELEASING.md
+# The daily release turns the fragment into a release section of CHANGELOG.md and deletes it, so once it is gone the
+# entry is looked for in any release section (a whole-file search, never the topmost section).
 p=""
 if [ ! -f "$FRAG" ]; then
-  p="changelog.d/129.md does not exist"
+  awk '/^## [0-9]+\.[0-9]+\.[0-9]+/ {on = 1; next} /^## / {on = 0} on && /^- /' "$ROOT/CHANGELOG.md" |
+    grep -F 'own version' | grep -qF 'topmost' ||
+    p="changelog.d/129.md does not exist and no '- ' entry of a release section of CHANGELOG.md names 'own version' and 'topmost'"
 else
   [ "$(head -n 1 "$FRAG")" = "Step: patch" ] || p+="its first line is not 'Step: patch': $(head -n 1 "$FRAG")"$'\n'
   grep -qx '### Changes' "$FRAG" || p+="it has no ### Changes heading"$'\n'
@@ -421,7 +425,7 @@ else
     p+="no '- ' entry under ### Changes names 'own version' and 'topmost'"$'\n'
   out=$(bash "$ROOT/tools/release.sh" check "$FRAG" 2>&1) || p+="tools/release.sh check failed:"$'\n'"$out"$'\n'
 fi
-expect "TC-001 (#217) changelog.d/129.md starts with Step: patch, has a ### Changes entry naming own version and topmost, and passes tools/release.sh check" "$p"
+expect "TC-001 (#217) changelog.d/129.md starts with Step: patch, has a ### Changes entry naming own version and topmost, and passes tools/release.sh check, or the release entry made from it names own version and topmost" "$p"
 
 if git -C "$ROOT" rev-parse --verify -q main >/dev/null 2>&1; then
   changed=$(git -C "$ROOT" diff --name-only main...HEAD 2>&1)
@@ -437,11 +441,12 @@ grep -qF 'never touches `core/VERSION` or `CHANGELOG.md`' "$RELEASING" ||
   p+="docs/RELEASING.md does not say a change never touches core/VERSION or CHANGELOG.md"$'\n'
 grep -F 'tools/release.sh apply' "$RELEASING" | grep -F 'CHANGELOG.md' | grep -qF 'core/VERSION' ||
   p+="docs/RELEASING.md does not say the daily release writes the CHANGELOG.md entry and sets core/VERSION"$'\n'
-[ "$(head -n 1 "$FRAG" 2>/dev/null)" = "Step: patch" ] || p+="the step line of changelog.d/129.md is not 'Step: patch'"$'\n'
+[ ! -f "$FRAG" ] || [ "$(head -n 1 "$FRAG")" = "Step: patch" ] ||
+  p+="the step line of changelog.d/129.md is not 'Step: patch'"$'\n'
 n=0
 for f in "$ROOT"/changelog.d/*; do [ "$(basename -- "$f")" != 129.md ] || n=$((n + 1)); done
-[ "$n" = 1 ] || p+="changelog.d/ holds $n files named 129.md, not 1"$'\n'
-expect "TC-003 (#217) docs/RELEASING.md leaves the entry and the version to the daily release, and the fragment's step is patch" "$p"
+[ "$n" -le 1 ] || p+="changelog.d/ holds $n files named 129.md, not at most 1"$'\n'
+expect "TC-003 (#217) docs/RELEASING.md leaves the entry and the version to the daily release, and the fragment's step, while it exists, is patch" "$p"
 
 p=$(grep -nF '1.3.2' "$TECH")
 expect "TC-004 (#217) technical.md of changelog-checks holds no 1.3.2" "$p"

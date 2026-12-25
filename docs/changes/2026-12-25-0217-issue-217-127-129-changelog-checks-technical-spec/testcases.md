@@ -18,7 +18,7 @@ Scope: FR-CLCHECK-008 and FR-CLCHECK-009 (the guard and the checks of FR-CLCHECK
 - **Given** the repository
 - **When** `changelog.d/129.md` is read and `bash tools/release.sh check changelog.d/129.md` runs
 - **Then** the file exists, its first line is exactly `Step: patch`, it has a `### Changes` heading with at least one `- ` entry containing `own version` and `topmost`, and the check exits 0
-- **Corner cases:** no `### Upgrade notes` section is required; the fragment is not empty after the heading.
+- **Corner cases:** no `### Upgrade notes` section is required; the fragment is not empty after the heading. Once the daily release has consumed the fragment (deleted it and written its `CHANGELOG.md` entry), the case passes when a `- ` entry of a `## X.Y.Z` section of `CHANGELOG.md` (any section, whole-file search) contains `own version` and `topmost`: the fragment, or the release entry the daily release made from it.
 
 ## TC-002: the change leaves CHANGELOG.md and core/VERSION without a 1.3.2 release
 - **Covers:** FR-CLCHECK-008, UC-CLCHECK-001
@@ -33,8 +33,8 @@ Scope: FR-CLCHECK-008 and FR-CLCHECK-009 (the guard and the checks of FR-CLCHECK
 - **Level:** integration
 - **Given** `docs/RELEASING.md` and `changelog.d/129.md`
 - **When** `docs/RELEASING.md` is searched for `changelog.d` and the fragment's first line is read
-- **Then** RELEASING.md names the fragment mechanism and the daily release as the writer of the `CHANGELOG.md` entry and the version, and the fragment's step line is `Step: patch`
-- **Corner cases:** the fragment is the only file of its name (`changelog.d/129.md` listed once).
+- **Then** RELEASING.md names the fragment mechanism and the daily release as the writer of the `CHANGELOG.md` entry and the version, and the fragment's step line, while the fragment exists, is `Step: patch`
+- **Corner cases:** at most one file of its name (`changelog.d/129.md` listed once, or not at all after the daily release consumed it).
 
 ## TC-004: no 1.3.2 in the technical specification
 - **Covers:** FR-CLCHECK-009, UC-CLCHECK-003 (4, 3a)
