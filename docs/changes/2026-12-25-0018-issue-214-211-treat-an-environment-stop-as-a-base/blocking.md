@@ -1,8 +1,0 @@
-# Blocking review findings (round 1)
-
-## R1-01 [spec] `changelog.d/214.md:5`
-
-FR-ENVBASE-009 says `base-branch` reports "behave as before this change", and the fragment has to say what the change does for a project. Its last sentence is wrong: "A `base-branch` report of a change bound to a component now checks only that component's suite." Before this change, a bound change already ran only that component's suite, because `activate_component` had set the process's `project_tests` and `run_all_tests` called it. So nothing changes for a bound change. What does change for `base-branch` (technical.md, base_suite) is the unbound monorepo case: `project_tests` was unset, so the call failed like a red suite and could open a false base bug. Now every component's suite runs. Fix: replace the sentence with that, e.g. "A `base-branch` report in a monorepo before the change is bound to a component now runs every component's suite, instead of failing as if the base branch were red." The `minor` step is right: the change is compatible by default and needs no project action (docs/RELEASING.md, Versions).
-
-Triage: Verified: before this change base_suite ran run_all_tests, which calls the process's project_tests, and activate_component (lib.sh:177-184) had already bound it to the change's component, so a bound base-branch report already checked only that component's suite. The fragment's last sentence states a change that does not exist and omits the real one (unbound monorepo now runs every component's suite instead of failing on an unset project_tests); the release notes would mislead projects.
-
