@@ -1,0 +1,3 @@
+30bfb7835e1b96d920f39926287bc428399b75eaa97237255f7f50ecea6087e4  tests/run.sh
+1eb241ed1a459b95a950a3596084118303756fcdfc7d7fbd9d7e570995261ee1  tests/supervisor-request-closing.test.sh
+cd75b037c33e481735d123fbe1c6792f8c02fcff4a8cd12b9ecf61bca31938ec  tests/supervisor.test.mjs
