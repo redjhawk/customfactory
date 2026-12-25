@@ -1,0 +1,23 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Verified: before this change base_suite ran run_all_tests, which calls the process's project_tests, and activate_component (lib.sh:177-184) had already bound it to the change's component, so a bound base-branch report already checked only that component's suite. The fragment's last sentence states a change that does not exist and omits the real one (unbound monorepo now runs every component's suite instead of failing on an unset project_tests); the release notes would mislead projects.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "The path exists in theory (die in activate_component exits the subshell with 1, read as a red suite), but it is unreachable in a real run: both factory workflows run `factory setup` first (templates/github/workflows/factory.yml:86), and setup_project activates every component with the same loaded config, dying on a missing project_tests before any stage runs. base_suite uses that same in-process config, not the worktree's.",
+    "followup": "note",
+    "todo": "**Problem:** in `base_suite` (core/bin/factory.sh:686) a failing `activate_component` (e.g. a component without `project_tests`) exits its subshell with status 1 and is counted as a red suite, which could open a false base bug. Today `factory setup` catches the misconfiguration first.\n\n**Suggested work:** map an activation failure to 2 (cannot run), e.g. `(cd \"$dir\" && { activate_component \"$c\" || exit 2; } && suite_in_worktree)`, so the verdict does not depend on setup having run before."
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "Readability only; the base_suite comment above already says 2 means a setup could not be prepared, and the fold is correct (2 overrides, 1 kept otherwise).",
+    "followup": "note",
+    "todo": "**Problem:** the exit-code fold in `base_suite` (core/bin/factory.sh:687) does not state that a setup failure (2) takes precedence over a suite failure (1).\n\n**Suggested work:** add a short comment on the precedence, or extract a small helper for it."
+  }
+]
