@@ -9,7 +9,7 @@ import test from 'node:test';
 import {
   aiRequestLines, applyGlobalLimit, blockersInBody, classify, classifyProbe, decide, FACTORY_MARKER, formatQueue, freeSlots, gateByPriority, HOLD_LABEL,
   inFactoryIssues, launchCandidates, launchComment, launchIssue, launchQueue, parseRanking, planQueue, priorityOf, queueRules, rankPrompt,
-  requestFocus, unblocked, blockersOf, limitRows, jobMinutes, parseTimeLimit,
+  requestFocus, unblocked, blockersOf, limitRows, jobMinutes, parseTimeLimit, waitLines, waitsForPerson,
 } from '../core/bin/supervisor.mjs';
 
 const NOW = '2026-11-22T12:00:00Z';
@@ -1235,4 +1235,242 @@ test('#207 TC-013 after a cut run was relaunched, the next run decides under the
   const hand = next(cancelled(59, 37));
   assert.deepEqual([`${failed.action} ${failed.reason} ${failed.attempt}`, succeeded.why, hand.why],
     ['relaunch crash 2', 'last run success, no stop', HAND]);
+});
+
+// ---- #212: the focus moves on while the request in focus only waits for people ----
+// Requests #118 and #122, both must. #118's issues: #196 (questions), #193 and #134 (given up), the use case #150 and
+// #129, #160, #161, #170, #171; #122's use cases: #145, #146, #147. waits: the issues in the factory that wait for a
+// person, as waitsForPerson() gives them from the decisions of the pass.
+const FW = { 118: prio('must'), 122: prio('must') };
+const FW_PARENT = { 129: 118, 134: 118, 150: 118, 160: 118, 161: 118, 170: 118, 171: 118, 193: 118, 196: 118, 145: 122, 146: 122, 147: 122 };
+// A base bug #170 belongs to an AI request, which requestFocus leaves out of the focus: here, to no request.
+const BUG_PARENT = Object.fromEntries(Object.entries(FW_PARENT).filter(([n]) => n !== '170'));
+function focusPlan({ candidates, requests = FW, parentOf = FW_PARENT, inFactory = [], waits = [], blockers = {}, byRequest = true }) {
+  return planQueue({ candidates, ...lookups(requests, parentOf), inFactory, blockers: (i) => blockers[i.number] ?? [], byRequest,
+    waits: new Set(waits) });
+}
+const OWNER_WAITS = [196, 193, 134];
+const HELD_BY_118 = 'request #118 comes first (this is #122\'s)';
+const decision = (number, over = {}) => ({ issue: number, labels: [], ...decide(snapshot(over)) });
+const SOON = new Date(Date.parse(NOW) + 60 * 60_000).toISOString();
+const STATES = {
+  questions: { comments: [stop(30, { reason: 'questions', stage: 'spec', round: 0 })] },
+  needsHuman: { comments: [stop(30, { reason: 'needs-human', stage: 'implement', round: 1 })] },
+  oneWayDoor: { comments: [stop(30, { reason: 'one-way-door', stage: 'techspec', round: 0 })] },
+  sensitive: { comments: [stop(30, { reason: 'sensitive-files', stage: 'implement', round: 1 })] },
+  givenUp: { comments: [stop(120, error), sup(60, { action: 'give-up', reason: 'error', progress: 'implement/1' })] },
+  cancelledByHand: { runs: [run(30, 'cancelled')] },
+  noStop: { runs: [run(30, 'success')] },
+  noTrustedRun: {},
+  running: { runs: [run(5, null, 'in_progress')] },
+  queued: { runs: [run(2, null, 'queued')] },
+  usageLimit: { comments: [stop(10, { reason: 'usage-limit', stage: 'implement', round: 1, resets_at: SOON })] },
+  crashRetry: { comments: [stop(10, error)] },
+  relaunchDue: { comments: [stop(60, error)] },
+  repair: { comments: [stop(60, gate), repairing(30, 'testcases/0')] },
+  ownerComment: { comments: [owner(5)] },
+};
+const waitingFor = (n, reason = 'waiting-issue') => ({ labels: ['factory:implement'],
+  comments: [stop(30, { reason, stage: 'implement', round: 1, waiting_on: n })], blockers: { [n]: 'OPEN' } });
+const sorted = (set) => [...set].sort((a, b) => a - b);
+
+test('#212 TC-001 when every issue of the request in focus waits for a person and it has no candidate, the next request is in focus', () => {
+  const p = focusPlan({ candidates: [uc(145)], inFactory: OWNER_WAITS, waits: OWNER_WAITS });
+  assert.deepEqual([p.focus, numbers(p.candidates)], [122, [145]]);
+});
+
+test('#212 TC-001 every stop the supervisor does not resume without the owner makes an issue wait for a person', () => {
+  const kinds = ['questions', 'needsHuman', 'oneWayDoor', 'sensitive', 'givenUp', 'cancelledByHand', 'noStop', 'noTrustedRun'];
+  assert.deepEqual(sorted(waitsForPerson(kinds.map((k, n) => decision(n + 1, STATES[k])))), [1, 2, 3, 4, 5, 6, 7, 8]);
+});
+
+test('#212 TC-003 when the request in focus waits for people, the highest priority among the other requests takes the focus', () => {
+  const p = focusPlan({ candidates: [uc(1191), uc(1201)], requests: { 118: prio('could'), 119: prio('should'), 120: prio('must') },
+    parentOf: { 1181: 118, 1191: 119, 1201: 120 }, inFactory: [1181], waits: [1181] });
+  assert.equal(p.focus, 120);
+});
+
+test('#212 TC-003 among the other requests at the same priority, an owner request goes before an AI request, then the lowest number', () => {
+  const focusAmong = (requests) => focusPlan({ candidates: [uc(1191), uc(1201)], requests: { 118: prio('could'), ...requests },
+    parentOf: { 1181: 118, 1191: 119, 1201: 120 }, inFactory: [1181], waits: [1181] }).focus;
+  assert.deepEqual([focusAmong({ 119: aiReq('must'), 120: prio('must') }), focusAmong({ 119: prio('must'), 120: prio('must') })], [120, 119]);
+});
+
+test('#212 TC-005 the next request\'s use cases keep their order; the second is held by the place limit only, not by #118', () => {
+  const p = focusPlan({ candidates: [uc(145), uc(146)], inFactory: OWNER_WAITS, waits: OWNER_WAITS });
+  assert.deepEqual([numbers(queueOf(p, [146, 145], places([145, 146]))), whyOf(p, 146)], [[145, 146], []]);
+});
+
+test('#212 TC-006 technical tasks count as issues of their request: all waiting moves the focus, one going on keeps it', () => {
+  // requestOf gives a technical task its use case's request (its parent's parent): #301 and #302 belong to request #300.
+  const requests = { ...FW, 300: prio('must') };
+  const parentOf = { ...FW_PARENT, 301: 300, 302: 300 };
+  const focusWith = (waits) => focusPlan({ candidates: [uc(145)], requests, parentOf, inFactory: [301, 302], waits }).focus;
+  assert.deepEqual([focusWith([301, 302]), focusWith([301])], [122, 300]);
+});
+
+test('#212 TC-007 an issue waiting for an issue that gave up waits for a person', () => {
+  assert.deepEqual(sorted(waitsForPerson([decision(160, waitingFor(170)), decision(170, STATES.givenUp)])), [160, 170]);
+});
+
+test('#212 TC-007 a request whose only issue waits for a given-up issue waits for people, and #145 of #122 is launched', () => {
+  const waits = waitsForPerson([decision(160, waitingFor(170)), decision(170, STATES.givenUp)]);
+  const p = focusPlan({ candidates: [uc(145)], inFactory: [160, 170], waits: [...waits] });
+  assert.deepEqual([p.focus, numbers(p.candidates)], [122, [145]]);
+});
+
+test('#212 TC-007 a chain of waits ends at its last issue: one that asks questions waits, one that runs goes on', () => {
+  const chain = (last) => sorted(waitsForPerson([decision(160, waitingFor(170)), decision(170, waitingFor(171)), decision(171, STATES[last])]));
+  assert.deepEqual([chain('questions'), chain('running')], [[160, 170, 171], []]);
+});
+
+test('#212 TC-008 an issue waiting for a base bug that runs, is queued or waits for the usage limit goes on without the owner', () => {
+  const on = (state) => sorted(waitsForPerson([decision(160, waitingFor(170, 'base-bug')), decision(170, STATES[state])]));
+  assert.deepEqual([on('running'), on('queued'), on('usageLimit')], [[], [], []]);
+});
+
+test('#212 TC-008 while its only issue waits for a running base bug, #118 keeps the focus and #145 is listed "request #118 comes first"', () => {
+  const waits = waitsForPerson([decision(160, waitingFor(170, 'base-bug')), decision(170, STATES.running)]);
+  const p = focusPlan({ candidates: [uc(145)], parentOf: BUG_PARENT, inFactory: [160, 170], waits: [...waits] });
+  assert.deepEqual([p.focus, whyOf(p, 145)], [118, [HELD_BY_118]]);
+});
+
+test('#212 TC-009 a wait cycle, a self-reference or a waited-for issue not in the factory ends and goes on without the owner', () => {
+  const cycle = [decision(160, waitingFor(161)), decision(161, waitingFor(160))];
+  const self = [decision(160, waitingFor(160))];
+  const missing = [decision(160, waitingFor(999))];
+  assert.deepEqual([cycle, self, missing].map((d) => sorted(waitsForPerson(d))), [[], [], []]);
+});
+
+test('#212 TC-009 with only a wait cycle in the factory, #118 keeps the focus', () => {
+  const waits = waitsForPerson([decision(160, waitingFor(161)), decision(161, waitingFor(160))]);
+  assert.equal(focusPlan({ candidates: [uc(145)], inFactory: [160, 161], waits: [...waits] }).focus, 118);
+});
+
+test('#212 TC-010 a request with a ready use case keeps the focus while its other issue asks questions: #150 goes, #145 waits', () => {
+  const p = focusPlan({ candidates: [uc(150), uc(145)], inFactory: [196], waits: [196] });
+  assert.deepEqual([p.focus, numbers(p.candidates), whyOf(p, 145)], [118, [150], [HELD_BY_118]]);
+});
+
+test('#212 TC-010 a blocked or held use case is no candidate: the request waits for people and #122 takes the focus', () => {
+  const blocked = focusPlan({ candidates: [uc(150), uc(145)], inFactory: [196], waits: [196], blockers: { 150: [{ number: 9, state: 'OPEN' }] } });
+  const listed = launchCandidates([uc(150, { labels: [UC, HOLD_LABEL] }), uc(145)], ['owner'], queueRules({}));
+  const held = focusPlan({ candidates: listed.candidates, inFactory: [196], waits: [196] });
+  assert.deepEqual([blocked.focus, held.focus], [122, 122]);
+});
+
+test('#212 TC-012 a request with only a running issue keeps the focus: #145 is listed "request #118 comes first"', () => {
+  const waits = waitsForPerson([decision(129, STATES.running)]);
+  const p = focusPlan({ candidates: [uc(145)], inFactory: [129], waits: [...waits] });
+  assert.deepEqual([p.focus, whyOf(p, 145)], [118, [HELD_BY_118]]);
+});
+
+test('#212 TC-012 a queued run, a usage-limit wait, a crash retry, a relaunch, a repair and an owner comment go on without the owner', () => {
+  const kinds = ['running', 'queued', 'usageLimit', 'crashRetry', 'relaunchDue', 'repair', 'ownerComment'];
+  assert.deepEqual(sorted(waitsForPerson(kinds.map((k, n) => decision(n + 1, STATES[k])))), []);
+});
+
+test('#212 TC-013 one issue that goes on is enough: with #196 asking questions and #129 running, #118 keeps the focus', () => {
+  const waits = waitsForPerson([decision(196, STATES.questions), decision(129, STATES.running)]);
+  const p = focusPlan({ candidates: [uc(145)], inFactory: [196, 129], waits: [...waits] });
+  assert.deepEqual([sorted(waits), p.focus], [[196], 118]);
+});
+
+test('#212 TC-014 an issue waiting for a base bug that gave up waits for a person: #118 waits for people and #145 is launched', () => {
+  const waits = waitsForPerson([decision(160, waitingFor(170, 'base-bug')), decision(170, STATES.givenUp)]);
+  const p = focusPlan({ candidates: [uc(145)], parentOf: BUG_PARENT, inFactory: [160, 170], waits: [...waits] });
+  assert.deepEqual([p.focus, numbers(p.candidates)], [122, [145]]);
+});
+
+test('#212 TC-015 an issue whose state cannot be read goes on: its request keeps the focus and nothing of #122 is launched', () => {
+  // main() gives an issue whose comments, runs or blockers cannot be read a busy decision.
+  const unreadable = { issue: 129, labels: ['factory:implement'], action: 'none', busy: true, why: 'state unreadable: HTTP 502' };
+  const waits = waitsForPerson([unreadable, decision(196, STATES.questions)]);
+  const p = focusPlan({ candidates: [uc(145)], inFactory: [129, 196], waits: [...waits] });
+  assert.deepEqual([sorted(waits), p.focus, numbers(p.candidates)], [[196], 118, []]);
+});
+
+test('#212 TC-016 once #196 is resumed and #118 has ready #150, #118 ranks first (lower number) and #150 goes before #146', () => {
+  const p = focusPlan({ candidates: [uc(146), uc(150)], inFactory: [145, 196] });
+  assert.deepEqual([p.focus, numbers(p.candidates)], [118, [150]]);
+});
+
+test('#212 TC-016 in the other numbering, the request that waited (#130) does not take the focus from #122', () => {
+  const p = focusPlan({ candidates: [uc(146), uc(1301)], requests: { 122: prio('must'), 130: prio('must') },
+    parentOf: { 145: 122, 146: 122, 1301: 130, 1302: 130 }, inFactory: [145, 1302] });
+  assert.deepEqual([p.focus, numbers(p.candidates)], [122, [146]]);
+});
+
+test('#212 TC-017 a could request that waited does not take the focus back from a must request: #146 goes, #150 waits', () => {
+  const p = focusPlan({ candidates: [uc(146), uc(150)], requests: { 118: prio('could'), 122: prio('must') }, inFactory: [145, 196] });
+  assert.deepEqual([p.focus, numbers(p.candidates), whyOf(p, 150)], [122, [146], ['request #122 comes first (this is #118\'s)']]);
+});
+
+test('#212 TC-017 with #196 resumed but no candidate in the could request #118, the must request #122 keeps the focus', () => {
+  const p = focusPlan({ candidates: [uc(146)], requests: { 118: prio('could'), 122: prio('must') }, inFactory: [145, 196] });
+  assert.deepEqual([p.focus, numbers(p.candidates)], [122, [146]]);
+});
+
+test('#212 TC-018 a request that waited and now has a ready use case gets no precedence: #122, the lower number, launches #146', () => {
+  const p = focusPlan({ candidates: [uc(1301), uc(146)], requests: { 122: prio('must'), 130: prio('must') },
+    parentOf: { 145: 122, 146: 122, 1301: 130, 1302: 130 }, inFactory: [145, 1302], waits: [1302] });
+  assert.deepEqual([p.focus, numbers(p.candidates)], [122, [146]]);
+});
+
+test('#212 TC-018 at the same priority an owner request keeps the focus against an AI request that waited', () => {
+  const p = focusPlan({ candidates: [uc(1211), uc(146)], requests: { 121: aiReq('must'), 122: prio('must') },
+    parentOf: { 145: 122, 146: 122, 1211: 121, 1212: 121 }, inFactory: [145, 1212], waits: [1212] });
+  assert.deepEqual([p.focus, numbers(p.candidates)], [122, [146]]);
+});
+
+test('#212 TC-021 one summary line per request that waits for people, its issues highest number first, naming the request in focus', () => {
+  const p = focusPlan({ candidates: [uc(146)], requests: { ...FW, 119: prio('must') }, parentOf: { ...FW_PARENT, 1191: 119 },
+    inFactory: [134, 196, 145, 1191, 193], waits: [134, 196, 1191, 193] });
+  assert.deepEqual(waitLines(p.waitingRequests, p.focus), [
+    'request #118 waits for the owner (#196, #193, #134); next: request #122',
+    'request #119 waits for the owner (#1191); next: request #122',
+  ]);
+});
+
+test('#212 TC-021 an issue that waits through a chain is listed once, with the other issues of its request', () => {
+  const waits = waitsForPerson([decision(160, waitingFor(170)), decision(170, waitingFor(196)), decision(196, STATES.questions)]);
+  const p = focusPlan({ candidates: [uc(145)], inFactory: [160, 196, 170], waits: [...waits] });
+  assert.deepEqual(waitLines(p.waitingRequests, p.focus), ['request #118 waits for the owner (#196, #170, #160); next: request #122']);
+});
+
+test('#212 TC-021 a request with a single waiting issue lists it alone', () => {
+  assert.deepEqual(waitLines([{ request: 118, issues: [196] }], 122), ['request #118 waits for the owner (#196); next: request #122']);
+});
+
+test('#212 TC-024 when the other request\'s use cases are all held, the line ends "next: none"', () => {
+  const listed = launchCandidates([uc(145, { labels: [UC, HOLD_LABEL] }), uc(146, { labels: [UC, HOLD_LABEL] })], ['owner'], queueRules({}));
+  const p = focusPlan({ candidates: listed.candidates, inFactory: OWNER_WAITS, waits: OWNER_WAITS });
+  assert.deepEqual(waitLines(p.waitingRequests, p.focus), ['request #118 waits for the owner (#196, #193, #134); next: none']);
+});
+
+test('#212 TC-024 when the other request is priority:wont, the line ends "next: none"', () => {
+  const p = focusPlan({ candidates: [uc(145)], requests: { 118: prio('must'), 122: prio('wont') }, inFactory: OWNER_WAITS, waits: OWNER_WAITS });
+  assert.deepEqual(waitLines(p.waitingRequests, p.focus), ['request #118 waits for the owner (#196, #193, #134); next: none']);
+});
+
+test('#212 TC-027 with FACTORY_QUEUE_BY_REQUEST=off there is no focus, no request that waits, and the order is by priority only', () => {
+  const p = focusPlan({ candidates: [uc(1221), uc(1191)], byRequest: false, requests: { 118: prio('could'), 119: prio('must'), 122: prio('could') },
+    parentOf: { 1181: 118, 1191: 119, 1221: 122 }, inFactory: [1181], waits: [1181] });
+  assert.deepEqual([p.focus, p.waitingRequests, numbers(queueOf(p))], [null, [], [1191, 1221]]);
+});
+
+const FOCUS_ORDER = { requests: { 118: prio('could'), 119: prio('must') }, parentOf: { 1181: 118, 1182: 118, 1191: 119, 1192: 119 } };
+
+test('#212 TC-032 a could request with an issue that goes on keeps the focus against a must request with a candidate', () => {
+  assert.equal(focusPlan({ candidates: [uc(1191)], ...FOCUS_ORDER, inFactory: [1181] }).focus, 118);
+});
+
+test('#212 TC-032 of two requests with an issue that goes on, the higher priority is in focus', () => {
+  const p = focusPlan({ candidates: [uc(1182), uc(1192)], requests: { 118: prio('could'), 119: prio('should') },
+    parentOf: FOCUS_ORDER.parentOf, inFactory: [1181, 1191] });
+  assert.equal(p.focus, 119);
+});
+
+test('#212 TC-032 a request whose issues only wait for people is left out: the must request with a candidate takes the focus', () => {
+  assert.equal(focusPlan({ candidates: [uc(1191)], ...FOCUS_ORDER, inFactory: [1181], waits: [1181] }).focus, 119);
 });

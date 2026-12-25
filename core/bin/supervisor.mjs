@@ -509,6 +509,16 @@ export function requestFocus(candidates, inFactory, requestOf, rankOfRequest, is
   return { ready, held, focus };
 }
 
+/** The issues in the factory that wait for a person (#212). Not implemented yet. */
+export function waitsForPerson(_decisions) {
+  return new Set();
+}
+
+/** The summary lines of the requests that wait for people (#212). Not implemented yet. */
+export function waitLines(_waitingRequests, _focus) {
+  return [];
+}
+
 const BODY_CHARS = 2000;
 export function rankPrompt(candidates) {
   const issues = candidates.map((i) => ({ number: i.number, title: i.title, labels: i.labels, created: i.createdAt.slice(0, 10),
