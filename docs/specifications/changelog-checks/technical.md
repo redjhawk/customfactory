@@ -30,11 +30,17 @@ Topmost-read patterns (a line that names the changelog and matches one is flagge
 4. `.mjs`, indexed split: `.split(/^## /m)[1]`, `.split(/^## /m).slice(1)[0]`, `.split(/^## /m).shift()`, `.split(/^## /m).at(...)` on the same line.
 5. `.mjs`, indexed variable: a variable assigned from a `.split(/^## /…)` (`const sections = …`), then `sections[0]` when the split was `.slice(1)`d, or `sections[1]` when it was not, or `sections.at(0)`/`sections.shift()` in the first case. Only a literal index counts; `.find(...)`, `.filter`, `for … of` and whole-text regexes pass (TC-006).
 
-Known limit, stated so nobody relies on more: the guard is line-based. A read that spreads its pattern and its file over several lines, or builds the pattern in a variable, is not seen. The guard catches the forms agents write; review catches the rest.
+6. `.mjs`, changelog text in a variable (#216, FR-CLCHECK-009): a line that assigns a variable from a single-statement `readFileSync(...)` naming `CHANGELOG.md` (`const|let|var <name> = readFileSync(...)`, also `fs.readFileSync`, `node:fs`, with or without `new URL(...)`) records `<name>` as a changelog text, in file order. On each later line, `<name>.split(/^## /…)` counts as naming the changelog, exactly like a `CHANGELOG.md` mention on that line: patterns 4 and 5 then apply to it (the one-line indexed split, and a split kept in a variable that is indexed on a later line). The report names the line that indexes, never the read line (TC-015, TC-016). Rules:
+   - Only variables recorded on an earlier line count (TC-026); only variables assigned from a read naming `CHANGELOG.md` (TC-023, TC-022 for `README.md`); state is per file and reset at the first line of each file (TC-025: text passed through another file is not seen).
+   - `.find(...)`, `.filter`, `for … of`, `.indexOf`, `.includes`, whole-text regexes and `split` on a version heading or string pass, as in pattern 5 (TC-020, TC-021).
+   - A read through `join(...)`/`resolve(...)`/`path.join(...)` is not recorded when its first argument is `tmpdir()` or a variable assigned on an earlier line of the file from a `mkdtemp(...)`/`mkdtempSync(...)` call (`const dir = mkdtempSync(...)`, also `await`, `fs.`): that is a fixture changelog the test builds, not the repository's (TC-022). Any other first argument, a literal or a `new URL(...)` path is recorded (TC-019, `join(root, 'CHANGELOG.md')` is refused). An `import` of `mkdtempSync` or `tmpdir` changes nothing.
+   - The assignment line is recorded and skipped by the other patterns; it is never reported itself.
+
+Known limit, stated so nobody relies on more: the guard is line-based. A read whose single statement spans several lines, a heading pattern built in a variable, and a changelog text passed through a function or another file are not seen. A changelog text read into a variable and split on a later line in the same file is seen (#216). The guard catches the forms agents write; review catches the rest. The header comment of `tests/changelog-guard.sh` and the paragraph of `functional.md` say the same (TC-031).
 
 Concurrency, errors: none (single pass, no shared state). A file that cannot be read is reported as `<dir>/<file>:0: cannot be read` and fails the guard.
 
-Implementation notes: an `awk` program per file, `-v kind=sh|mjs`, with `FILENAME`/`FNR` for the report; bash 4 only; shellcheck-clean (`tests/run.sh` lints `tests/*.sh`).
+Implementation notes: one `awk` program over all files, `FILENAME`/`FNR` for the report; bash 4 only; shellcheck-clean (`tests/run.sh` lints `tests/*.sh`). #216 change, in the `.mjs` branch only: arrays `tname[]` (changelog text variables, `ntext` count) and flag `tmpseen`, reset at `FNR == 1`. Per line, in order: set `tmpseen` on `mkdtemp|tmpdir\(`; if the line has `readFileSync\(` and `CHANGELOG\.md`, a `const|let|var <name> =` and no split, record the name (unless `tmpseen` and the path starts with `join(`/`resolve(`/`path.`) and `next`; compute `named = /CHANGELOG\.md/ || (^|[^A-Za-z0-9_$.])<tname>\.split\(/\^## ` for any recorded name; run the existing indexed-split and split-variable blocks under `named` instead of `/CHANGELOG\.md/`; then the existing variable-use loop. No change to the `.sh` branch, the output format or the exit status.
 
 ### `tests/run.sh`
 
@@ -82,5 +88,30 @@ All in `tests/changelog-checks.test.sh` (offline, bash, fixtures in a `mktemp -d
 | TS-CLCHECK-003 | FR-CLCHECK-004, 006 | `run.sh` runs the guard over the `tests/` glob; the repository passes |
 | TS-CLCHECK-004 | FR-CLCHECK-007 | patterns match counters and positions only; fixture paths and heredocs skipped |
 | TS-CLCHECK-005 | FR-CLCHECK-008 | `CHANGELOG.md` 1.3.2 entry, `core/VERSION` |
+
+## Change #216: a Node topmost read split over two statements
+
+Functional: FR-CLCHECK-009, FR-CLCHECK-010, UC-CLCHECK-003. Test cases: `docs/changes/2026-12-25-0539-issue-216-127-129-changelog-guard-catch-a-node-to/testcases.md` (TC-015 to TC-032). Pattern 6 above is the design. Tiers: bash tests/guard only; supervisor, prompts, skills, persistence, API: not affected. No migration, nothing stored.
+
+| File | Change |
+|---|---|
+| `tests/changelog-guard.sh` | `.mjs` branch as in pattern 6 and its implementation notes; header comment: narrow the limit (TC-031) |
+| `tests/changelog-checks.test.sh` | TC-015 to TC-031 (new cases, fixtures by heredoc, one fixture folder per case; TC-030 and TC-029 run `FACTORY_NESTED_RUN=1 bash tests/run.sh` on a copy without `.git`) |
+| `changelog.d/216.md` | new fragment, `Step: patch`, `### Changes` entry with `Node`, `CHANGELOG.md`, `variable`, `topmost`, `later line` (TC-032) |
+| `docs/specifications/changelog-checks/functional.md` | line 48: the limit lists three items, not the two-statement read (TC-031) |
+
+| TC | How |
+|---|---|
+| TC-015 to TC-027 | fixture folders; run the guard; compare status and the exact output lines (literals) |
+| TC-028 | the guard on the real `tests/`, no argument and with `tests/` |
+| TC-029, TC-030 | copy of the repository, `FACTORY_NESTED_RUN=1 bash tests/run.sh` in it; TC-030 then edits line 4 and reruns |
+| TC-031, TC-032 | `grep` of the header, `functional.md`, `technical.md` and `changelog.d/*.md` |
+
+Risk: a false positive on a real test blocks CI; mitigated by TC-028/TC-029 and by recording only reads that name `CHANGELOG.md`. Manual follow-ups: none (all files are within the paths the code stages may edit).
+
+| ID | Requirement | Realised by |
+|---|---|---|
+| TS-CLCHECK-006 | FR-CLCHECK-009 | pattern 6: recorded changelog text variables; split patterns applied to `<name>.split(/^## /…)` lines |
+| TS-CLCHECK-007 | FR-CLCHECK-010 | repository passes (TC-028/029); limit paragraphs narrowed; `changelog.d/216.md` |
 
 Refactoring: none.
