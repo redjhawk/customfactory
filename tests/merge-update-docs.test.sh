@@ -3,6 +3,7 @@
 # stage. core/docs/WORKFLOW.md describes the branch update in the merge stage row and its gate, lists merge-conflict
 # among the stops of the merge stage and says in the supervisor section that merge-conflict is not relaunched;
 # docs/OPERATING.md says what the owner still resolves by hand; a changelog entry says it.
+# #225 (FR-MERGEUPDATE-019, TC-029): the changelog sentence and step 2 of the technical specification.
 # Static checks by key phrases. Offline.
 set -uo pipefail
 unset -v FACTORY_HOME
@@ -89,6 +90,21 @@ p=""
 cat CHANGELOG.md changelog.d/*.md 2>/dev/null | grep -qF -- "$SENTENCE" ||
   p="neither CHANGELOG.md nor a changelog.d/ fragment holds: $SENTENCE"
 expect "TC-024 the changelog entry says that a ready pull request whose base moved is updated, resolved and checked again" "$p"
+
+echo "one review round after a suite failure that follows an update (FR-MERGEUPDATE-019, #225)"
+SENTENCE225='After a conflicted update of a ready pull request whose suite fails, the change gets one review round, not two.'
+p=""
+# The fragment is one sentence on its own line (a list item once the release moves it into CHANGELOG.md).
+cat CHANGELOG.md changelog.d/*.md 2>/dev/null | sed -E 's/^[[:space:]]*[-*][[:space:]]+//; s/[[:space:]]+$//' |
+  grep -qxF -- "$SENTENCE225" ||
+  p="neither CHANGELOG.md nor a changelog.d/ fragment holds, as a line of its own: $SENTENCE225"
+expect "TC-029 the changelog entry says that a conflicted update whose suite fails gets one review round, not two" "$p"
+
+TECH=$(paragraphs <docs/specifications/merge-update/technical.md)
+p=""
+[ -n "$(all_of '^2\. ' 'update_suite_pending' 'first review round after the update satisfies the requirement' 'whatever sent the change to it' <<<"$TECH")" ] ||
+  p="step 2 of the merge stage in technical.md does not say that the first review round after the update satisfies the requirement, whatever sent the change to it"
+expect "TC-029 the technical specification's step on the review after the update states the rule" "$p"
 
 printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
 [ "$FAILS" -eq 0 ]

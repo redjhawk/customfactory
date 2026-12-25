@@ -1460,6 +1460,8 @@ suite_failed_after_update() {
   printf '# Suite failure after updating from %s\n\n```\n%s\n```\n' "$FACTORY_BASE_BRANCH" "$(gate_log <<<"$1" | tail -60)" |
     sed 's/[[:space:]]*$//' >"$CHANGE_DIR/blocking.md"
   state_set update_suite_pending 0
+  # The review round after implement covers the changes since reviewed_head, merge commit included (FR-019).
+  state_set update_review_pending 0
   goto_stage implement "chore(factory): the suite fails after updating from $FACTORY_BASE_BRANCH, back to implementation" merge-update
 }
 

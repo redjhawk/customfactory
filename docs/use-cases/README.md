@@ -184,7 +184,7 @@ Specification: `docs/specifications/merge-update/functional.md`
 - [UC-MERGEUPDATE-001](merge-update/UC-MERGEUPDATE-001-behind-branch-is-updated-and-merged.md): a ready branch that is only behind is updated and merged (FR-MERGEUPDATE-001, 003, 006 to 009, 011)
 - [UC-MERGEUPDATE-002](merge-update/UC-MERGEUPDATE-002-conflict-is-resolved-reviewed-and-merged.md): a conflict of the update is resolved, reviewed once more and merged (FR-MERGEUPDATE-001, 004 to 009, 011, 012, 015)
 - [UC-MERGEUPDATE-003](merge-update/UC-MERGEUPDATE-003-refused-merge-because-the-base-moved.md): a merge refused because the base moved is cured by an update (FR-MERGEUPDATE-001, 002, 004, 016)
-- [UC-MERGEUPDATE-004](merge-update/UC-MERGEUPDATE-004-suite-or-check-fails-after-the-update.md): the suite or a check fails after the update (FR-MERGEUPDATE-006 to 008)
+- [UC-MERGEUPDATE-004](merge-update/UC-MERGEUPDATE-004-suite-or-check-fails-after-the-update.md): the suite or a check fails after the update; the review that follows covers the update, so no second round runs for it (FR-MERGEUPDATE-006 to 008, 009)
 - [UC-MERGEUPDATE-005](merge-update/UC-MERGEUPDATE-005-third-conflict-stops-for-the-owner.md): a third conflict stops the run for the owner (FR-MERGEUPDATE-011 to 013, 017)
 - [UC-MERGEUPDATE-006](merge-update/UC-MERGEUPDATE-006-conflict-the-factory-may-not-resolve.md): a conflict the factory may not resolve names its kind and file (FR-MERGEUPDATE-004, 011, 014, 017)
 - [UC-MERGEUPDATE-007](merge-update/UC-MERGEUPDATE-007-no-review-round-left-after-a-resolution.md): a resolved conflict with no review round left stops for the owner (FR-MERGEUPDATE-009, 010)
