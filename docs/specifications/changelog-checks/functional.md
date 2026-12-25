@@ -39,6 +39,10 @@ A changelog check names, in its code, the version whose section it reads, and re
 
 None of these breaks when a new release section is added on top of the changelog.
 
+### Where the text sits does not change the result
+
+A changelog check passes when the text it looks for is in what it reads, and fails when it is not, wherever that text sits: near the top of a long `CHANGELOG.md`, at its end, or in a `changelog.d/` fragment. Moving an entry from its `changelog.d/` fragment into `CHANGELOG.md` at release time, unchanged, keeps the check passing (#230: TC-029 of `tests/merge-update-docs.test.sh` failed on `main` once the 1.5.0 release moved its sentence near the top of `CHANGELOG.md`, although the sentence was there, and TC-010 of `tests/changelog-checks.test.sh` failed with it because its nested suite runs that test).
+
 ### The guard
 
 - The offline tests include a guard that scans the changelog checks in `tests/` and fails when one is a topmost-section read.
@@ -50,6 +54,7 @@ None of these breaks when a new release section is added on top of the changelog
 
 - A test author writes a check that reads the topmost section → the offline tests fail, naming the file and line of the check.
 - A check names a version that has no section in `CHANGELOG.md` → that check fails, naming the version (the check's own behaviour, unchanged here).
+- The text a check looks for is in neither `CHANGELOG.md` nor a `changelog.d/` fragment → that check fails with its own message, as before.
 
 ## Requirements
 
@@ -61,6 +66,9 @@ None of these breaks when a new release section is added on top of the changelog
 - **FR-CLCHECK-006**: The guard passes on the repository as merged: no changelog check in `tests/` reads the topmost section.
 - **FR-CLCHECK-007**: The guard does not fail on a check that selects a section by its version heading, nor on one that reads the sections above a named version, nor on one that searches the whole changelog.
 - **FR-CLCHECK-008**: `CHANGELOG.md` has an entry for the change, saying that changelog checks read their own version's section and that the offline tests refuse one that reads the topmost section.
+- **FR-CLCHECK-009**: A changelog check in `tests/` that reads `CHANGELOG.md` (with or without the `changelog.d/` fragments) passes whenever the text it looks for is present in what it reads, whatever the line of that text: the first lines of `CHANGELOG.md`, its last line, or a fragment. It fails only when that text is absent.
+- **FR-CLCHECK-010**: On `main`, the whole offline suite (`tests/run.sh`) passes, TC-029 of `tests/merge-update-docs.test.sh` and TC-010 of `tests/changelog-checks.test.sh` included, with `CHANGELOG.md` and the existing `changelog.d/` fragments unchanged; each check still asserts the same text it asserts today (no check is removed or weakened).
+- **FR-CLCHECK-011**: The change leaves a patch fragment `changelog.d/230.md` saying that changelog checks no longer fail when the text they look for sits near the top of a long changelog, so that a new version is released after the failed release of v1.5.0.
 
 ## Acceptance criteria
 
@@ -68,3 +76,5 @@ None of these breaks when a new release section is added on top of the changelog
 - A new test file in `tests/` whose check reads the topmost section of `CHANGELOG.md` → `tests/run.sh` fails, and its output names that file and line.
 - A new test that reads `## 1.3.0` by its heading, or the sections above `## 1.2.0` → the guard passes.
 - The repository as merged → the guard passes.
+- The sentence TC-029 of `tests/merge-update-docs.test.sh` looks for sits on line 14 of `CHANGELOG.md` and in no fragment → TC-029 passes; with the sentence on the last line of `CHANGELOG.md`, or only in a fragment, it passes too; with the sentence nowhere, it fails with its message.
+- `tests/run.sh` on `main` with this change → every test passes.
