@@ -1,0 +1,26 @@
+[
+  {
+    "file": "tests/changelog-guard.sh",
+    "line": 44,
+    "category": "bug",
+    "body": "FR-CLCHECK-009: \"when a variable is assigned the text of `CHANGELOG.md` (a `readFileSync` of a path naming `CHANGELOG.md` ...) and a later line takes the topmost section of that variable by position ... the guard fails\"; TC-019 makes `readFileSync(join(root, 'CHANGELOG.md'), 'utf8')` a refused read. Problem: `tmpseen` is set by any line that matches `mkdtemp`, and that includes the import line. The usual header `import { mkdtempSync, readFileSync } from 'node:fs';` sets `tmpseen` on line 1, so every later repository read through `join(root, 'CHANGELOG.md')`, `resolve(...)` or `path.join(...)` is never recorded, and `text.split(/^## /m)[1]` passes. This repo already has that import pattern: `tests/supervisor.test.mjs:5` imports `mkdtempSync` from `node:fs`. The tech spec's rule (\"a line with `mkdtemp` or `tmpdir(` before it\") was meant to catch a temporary directory being created, not an import. TC-019-join does not catch this because its fixture does not import mkdtempSync. Suggested fix: set `tmpseen` only when `mkdtemp...(` or `tmpdir(` is called, and skip `import`/`require` lines (e.g. `$0 !~ /^[ \\t]*import / && $0 ~ /mkdtemp(Sync)?\\(|tmpdir\\(/`). Better still, skip the read only when the `join(`/`resolve(` first argument is a variable that was assigned from `mkdtemp`. Add a fixture with that import line, then `const root = ...; const text = readFileSync(join(root, 'CHANGELOG.md'), 'utf8'); const top = text.split(/^## /m)[1];`, and expect it to be refused. Also correct the tech spec's pattern 6 rule to match.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "tests/changelog-checks.test.sh",
+    "line": 719,
+    "category": "test",
+    "body": "factory-testing-rules: the TC-031 block verifies the guard's documented limit by parsing English prose (grep for 'not seen', 'single statement', 'heading pattern', 'another file') in the guard header and two spec files. It is coupled to wording, not behaviour, and breaks on any rephrasing of the docs. Prefer keeping the behavioural checks (TC-025 already covers the 'another file' limit) and drop or loosen the prose matching.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "tests/changelog-guard.sh",
+    "line": 44,
+    "category": "readability",
+    "body": "The new awk block mixes four concerns (tmp fixture detection, recording a text variable, matching it later, then falling through to the existing split checks). The name-extraction (`match(...)`/`sub(...)`) is now duplicated with the existing `const x = ...split` branch below; extract a small awk function (e.g. `varname()`) used by both. `tmpseen` and `tname` are terse; `fixture_seen` / `text_vars` would say more.",
+    "axis": "standards",
+    "id": "R1-03"
+  }
+]
