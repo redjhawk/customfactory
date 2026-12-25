@@ -168,6 +168,16 @@ Specification: `docs/specifications/update-ref/functional.md`
 - [UC-UPDATEREF-005](update-ref/UC-UPDATEREF-005-offline-check-guards-the-workflow-file.md): the offline check guards the workflow file (FR-UPDATEREF-006, 007)
 - [UC-UPDATEREF-006](update-ref/UC-UPDATEREF-006-learn-the-ref-and-owner-rules-from-the-documentation.md): learn the ref and owner rules from the documentation (FR-UPDATEREF-009)
 
+## Focus waits for people
+
+Specification: `docs/specifications/focus-waits-for-people/functional.md`
+
+- [UC-FOCUSWAIT-001](focus-waits-for-people/UC-FOCUSWAIT-001-next-request-is-launched-while-the-focus-waits-for-people.md): the next request's work is launched while the request in focus waits for people (FR-FOCUSWAIT-001, 002, 006, 008)
+- [UC-FOCUSWAIT-002](focus-waits-for-people/UC-FOCUSWAIT-002-request-with-work-keeps-the-focus.md): a request with work keeps the focus (FR-FOCUSWAIT-002, 003)
+- [UC-FOCUSWAIT-003](focus-waits-for-people/UC-FOCUSWAIT-003-answered-request-takes-the-focus-back-by-rank.md): an answered request takes the focus back by its rank (FR-FOCUSWAIT-004, 006)
+- [UC-FOCUSWAIT-004](focus-waits-for-people/UC-FOCUSWAIT-004-see-why-the-focus-moved-and-preview-it.md): see why the focus moved, and preview it with `--dry-run` (FR-FOCUSWAIT-005, 007, 008)
+- [UC-FOCUSWAIT-005](focus-waits-for-people/UC-FOCUSWAIT-005-learn-the-focus-rules-from-the-documentation.md): learn the focus rules from the documentation (FR-FOCUSWAIT-009)
+
 ## Setup
 
 - [UC-SETUP-001](setup/UC-SETUP-001-prepare-runner-flat-configuration.md): prepare the runner for a flat configuration (FR-SETUP-001)

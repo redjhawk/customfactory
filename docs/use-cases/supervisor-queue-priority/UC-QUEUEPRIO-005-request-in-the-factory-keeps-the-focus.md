@@ -24,7 +24,7 @@ Owner (Supervisor acts).
 
 - **3a. Several requests have an issue in the factory:** the one with the highest priority, then the lowest number, is in focus.
 - **3b. #118 has `priority:wont`, no priority or conflicting labels:** it is never in focus; its issue already in the factory is not stopped.
-- **5a. #118 has no candidate left but still has an issue in the factory:** it keeps the focus; nothing of #119 is launched.
+- **5a. #118 has no candidate left but still has an issue in the factory:** it keeps the focus; nothing of #119 is launched, unless every issue of #118 in the factory waits for a person (see UC-FOCUSWAIT-001).
 
 ## Postconditions
 
