@@ -16,7 +16,7 @@ Functional specification: [functional.md](functional.md). Issue #214 (part of #2
 
 The download rewrite and the `dependency`, `contract`, `feature-path` and `issue` branches stay first and unchanged, so an environment report about a download is already `dependency` by the time the base check is reached (FR-ENVBASE-008).
 
-The base-check branch matches `^Category:[[:space:]]*(base-branch|environment)` (case-insensitive) and keeps `is_env` to tell them apart:
+The `base-branch` branch stays as it is; a new `environment` branch follows it (`^Category:[[:space:]]*environment`, case-insensitive), so the two verdict tables stay apart:
 
 | `base_suite` status | `base-branch` | `environment` |
 |---|---|---|
@@ -34,7 +34,7 @@ Today `base_suite` runs `run_all_tests` = `project_tests` of the process. With c
 
 - No components declared: `project_setup`, then `run_all_tests` in the worktree (as today).
 - Components declared and `COMPONENT` set (the change is bound; the process already holds that component's `project_*`): the same, so only that component's setup and suite run.
-- Components declared, `COMPONENT` empty: in the worktree, for each component in declaration order, a subshell runs `activate_component <c>`, `project_setup`, `run_all_tests`. The status is 2 when a setup fails, else 1 when any suite fails, else 0. A suite failure does not stop the loop (the output shows every red component).
+- Components declared, `COMPONENT` empty: in the worktree, for each component in declaration order, a subshell runs `activate_component <c>`, then `suite_in_worktree` (`project_setup`, `run_all_tests`; 2 when the setup fails, 1 when the suite fails, so a suite exiting 2 is never read as "cannot run"). The status is 2 when a setup fails, else 1 when any suite fails, else 0. A suite failure does not stop the loop (the output shows every red component).
 
 Status contract is unchanged: 0 passes, 1 fails, 2 the worktree or setup failed. `git worktree add` failing still returns 2 (TC-007). The suite output goes through `gate_log` and `tail -30` as today. Credentials stay unset by `run_all_tests`.
 
