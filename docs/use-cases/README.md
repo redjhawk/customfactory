@@ -26,6 +26,13 @@ Specification: `docs/specifications/testing-rules/functional.md`
 - [UC-TESTRULES-003](testing-rules/UC-TESTRULES-003-evaluation-shows-the-rules-applied.md): the skill's evaluation shows a test author applying the rules (FR-TESTRULES-004 to 007)
 - [UC-TESTRULES-004](testing-rules/UC-TESTRULES-004-project-gets-the-updated-skill.md): a project gets the skill with both rules (FR-TESTRULES-008, 009)
 
+## Changelog checks
+
+Specification: `docs/specifications/changelog-checks/functional.md`
+
+- [UC-CLCHECK-001](changelog-checks/UC-CLCHECK-001-new-release-section-breaks-no-changelog-check.md): a new release section on top breaks no changelog check (FR-CLCHECK-001 to 003, 006 to 008)
+- [UC-CLCHECK-002](changelog-checks/UC-CLCHECK-002-check-that-reads-the-topmost-section-is-refused.md): a check that reads the topmost section is refused, naming file and line (FR-CLCHECK-004, 005, 007)
+
 ## Test issues
 
 Specification: `docs/specifications/test-issues/functional.md`
