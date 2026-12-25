@@ -25,7 +25,11 @@ echo "== hand-picked issues"; bash tests/hand-picked-issues.sh || rc=1
 # Every tests/*.test.sh runs: a change that adds a test file never edits this file, which is locked
 # (FACTORY_LOCKED_EXTRA) and would make parallel changes conflict.
 for t in tests/*.test.sh; do
+  # changelog-checks.test.sh runs this script on copies of the repository with FACTORY_NESTED_RUN=1: not again there.
+  [ "$t" != tests/changelog-checks.test.sh ] || [ "${FACTORY_NESTED_RUN:-}" != 1 ] || continue
   echo "== $t"; bash "$t" </dev/null || rc=1
 done
+# A changelog check that reads the topmost section of CHANGELOG.md fails the suite, naming the file and line (#129).
+echo "== changelog guard"; bash tests/changelog-guard.sh || rc=1
 echo "== supervisor"; node --test tests/*.test.mjs || rc=1
 exit $rc
