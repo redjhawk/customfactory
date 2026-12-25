@@ -61,7 +61,9 @@ echo "the changelog entry (FR-BASEMERGE-011)"
 # The entry is a changelog.d/ fragment until the daily release moves it into CHANGELOG.md: both are read, found by text.
 SENTENCE="A conflict in a locked test file where the change and the base branch only added lines is resolved by keeping both sides, instead of stopping the run."
 p=""
-cat CHANGELOG.md changelog.d/*.md 2>/dev/null | grep -qF -- "$SENTENCE" ||
+# Read whole before the search: grep -q at the end of a pipe exits at its match, and pipefail fails the writer it cuts (#230).
+text=$(awk 1 CHANGELOG.md changelog.d/*.md 2>/dev/null || true)
+grep -qF -- "$SENTENCE" <<<"$text" ||
   p="neither CHANGELOG.md nor a changelog.d/ fragment holds: $SENTENCE"
 expect "TC-024 the changelog entry says that a conflict of additions in a locked test file keeps both sides instead of stopping the run" "$p"
 

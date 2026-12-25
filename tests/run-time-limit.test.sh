@@ -312,7 +312,9 @@ expect "TC-020 core/docs/WORKFLOW.md, Supervisor and repair, says a run cut by i
 SENTENCE="The supervisor retries a factory run cut by its job's time limit like a crash, instead of leaving the queue stuck; a run cancelled by hand says so in the summary."
 p=""
 # The fragment until the daily release, CHANGELOG.md after it: both are read together.
-cat CHANGELOG.md changelog.d/*.md 2>/dev/null | grep -qF -- "$SENTENCE" ||
+# Read whole before the search: grep -q at the end of a pipe exits at its match, and pipefail fails the writer it cuts (#230).
+text=$(awk 1 CHANGELOG.md changelog.d/*.md 2>/dev/null || true)
+grep -qF -- "$SENTENCE" <<<"$text" ||
   p="neither CHANGELOG.md nor a changelog.d/ fragment says: $SENTENCE"
 expect "TC-020 the changelog entry says the supervisor retries a run cut by its time limit like a crash" "$p"
 
