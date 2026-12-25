@@ -18,7 +18,7 @@ Functional specification: [functional.md](functional.md). Issue #108 (part of #1
 
 - `conflict_resolutions` (integer, default 0): conflict resolutions made at the merge stage. Incremented by 1 only after a conflicted update was resolved and committed. Written in the same `checkpoint` as the merge commit, so a stop or crash after it keeps the value (FR-011, FR-012).
 - `update_suite_pending` (`1` or unset/`0`): the last update was pushed and its suite run has not passed yet.
-- `update_review_pending` (`1` or unset/`0`): the last update had agent-resolved files and its review round has not been started yet.
+- `update_review_pending` (`1` or unset/`0`): the last update had agent-resolved files and no review round has covered it yet. Cleared when the review round starts at the merge stage (step 3) and when a suite failure sends the change back to `implement` (step 2), because the review after `implement` then covers the update. A later update with agent-resolved files sets it again (FR-019).
 
 The two pending keys make the later steps run again after a crash or a stop between the push and the step, so a branch update is never merged unchecked (FR-006, FR-008, FR-009).
 
@@ -27,7 +27,7 @@ The two pending keys make the later steps run again after a crash or a stop betw
 Order, after the existing security scan, the `--no-push` exit and `checkpoint "ready to merge"`:
 
 1. `update_branch` (below). It reports through `BRANCH_UPDATED` (`1` when it made an update), not its exit status, so that `set -e` still applies inside it. When it made an update, `stage_merge` returns: the main loop runs `stage_merge` again on the new head (the stage is still `merge`; the scan runs again on the updated code), so every later step sees the updated branch. When the branch is not behind it does nothing (FR-003).
-2. `update_suite_pending = 1`: run `run_all_tests`, output through `gate_log`. Failure: write `$CHANGE_DIR/blocking.md` (`# Suite failure after updating from <base>`, a fenced block with `tail -60` of the output), keep `update_review_pending` as it is, clear `update_suite_pending`, `goto_stage implement "chore(factory): the suite fails after updating from <base>, back to implementation" merge-update` and return (FR-006). Success: set `update_suite_pending 0`, checkpoint.
+2. `update_suite_pending = 1`: run `run_all_tests`, output through `gate_log`. Failure: write `$CHANGE_DIR/blocking.md` (`# Suite failure after updating from <base>`, a fenced block with `tail -60` of the output), clear `update_suite_pending` and `update_review_pending` (both in `suite_failed_after_update`; the review round that follows `implement` covers the changes since `reviewed_head`, merge commit included, so the first review round after the update satisfies the requirement, whatever sent the change to it; FR-019), `goto_stage implement "chore(factory): the suite fails after updating from <base>, back to implementation" merge-update` and return (FR-006). Success: set `update_suite_pending 0`, checkpoint.
 3. `update_review_pending = 1`: `series = round - series_start` (state `round`, `series_start`, as in `stage_triage`). When `series >= MAX_ROUNDS`: `state_set series_start "$round"`, `state_set update_review_pending 0`, `stop_back review max-rounds`, then `stop_for_user needs-input max-rounds` with a text that says the resolved conflict in `<files>` needs a review round and all rounds of the series are used; the update is already pushed (step 1's checkpoint); the pull request is not merged (FR-010). The next run starts at `review` with a new series. Otherwise: `state_set update_review_pending 0`, `goto_stage review "chore(factory): review of the update from <base> (#$ISSUE)" merge-update` and return. The review stage numbers the round as always (`round + 1`), and a triage without blocking findings `advance`s to `merge` (FR-009, flow 5).
 4. Everything as today: `checks_gate`, sensitive files, one-way changes, `gh pr merge`. The checks are read after a wait until the pull request's head is the pushed commit (`wait_pr_head`, below) (FR-007, FR-008).
 5. `gh pr merge` failure: `git fetch -q origin <base>`; when `origin/<base>` is not an ancestor of `HEAD`, run `update_branch` and return (the loop continues at step 1) (FR-002). Otherwise the `merge-failed` stop as today, with the text "Fix the cause (branch protection, a required review or check) and run the factory again, or merge it by hand." The old text suggested updating the branch, which the factory now does (FR-016).
@@ -112,6 +112,13 @@ No schema, no deletion. The update adds a merge commit to the change branch; if 
 - `changelog.d/108.md` (new): the sentence of FR-MERGEUPDATE-018.
 - `tests/merge-update.test.sh` (new), `tests/merge-update-docs.test.sh` (new), `tests/supervisor.test.mjs` (a case added).
 
+Issue #225 (FR-MERGEUPDATE-019), a one-line change:
+
+- `core/bin/factory.sh`: `suite_failed_after_update` adds `state_set update_review_pending 0` next to `update_suite_pending 0`. The state is written before `goto_stage`, so a relaunch keeps it. `stage_merge`, `review_after_update` and `update_branch` stay as they are (a later update sets the key again at step 6).
+- `changelog.d/225.md` (new): the sentence "After a conflicted update of a ready pull request whose suite fails, the change gets one review round, not two."
+- `tests/merge-update.test.sh` (cases added), `tests/merge-update-docs.test.sh` (case added).
+- Scope and risk: no refactoring. Risk: an update's agent-resolved files go unreviewed if `implement` never reaches `review`; it always does (`implement` → green gate → `review`), and a stop in between leaves the change at `implement`, not at `merge`.
+
 ## Test files per test case
 
 | TC | File |
@@ -119,6 +126,8 @@ No schema, no deletion. The update adds a merge commit to the change branch; if 
 | TC-001 to TC-019, TC-021 | `tests/merge-update.test.sh` (a bare origin, a clone at the merge stage, the real `factory run`, stubs for `gh` (comments, merge request, checks, `headRefOid`) and `claude`; modes `mergeboth` (keeps both sides and writes the record), `mergebase` (keeps the base side and writes a `Base side kept:` line), `mergemarkers`, `mergenoop`) |
 | TC-020 | `tests/supervisor.test.mjs` (`decide` of a `merge-conflict` stop is `none`, `merge-failed` is relaunched) |
 | TC-022 to TC-024 | `tests/merge-update-docs.test.sh` (key phrases in `core/docs/WORKFLOW.md`, `docs/OPERATING.md`, `changelog.d/`) |
+| TC-025 to TC-028 (#225) | `tests/merge-update.test.sh` (same harness; suite stub failing once, then passing; `review` runs counted) |
+| TC-029 (#225) | `tests/merge-update-docs.test.sh` (`changelog.d/*.md` sentence, this file's step 2) |
 
 ## Technical IDs
 
@@ -131,6 +140,7 @@ No schema, no deletion. The update adds a merge commit to the change branch; if 
 - **TS-MERGEUPDATE-007** (`post_resolution_comment` on the issue and the pull request, flagged base-side blocks): FR-MERGEUPDATE-015.
 - **TS-MERGEUPDATE-008** (supervisor unchanged: `merge-conflict` outside `RETRIED`): FR-MERGEUPDATE-017.
 - **TS-MERGEUPDATE-009** (documentation, link, changelog fragment): FR-MERGEUPDATE-018.
+- **TS-MERGEUPDATE-010** (`suite_failed_after_update` clears `update_review_pending`; no second review round after the implement round; changelog fragment `changelog.d/225.md`): FR-MERGEUPDATE-019.
 
 ## Manual follow-ups
 
