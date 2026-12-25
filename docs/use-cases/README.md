@@ -192,6 +192,16 @@ Specification: `docs/specifications/merge-update/functional.md`
 - [UC-MERGEUPDATE-009](merge-update/UC-MERGEUPDATE-009-base-side-kept-is-flagged-for-review.md): a block resolved by keeping the base's side is flagged (FR-MERGEUPDATE-005, 015)
 - [UC-MERGEUPDATE-010](merge-update/UC-MERGEUPDATE-010-learn-the-merge-update-from-the-documentation.md): learn the merge update from the documentation (FR-MERGEUPDATE-017, 018)
 
+## Environment base check
+
+Specification: `docs/specifications/environment-base-check/functional.md`
+
+- [UC-ENVBASE-001](environment-base-check/UC-ENVBASE-001-environment-stop-failing-on-base-opens-a-base-bug.md): an environment stop that also fails on the base branch opens a base bug (FR-ENVBASE-001 to 003, 007)
+- [UC-ENVBASE-002](environment-base-check/UC-ENVBASE-002-second-issue-waits-for-the-same-base-bug.md): a second issue waits for the same base bug and resumes when it is closed (FR-ENVBASE-004, 010)
+- [UC-ENVBASE-003](environment-base-check/UC-ENVBASE-003-environment-stop-passing-on-base-goes-to-repair.md): an environment stop that passes on the base branch goes to repair (FR-ENVBASE-005 to 007)
+- [UC-ENVBASE-004](environment-base-check/UC-ENVBASE-004-download-and-other-reports-are-not-checked.md): download reports and other categories behave as before (FR-ENVBASE-008, 009)
+- [UC-ENVBASE-005](environment-base-check/UC-ENVBASE-005-learn-the-rule-from-the-documentation.md): learn the environment base check from the documentation (FR-ENVBASE-011, 012)
+
 ## Setup
 
 - [UC-SETUP-001](setup/UC-SETUP-001-prepare-runner-flat-configuration.md): prepare the runner for a flat configuration (FR-SETUP-001)
