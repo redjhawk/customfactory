@@ -1,0 +1,26 @@
+[
+  {
+    "file": "changelog.d/214.md",
+    "line": 5,
+    "category": "spec",
+    "body": "FR-ENVBASE-009 says `base-branch` reports \"behave as before this change\", and the fragment has to say what the change does for a project. Its last sentence is wrong: \"A `base-branch` report of a change bound to a component now checks only that component's suite.\" Before this change, a bound change already ran only that component's suite, because `activate_component` had set the process's `project_tests` and `run_all_tests` called it. So nothing changes for a bound change. What does change for `base-branch` (technical.md, base_suite) is the unbound monorepo case: `project_tests` was unset, so the call failed like a red suite and could open a false base bug. Now every component's suite runs. Fix: replace the sentence with that, e.g. \"A `base-branch` report in a monorepo before the change is bound to a component now runs every component's suite, instead of failing as if the base branch were red.\" The `minor` step is right: the change is compatible by default and needs no project action (docs/RELEASING.md, Versions).",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "core/bin/factory.sh",
+    "line": 686,
+    "category": "bug",
+    "body": "technical.md (base_suite) says the component loop exists so that an unbound monorepo does not \"fail like a red suite, which would open a false base bug\". FR-ENVBASE-006 says that when the base check cannot run, the stop is `blocked-env`. In the loop, `(cd \"$dir\" && activate_component \"$c\" && suite_in_worktree) || crc=$?` treats every non-zero status other than 2 as a red suite. `activate_component` calls `die` when the component does not define `project_tests`, and `check_components` in load_config does not check for that. `die` exits the subshell with status 1, which base_suite reports as 1 (fails). For an environment report, `handle_blocked` then calls `wait_for_base_fix` and opens a base bug for what is really a configuration problem. A setup that cannot run should go to `blocked-env`. Fix: return 2 when activation fails, e.g. `(cd \"$dir\" && { activate_component \"$c\" || exit 2; } && suite_in_worktree)`, or check `declare -F project_tests` after activating and return 2 when it is missing.",
+    "axis": "spec",
+    "id": "R1-02"
+  },
+  {
+    "file": "core/bin/factory.sh",
+    "line": 685,
+    "category": "readability",
+    "body": "base_suite's per-component loop folds three exit codes (0/1/2) into rc with a dense one-line if/elif (`if [ \"$crc\" = 2 ]; then rc=2; elif [ \"$crc\" != 0 ] && [ \"$rc\" = 0 ]; then rc=1; fi`). The precedence (setup failure 2 beats suite failure 1) is not stated. Add a short comment on the precedence, or extract a small helper, so the rule is visible.",
+    "axis": "standards",
+    "id": "R1-03"
+  }
+]
