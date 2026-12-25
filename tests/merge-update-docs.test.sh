@@ -87,7 +87,9 @@ echo "the changelog entry (FR-MERGEUPDATE-018)"
 # The entry is a changelog.d/ fragment until the daily release moves it into CHANGELOG.md: both are read, found by text.
 SENTENCE='A ready pull request whose base branch moved is updated from it, its conflicts resolved, and checked again before it is merged, instead of stopping as `merge-failed`.'
 p=""
-cat CHANGELOG.md changelog.d/*.md 2>/dev/null | grep -qF -- "$SENTENCE" ||
+# Read whole before the search: grep -q at the end of a pipe exits at its match, and pipefail fails the writer it cuts (#230).
+text=$(awk 1 CHANGELOG.md changelog.d/*.md 2>/dev/null || true)
+grep -qF -- "$SENTENCE" <<<"$text" ||
   p="neither CHANGELOG.md nor a changelog.d/ fragment holds: $SENTENCE"
 expect "TC-024 the changelog entry says that a ready pull request whose base moved is updated, resolved and checked again" "$p"
 
@@ -95,8 +97,8 @@ echo "one review round after a suite failure that follows an update (FR-MERGEUPD
 SENTENCE225='After a conflicted update of a ready pull request whose suite fails, the change gets one review round, not two.'
 p=""
 # The fragment is one sentence on its own line (a list item once the release moves it into CHANGELOG.md).
-cat CHANGELOG.md changelog.d/*.md 2>/dev/null | sed -E 's/^[[:space:]]*[-*][[:space:]]+//; s/[[:space:]]+$//' |
-  grep -qxF -- "$SENTENCE225" ||
+normalised=$(sed -E 's/^[[:space:]]*[-*][[:space:]]+//; s/[[:space:]]+$//' <<<"$text")
+grep -qxF -- "$SENTENCE225" <<<"$normalised" ||
   p="neither CHANGELOG.md nor a changelog.d/ fragment holds, as a line of its own: $SENTENCE225"
 expect "TC-029 the changelog entry says that a conflicted update whose suite fails gets one review round, not two" "$p"
 

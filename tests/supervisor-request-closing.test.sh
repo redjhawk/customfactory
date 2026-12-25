@@ -892,7 +892,9 @@ expect "TC-029 core/docs/WORKFLOW.md, Supervisor and repair, says the supervisor
 ENTRY='The supervisor closes a request once all its work is merged and published in a release, with a `Released in vX.Y.Z` comment and the milestone of that version.'
 p=""
 # The fragment until the daily release, CHANGELOG.md after it: both are read together.
-cat CHANGELOG.md changelog.d/*.md 2>/dev/null | grep -qxF -- "- $ENTRY" ||
+# Read whole before the search: grep -q at the end of a pipe exits at its match, and pipefail fails the writer it cuts (#230).
+text=$(awk 1 CHANGELOG.md changelog.d/*.md 2>/dev/null || true)
+grep -qxF -- "- $ENTRY" <<<"$text" ||
   p+="neither CHANGELOG.md nor a changelog.d/ fragment has the entry: - $ENTRY"$'\n'
 for f in changelog.d/*.md; do
   [ "$f" != changelog.d/README.md ] && grep -qF -- "$ENTRY" "$f" || continue
