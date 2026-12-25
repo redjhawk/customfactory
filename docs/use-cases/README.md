@@ -32,6 +32,7 @@ Specification: `docs/specifications/changelog-checks/functional.md`
 
 - [UC-CLCHECK-001](changelog-checks/UC-CLCHECK-001-new-release-section-breaks-no-changelog-check.md): a new release section on top breaks no changelog check (FR-CLCHECK-001 to 003, 006 to 008)
 - [UC-CLCHECK-002](changelog-checks/UC-CLCHECK-002-check-that-reads-the-topmost-section-is-refused.md): a check that reads the topmost section is refused, naming file and line (FR-CLCHECK-004, 005, 007)
+- [UC-CLCHECK-003](changelog-checks/UC-CLCHECK-003-node-check-that-reads-the-topmost-section-over-two-statements-is-refused.md): a Node check that reads the topmost section over two statements is refused, naming the later line (FR-CLCHECK-005, 007, 009, 010)
 
 ## Test issues
 
