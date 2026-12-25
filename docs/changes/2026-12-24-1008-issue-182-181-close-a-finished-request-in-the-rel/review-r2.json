@@ -1,0 +1,10 @@
+[
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 620,
+    "category": "test",
+    "body": "Both blocking fixes of round 1 (skip before wait in `closePlan`; `>=` in `closedAfter`) came without a test: tests/supervisor.test.mjs has no `closePlan` case with `release.waiting` true and a covering marker with `closedAfter` true (expect `skip`), and the fake gh still puts the close 1 s after the comment, so the same-second case is not covered. AGENTS.md / factory workflow is tests first: add the two cases (a unit test for the order, and an integration test with the close event at the same `created_at` as the comment). The tests file is locked after the tests stage, so this may need to go through the pipeline's follow-up.",
+    "axis": "standards",
+    "id": "R2-01"
+  }
+]

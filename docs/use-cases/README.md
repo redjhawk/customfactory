@@ -164,6 +164,19 @@ Specification: `docs/specifications/run-time-limit/functional.md`
 - [UC-TIMELIMIT-003](run-time-limit/UC-TIMELIMIT-003-preview-a-cancelled-run-with-dry-run.md): preview the decision on a cancelled run with `--dry-run` (FR-TIMELIMIT-008)
 - [UC-TIMELIMIT-004](run-time-limit/UC-TIMELIMIT-004-learn-the-cancelled-run-rules-from-the-documentation.md): learn the cancelled-run rules from the documentation (FR-TIMELIMIT-009)
 
+## Closing a request
+
+Specification: `docs/specifications/request-closing/functional.md`
+
+- [UC-REQCLOSE-001](request-closing/UC-REQCLOSE-001-finished-request-closes-in-its-release.md): a finished request closes in the release that contains its work (FR-REQCLOSE-001, 004 to 006, 009, 011)
+- [UC-REQCLOSE-002](request-closing/UC-REQCLOSE-002-finished-request-waits-for-a-release.md): a finished request waits for a release (FR-REQCLOSE-005, 008, 011)
+- [UC-REQCLOSE-003](request-closing/UC-REQCLOSE-003-finished-request-in-a-repository-without-release.md): a finished request closes in a repository with no release (FR-REQCLOSE-007, 011)
+- [UC-REQCLOSE-004](request-closing/UC-REQCLOSE-004-unfinished-request-stays-open.md): a request with open work or no sub-issue stays open (FR-REQCLOSE-001 to 004)
+- [UC-REQCLOSE-005](request-closing/UC-REQCLOSE-005-reopened-request-closes-again-for-new-work.md): a reopened request closes again only for new work (FR-REQCLOSE-010, 011)
+- [UC-REQCLOSE-006](request-closing/UC-REQCLOSE-006-unreadable-information-or-interrupted-closing.md): unreadable information or an interrupted closing (FR-REQCLOSE-012)
+- [UC-REQCLOSE-007](request-closing/UC-REQCLOSE-007-preview-request-closing-with-dry-run.md): preview the closing with `--dry-run` (FR-REQCLOSE-011, 013)
+- [UC-REQCLOSE-008](request-closing/UC-REQCLOSE-008-learn-request-closing-from-the-documentation.md): learn how requests close from the documentation (FR-REQCLOSE-014)
+
 ## Update ref
 
 Specification: `docs/specifications/update-ref/functional.md`
