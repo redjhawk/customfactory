@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.5.0 — 2026-12-25
+
+### Changes
+
+- A ready pull request whose base branch moved is updated from it, its conflicts resolved, and checked again before it is merged, instead of stopping as `merge-failed`.
+- At the merge stage, a branch that is behind the base branch is merged with it and pushed; the whole suite runs again, the checks of the updated head are read, and one more review round runs when the merge agent resolved files (it counts towards `FACTORY_MAX_ROUNDS`). A suite failure goes back to `implement`.
+- After a resolved conflict, a comment on the issue and the pull request lists the conflicting files, the base commits that caused them and how each was resolved, and flags each block where the base's side was kept.
+- A third conflict on the same change, a locked test changed by a side, a sensitive file or markers left stop the run with `merge-conflict`, which the supervisor never relaunches. `merge-failed` now means a refused merge of an up-to-date branch (branch protection).
+- Changelog checks in the factory's own tests read the section of their own version, so adding a release section never breaks the check of an earlier change; the offline tests (`tests/changelog-guard.sh`, run by `tests/run.sh`) refuse a test that reads the topmost section of `CHANGELOG.md` by position, naming its file and line.
+- `factory update --ref` and the factory-update workflow accept only a release tag `vX.Y.Z` (or nothing for the latest release); the workflow passes its input and variables as data and runs by hand only for the repository owner.
+- A conflict in a locked test file where the change and the base branch only added lines is resolved by keeping both sides, instead of stopping the run. After the TDD red commit, the merge of the base branch keeps the change's lines first, then the base's, in each conflicted block of a locked test file or a `FACTORY_LOCKED_EXTRA` file, recomputes `tests.lock` and goes on; the run's log and the progress comment name the files merged this way. When a side removed or changed a line of the common version, or the file was deleted, added on both sides, renamed or is binary, the run still stops with `merge-conflict`, and the stop comment names the file and says that a side changed existing test lines.
+- After a conflicted update of a ready pull request whose suite fails, the change gets one review round, not two.
+
 ## 1.4.0 — 2026-12-24
 
 ### Changes
