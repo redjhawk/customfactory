@@ -3,8 +3,11 @@
 # position (#129). Scans folder/*.test.sh and folder/*.test.mjs (default: the tests/ folder of this script) and reports
 # each line that reads the first section (an awk counter `n == 1`, a sed range, the first heading by grep, an indexed
 # split in Node). A check reads the section of its own version instead (`## <version>`). Fixtures a test builds are not
-# checks: heredoc bodies and paths such as "$WORK/CHANGELOG.md" are skipped in shell tests. Line-based: a read spread
-# over several lines is not seen. Silent with exit 0 when nothing is found, else one line per read and exit 1.
+# checks: heredoc bodies and paths such as "$WORK/CHANGELOG.md" are skipped in shell tests. In Node, a variable assigned
+# from a readFileSync of CHANGELOG.md counts as the changelog when a later line of the same file splits it (#216).
+# Line-based: a read whose single statement spans several lines, a heading pattern built in a variable and a changelog
+# text passed through a function or another file are not seen. Silent with exit 0 when nothing is found, else one line
+# per read and exit 1.
 set -uo pipefail
 dir=${1:-$(dirname -- "$0")}
 [ -d "$dir" ] || exit 0
@@ -20,7 +23,7 @@ function report() {
   printf "%s:%d: reads the topmost section of CHANGELOG.md by position; read the section of its own version (## <version>)\n", FILENAME, FNR
   found = 1
 }
-FNR == 1 { delim = ""; nvars = 0; mjs = (FILENAME ~ /\.test\.mjs$/) }
+FNR == 1 { delim = ""; nvars = 0; ntext = 0; tmpseen = 0; mjs = (FILENAME ~ /\.test\.mjs$/) }
 !mjs {
   if (delim != "") { line = $0; sub(/^\t+/, "", line); if (line == delim) delim = ""; next }
   line = $0
@@ -38,7 +41,21 @@ FNR == 1 { delim = ""; nvars = 0; mjs = (FILENAME ~ /\.test\.mjs$/) }
 }
 {
   split_ = "\\.split\\(/\\^## /[a-z]*\\)"
-  if ($0 ~ /CHANGELOG\.md/) {
+  if ($0 ~ /mkdtemp|tmpdir\(/) tmpseen = 1
+  if ($0 ~ /readFileSync\(/ && $0 ~ /CHANGELOG\.md/ && $0 !~ /\.split\(/ &&
+      match($0, /(const|let|var) +[A-Za-z_][A-Za-z0-9_]* *=/)) {
+    if (!(tmpseen && $0 ~ /readFileSync\( *(path\.[A-Za-z]+|join|resolve)\(/)) {
+      name = substr($0, RSTART, RLENGTH)
+      sub(/^(const|let|var) +/, "", name); sub(/ *=$/, "", name)
+      ntext++
+      tname[ntext] = name
+    }
+    next
+  }
+  named = ($0 ~ /CHANGELOG\.md/)
+  for (i = 1; !named && i <= ntext; i++)
+    if ($0 ~ ("(^|[^A-Za-z0-9_$.])" tname[i] "\\.split\\(/\\^## ")) named = 1
+  if (named) {
     if ($0 ~ (split_ "(\\[1\\]|\\.at\\(|\\.shift\\(\\)|\\.slice\\(1\\)(\\[0\\]|\\.at\\(0\\)|\\.shift\\(\\)))")) { report(); next }
     if (match($0, /(const|let|var) +[A-Za-z_][A-Za-z0-9_]* *=/) && $0 ~ (split_ "(\\.slice\\(1\\))? *;? *$")) {
       name = substr($0, RSTART, RLENGTH)
