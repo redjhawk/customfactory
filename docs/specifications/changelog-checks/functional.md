@@ -44,6 +44,8 @@ None of these breaks when a new release section is added on top of the changelog
 - The offline tests include a guard that scans the changelog checks in `tests/` and fails when one is a topmost-section read.
 - Its failure message names each offending file and line.
 - When no changelog check reads the topmost section, the guard passes, silently like the other passing cases.
+- A Node check (`tests/*.test.mjs`) that reads `CHANGELOG.md` into a variable in one statement and takes the topmost section of that variable in a later statement is a topmost-section read too, and the guard refuses it (#216). Example: `const text = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8');` then `const top = text.split(/^## /m)[1];`. The same holds when the split of that variable is kept in another variable and its first section is taken later (`const sections = text.split(/^## /m);` then `sections[1]`). The guard names the line that takes the topmost section.
+- What the guard still does not see, stated so nobody relies on more: a read whose single statement spans several lines, a heading pattern built in a variable, and a changelog text passed through a function or another file. Review catches those.
 - Every existing changelog check passes the guard: one that reads the topmost section today is changed to read its own version's section (the version whose release brought its change).
 
 ## Failure flows
@@ -61,6 +63,8 @@ None of these breaks when a new release section is added on top of the changelog
 - **FR-CLCHECK-006**: The guard passes on the repository as merged: no changelog check in `tests/` reads the topmost section.
 - **FR-CLCHECK-007**: The guard does not fail on a check that selects a section by its version heading, nor on one that reads the sections above a named version, nor on one that searches the whole changelog.
 - **FR-CLCHECK-008**: `CHANGELOG.md` has an entry for the change, saying that changelog checks read their own version's section and that the offline tests refuse one that reads the topmost section.
+- **FR-CLCHECK-009**: In a `tests/*.test.mjs` file, when a variable is assigned the text of `CHANGELOG.md` (a `readFileSync` of a path naming `CHANGELOG.md`, with or without `new URL(...)`, `fs.` or `node:fs`) and a later line takes the topmost section of that variable by position (`<variable>.split(/^## /m)[1]`, `.slice(1)[0]`, `.shift()`, `.at(...)`, or a variable holding that split indexed as FR-CLCHECK-004 already refuses), the guard fails and names the file and that later line. On the same variable, selecting a section by its version heading, reading the sections above a named version, or searching the whole text passes (FR-CLCHECK-007).
+- **FR-CLCHECK-010**: The guard still passes on the repository as merged with FR-CLCHECK-009 in place (FR-CLCHECK-006), and the documented known limit of the guard no longer lists the two-statement Node read among what it does not see. The change has a `changelog.d/` fragment saying the guard now also refuses a Node check that reads `CHANGELOG.md` into a variable and takes its topmost section on a later line.
 
 ## Acceptance criteria
 
@@ -68,3 +72,6 @@ None of these breaks when a new release section is added on top of the changelog
 - A new test file in `tests/` whose check reads the topmost section of `CHANGELOG.md` → `tests/run.sh` fails, and its output names that file and line.
 - A new test that reads `## 1.3.0` by its heading, or the sections above `## 1.2.0` → the guard passes.
 - The repository as merged → the guard passes.
+- A new `tests/*.test.mjs` whose line 3 is `const text = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8');` and line 4 `const top = text.split(/^## /m)[1];` → the guard fails and names that file at line 4. The same file with line 4 `const sections = text.split(/^## /m);` and line 5 `const top = sections[1];` → it names line 5.
+- The same `text` variable split and searched for `## 1.3.0` by its heading → the guard passes.
+- The change of #216 ships with a `changelog.d/` fragment saying the guard now also refuses a Node check that reads `CHANGELOG.md` into a variable and takes its topmost section on a later line.
