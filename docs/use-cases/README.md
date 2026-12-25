@@ -26,6 +26,13 @@ Specification: `docs/specifications/testing-rules/functional.md`
 - [UC-TESTRULES-003](testing-rules/UC-TESTRULES-003-evaluation-shows-the-rules-applied.md): the skill's evaluation shows a test author applying the rules (FR-TESTRULES-004 to 007)
 - [UC-TESTRULES-004](testing-rules/UC-TESTRULES-004-project-gets-the-updated-skill.md): a project gets the skill with both rules (FR-TESTRULES-008, 009)
 
+## Changelog checks
+
+Specification: `docs/specifications/changelog-checks/functional.md`
+
+- [UC-CLCHECK-001](changelog-checks/UC-CLCHECK-001-new-release-section-breaks-no-changelog-check.md): a new release section on top breaks no changelog check (FR-CLCHECK-001 to 003, 006 to 008)
+- [UC-CLCHECK-002](changelog-checks/UC-CLCHECK-002-check-that-reads-the-topmost-section-is-refused.md): a check that reads the topmost section is refused, naming file and line (FR-CLCHECK-004, 005, 007)
+
 ## Test issues
 
 Specification: `docs/specifications/test-issues/functional.md`
@@ -177,6 +184,30 @@ Specification: `docs/specifications/focus-waits-for-people/functional.md`
 - [UC-FOCUSWAIT-003](focus-waits-for-people/UC-FOCUSWAIT-003-answered-request-takes-the-focus-back-by-rank.md): an answered request takes the focus back by its rank (FR-FOCUSWAIT-004, 006)
 - [UC-FOCUSWAIT-004](focus-waits-for-people/UC-FOCUSWAIT-004-see-why-the-focus-moved-and-preview-it.md): see why the focus moved, and preview it with `--dry-run` (FR-FOCUSWAIT-005, 007, 008)
 - [UC-FOCUSWAIT-005](focus-waits-for-people/UC-FOCUSWAIT-005-learn-the-focus-rules-from-the-documentation.md): learn the focus rules from the documentation (FR-FOCUSWAIT-009)
+
+## Merge of the base branch
+
+Specification: `docs/specifications/base-merge/functional.md`
+
+- [UC-BASEMERGE-001](base-merge/UC-BASEMERGE-001-added-tests-on-both-sides-are-kept.md): test cases added on both sides of a locked test file are kept (FR-BASEMERGE-001 to 003, 008 to 010)
+- [UC-BASEMERGE-002](base-merge/UC-BASEMERGE-002-changed-test-lines-stop-the-run.md): a side that changed existing test lines stops the run (FR-BASEMERGE-003 to 005)
+- [UC-BASEMERGE-003](base-merge/UC-BASEMERGE-003-other-conflicts-of-the-same-merge.md): other conflicts of the same merge are handled as today (FR-BASEMERGE-006, 007)
+- [UC-BASEMERGE-004](base-merge/UC-BASEMERGE-004-learn-the-rule-from-the-documentation.md): learn the rule from the documentation (FR-BASEMERGE-011)
+
+## Update of a ready pull request at the merge stage
+
+Specification: `docs/specifications/merge-update/functional.md`
+
+- [UC-MERGEUPDATE-001](merge-update/UC-MERGEUPDATE-001-behind-branch-is-updated-and-merged.md): a ready branch that is only behind is updated and merged (FR-MERGEUPDATE-001, 003, 006 to 009, 011)
+- [UC-MERGEUPDATE-002](merge-update/UC-MERGEUPDATE-002-conflict-is-resolved-reviewed-and-merged.md): a conflict of the update is resolved, reviewed once more and merged (FR-MERGEUPDATE-001, 004 to 009, 011, 012, 015)
+- [UC-MERGEUPDATE-003](merge-update/UC-MERGEUPDATE-003-refused-merge-because-the-base-moved.md): a merge refused because the base moved is cured by an update (FR-MERGEUPDATE-001, 002, 004, 016)
+- [UC-MERGEUPDATE-004](merge-update/UC-MERGEUPDATE-004-suite-or-check-fails-after-the-update.md): the suite or a check fails after the update; the review that follows covers the update, so no second round runs for it (FR-MERGEUPDATE-006 to 008, 009)
+- [UC-MERGEUPDATE-005](merge-update/UC-MERGEUPDATE-005-third-conflict-stops-for-the-owner.md): a third conflict stops the run for the owner (FR-MERGEUPDATE-011 to 013, 017)
+- [UC-MERGEUPDATE-006](merge-update/UC-MERGEUPDATE-006-conflict-the-factory-may-not-resolve.md): a conflict the factory may not resolve names its kind and file (FR-MERGEUPDATE-004, 011, 014, 017)
+- [UC-MERGEUPDATE-007](merge-update/UC-MERGEUPDATE-007-no-review-round-left-after-a-resolution.md): a resolved conflict with no review round left stops for the owner (FR-MERGEUPDATE-009, 010)
+- [UC-MERGEUPDATE-008](merge-update/UC-MERGEUPDATE-008-other-merge-failures-stop-as-today.md): branch protection and other merge failures stop as today (FR-MERGEUPDATE-003, 016)
+- [UC-MERGEUPDATE-009](merge-update/UC-MERGEUPDATE-009-base-side-kept-is-flagged-for-review.md): a block resolved by keeping the base's side is flagged (FR-MERGEUPDATE-005, 015)
+- [UC-MERGEUPDATE-010](merge-update/UC-MERGEUPDATE-010-learn-the-merge-update-from-the-documentation.md): learn the merge update from the documentation (FR-MERGEUPDATE-017, 018)
 
 ## Setup
 

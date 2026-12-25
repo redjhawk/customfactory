@@ -47,8 +47,8 @@ Every stop is a comment on the issue that says why, and a label. **Any comment o
 | `factory:needs-human` | `dependency` | the change needs something from outside the repository: a package, or third-party files to add as published (agents have no network) | add it on the base branch (manifests are yours), then comment |
 | | `sensitive` | the pull request changes files the factory never merges (CI, the factory, agent instructions, skills, dependencies, your protected paths) | its checks already pass: review and merge it by hand |
 | | `one-way` | the pull request contains a change that is hard to undo (a migration, your one-way pattern) | its checks already pass: review the change and how to undo it (a migration's rollback), then merge by hand |
-| | `merge-conflict` | merging the base branch into the change failed and the merge agent could not resolve it | resolve it on the branch, push, comment |
-| | `merge-failed` | `gh pr merge` failed (branch protection, a conflict) | fix the cause or merge by hand; the supervisor also retries |
+| | `merge-conflict` | merging the base branch into the change failed and the merge agent could not resolve it, a sensitive file conflicts, a locked test file conflicts where a side changed existing test lines (named in the comment; a conflict where both sides only added test lines is merged keeping both), or markers were left. Also at the merge stage, where the factory updates a ready branch that is behind the base branch: a third conflict after 2 resolved ones (the comment names the files and the base commits that caused them), a locked test changed by a side, a sensitive file or markers left (the comment says which and names the file). The supervisor never relaunches it | resolve it on the branch, push, comment |
+| | `merge-failed` | `gh pr merge` failed while the branch is up to date with the base branch (branch protection, a required review or check) | fix the cause or merge by hand; the supervisor also retries |
 | `factory:blocked` | `blocked-env` | a command could not run (a missing tool, a sandbox error), or the system did not start for verify | the supervisor repairs it; otherwise fix the runner or `project_start` |
 | `factory:needs-input` | `feature-path` | the feature path asks the verify stage for steps its tools cannot run (a restart, another configuration, time passing) | edit `feature-path.md` on the branch, or say in a comment which steps to skip |
 | `factory:waiting` | `waiting-issue` | a specification, the tests or the code need another issue's change, which is not on the base branch yet | nothing: it resumes when that issue is closed; merge its pull request |
@@ -69,7 +69,7 @@ At the merge stage the factory reads the log of every failed check of the pull r
 
 In the `evals` check, scenarios cut short by the usage limit print `INFRA:` lines (`stopped by the Claude usage limit`, `agent … failed`) and then count as `0/1 ← BELOW`, so many scenarios fail at once at a cost near `0.00$`. That is the limit, not the change.
 
-If the branch also conflicts with the base branch, comment anyway: the factory merges the base branch first and its merge agent resolves the conflict, or stops with `merge-conflict`.
+If the branch also conflicts with the base branch, comment anyway: at the merge stage the factory updates the branch from the base branch, its merge agent resolves the conflict, and the suite, the checks and (when the agent resolved files) one more review round run again before the merge; or it stops with `merge-conflict`. After a resolution, read its comment on the issue: a block marked `Base side kept, please review` is one where the change's behaviour was dropped for the base's.
 
 When the supervisor gives up (a repair could not fix the cause), the issue gets `factory:needs-human` and a comment with the repair agent's diagnosis: what it found and what you have to do.
 
