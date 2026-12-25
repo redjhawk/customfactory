@@ -23,7 +23,15 @@ function report() {
   printf "%s:%d: reads the topmost section of CHANGELOG.md by position; read the section of its own version (## <version>)\n", FILENAME, FNR
   found = 1
 }
-FNR == 1 { delim = ""; nvars = 0; ntext = 0; tmpseen = 0; mjs = (FILENAME ~ /\.test\.mjs$/) }
+# A read through join/resolve whose first argument is a temporary directory: a fixture changelog, not the repository one.
+function tmpread(s,   i, pre) {
+  pre = "readFileSync\\( *(path\\.)?(join|resolve)\\( *"
+  if (s ~ (pre "tmpdir\\(\\)")) return 1
+  for (i = 1; i <= ntmp; i++)
+    if (s ~ (pre tmpv[i] " *[,)]")) return 1
+  return 0
+}
+FNR == 1 { delim = ""; nvars = 0; ntext = 0; ntmp = 0; mjs = (FILENAME ~ /\.test\.mjs$/) }
 !mjs {
   if (delim != "") { line = $0; sub(/^\t+/, "", line); if (line == delim) delim = ""; next }
   line = $0
@@ -41,10 +49,15 @@ FNR == 1 { delim = ""; nvars = 0; ntext = 0; tmpseen = 0; mjs = (FILENAME ~ /\.t
 }
 {
   split_ = "\\.split\\(/\\^## /[a-z]*\\)"
-  if ($0 ~ /mkdtemp|tmpdir\(/) tmpseen = 1
+  if (match($0, /(const|let|var) +[A-Za-z_][A-Za-z0-9_]* *= *(await +)?([A-Za-z_][A-Za-z0-9_]*\.)?mkdtemp(Sync)?\(/)) {
+    name = substr($0, RSTART, RLENGTH)
+    sub(/^(const|let|var) +/, "", name); sub(/ *=.*$/, "", name)
+    ntmp++
+    tmpv[ntmp] = name
+  }
   if ($0 ~ /readFileSync\(/ && $0 ~ /CHANGELOG\.md/ && $0 !~ /\.split\(/ &&
       match($0, /(const|let|var) +[A-Za-z_][A-Za-z0-9_]* *=/)) {
-    if (!(tmpseen && $0 ~ /readFileSync\( *(path\.[A-Za-z]+|join|resolve)\(/)) {
+    if (!tmpread($0)) {
       name = substr($0, RSTART, RLENGTH)
       sub(/^(const|let|var) +/, "", name); sub(/ *=$/, "", name)
       ntext++
