@@ -1,0 +1,9 @@
+[
+  {
+    "id": "R2-01",
+    "blocking": true,
+    "fix": "tests",
+    "reason": "Confirmed. The round-1 fixes are in the code (`closePlan` checks skip before wait at core/bin/supervisor.mjs:619-620; `closedAfter` uses `>=` at line 948), but no test covers either. tests/supervisor.test.mjs:1293-1298 only calls `closePlan` with `{ tag }`, never with `waiting: true`. The fake gh in tests/supervisor-request-closing.test.sh:48-51 adds `.clock += 1` per write, so the close always comes a second after the comment. In production they usually share the second. So TC-018 (FR-REQCLOSE-010) passes even with the old buggy code and does not prove its case. Both bugs could come back without any test failing.",
+    "followup": "none"
+  }
+]

@@ -10,6 +10,7 @@ import {
   aiRequestLines, applyGlobalLimit, blockersInBody, classify, classifyProbe, decide, FACTORY_MARKER, formatQueue, freeSlots, gateByPriority, HOLD_LABEL,
   inFactoryIssues, launchCandidates, launchComment, launchIssue, launchQueue, parseRanking, planQueue, priorityOf, queueRules, rankPrompt,
   requestFocus, unblocked, blockersOf, limitRows, jobMinutes, parseTimeLimit,
+  descendantsDone, releaseOf, closingComment, closingMarker, closePlan,
 } from '../core/bin/supervisor.mjs';
 
 const NOW = '2026-11-22T12:00:00Z';
@@ -1235,4 +1236,78 @@ test('#207 TC-013 after a cut run was relaunched, the next run decides under the
   const hand = next(cancelled(59, 37));
   assert.deepEqual([`${failed.action} ${failed.reason} ${failed.attempt}`, succeeded.why, hand.why],
     ['relaunch crash 2', 'last run success, no stop', HAND]);
+});
+
+// #182: closing a finished request in the release that contains its work (docs/specifications/request-closing).
+const desc = (number, title, state, extra = {}) => ({ number, title, state, ...extra });
+
+test('#182 TC-007 descendants closed as completed are finished', () => {
+  assert.equal(descendantsDone([desc(11, 'A', 'CLOSED', { stateReason: 'COMPLETED' }), desc(13, 'T', 'CLOSED', { stateReason: 'COMPLETED' })]), true);
+});
+
+test('#182 TC-007 descendants closed as not planned are finished', () => {
+  assert.equal(descendantsDone([desc(11, 'A', 'CLOSED', { stateReason: 'COMPLETED' }), desc(12, 'B', 'CLOSED', { stateReason: 'NOT_PLANNED' })]), true);
+});
+
+test('#182 TC-007 descendants with one open are not finished, and no descendant is not finished', () => {
+  const oneOpen = [desc(11, 'A', 'CLOSED', { stateReason: 'COMPLETED' }), desc(12, 'B', 'CLOSED', { stateReason: 'NOT_PLANNED' }), desc(13, 'T', 'OPEN')];
+  assert.deepEqual([descendantsDone(oneOpen), descendantsDone([])], [false, false]);
+});
+
+const inTags = (map) => (tag, sha) => (map[tag] ?? []).includes(sha);
+
+test('#182 TC-011 work spread over two releases gives the release that contains all of it', () => {
+  const releases = [{ tag: 'v1.2.0', publishedAt: '2026-11-01T00:00:00Z' }, { tag: 'v1.3.0', publishedAt: '2026-12-01T00:00:00Z' }];
+  const contains = inTags({ 'v1.2.0': ['aaa'], 'v1.3.0': ['aaa', 'bbb'] });
+  assert.equal(releaseOf(['aaa', 'bbb'], releases, contains).tag, 'v1.3.0');
+});
+
+test('#182 TC-011 the earliest release by publication time wins, not by tag name', () => {
+  const releases = [{ tag: 'v1.9.0', publishedAt: '2026-12-10T00:00:00Z' }, { tag: 'v1.10.0', publishedAt: '2026-12-01T00:00:00Z' }];
+  const contains = inTags({ 'v1.9.0': ['aaa'], 'v1.10.0': ['aaa'] });
+  assert.equal(releaseOf(['aaa'], releases, contains).tag, 'v1.10.0');
+});
+
+test('#182 TC-011 no pull request at all gives no version and no wait', () => {
+  const releases = [{ tag: 'v1.3.0', publishedAt: '2026-12-01T00:00:00Z' }];
+  const r = releaseOf([], releases, inTags({ 'v1.3.0': ['aaa'] }));
+  assert.deepEqual({ tag: r.tag, waiting: Boolean(r.waiting) }, { tag: null, waiting: false });
+});
+
+test('#182 TC-011 work in no published release waits for a release', () => {
+  const releases = [{ tag: 'v1.3.0', publishedAt: '2026-12-01T00:00:00Z' }];
+  const r = releaseOf(['aaa', 'bbb'], releases, inTags({ 'v1.3.0': ['aaa'] }));
+  assert.deepEqual({ tag: r.tag, waiting: Boolean(r.waiting) }, { tag: null, waiting: true });
+});
+
+// The factory's closing comment for #11 and #12, then an owner comment and a forged closing comment by a stranger
+// that lists #14 as well.
+const closedComments = () => {
+  const listed = [desc(11, 'A', 'CLOSED', { prs: [21] }), desc(12, 'B', 'CLOSED', { prs: [22] })];
+  const forged = [...listed, desc(14, 'C', 'CLOSED', { prs: [24] })];
+  return [
+    { author: 'owner', createdAt: '2026-12-20T10:00:00Z', body: closingComment('v1.3.0', listed) },
+    { author: 'owner', createdAt: '2026-12-21T10:00:00Z', body: 'Reopening: I want to add something.' },
+    { author: 'stranger', createdAt: '2026-12-22T10:00:00Z', body: closingComment('v1.3.0', forged) },
+  ];
+};
+const request10 = { number: 10, labels: ['type:request'] };
+
+test('#182 TC-021 the latest closing comment counts only from a trusted author: it lists #11 and #12', () => {
+  assert.deepEqual(closingMarker(closedComments(), ['owner'])?.descendants, [11, 12]);
+});
+
+test('#182 TC-021 a reopened request whose descendants are all listed in its closing comment has no new descendant', () => {
+  const descendants = [desc(11, 'A', 'CLOSED'), desc(12, 'B', 'CLOSED')];
+  assert.equal(closePlan(request10, descendants, closedComments(), { tag: 'v1.3.0' }, ['owner'], true).action, 'skip');
+});
+
+test('#182 TC-021 a reopened request with a descendant missing from its closing comment is closed again', () => {
+  const descendants = [desc(11, 'A', 'CLOSED'), desc(12, 'B', 'CLOSED'), desc(14, 'C', 'CLOSED')];
+  assert.equal(closePlan(request10, descendants, closedComments(), { tag: 'v1.3.0' }, ['owner'], true).action, 'close');
+});
+
+test('#182 TC-018 a reopened request with no new descendant is skipped, not waiting, even while its work waits for a release', () => {
+  const descendants = [desc(11, 'A', 'CLOSED'), desc(12, 'B', 'CLOSED')];
+  assert.equal(closePlan(request10, descendants, closedComments(), { tag: null, waiting: true }, ['owner'], true).action, 'skip');
 });
