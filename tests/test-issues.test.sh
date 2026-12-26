@@ -287,6 +287,14 @@ t "TC-023 the changelog (CHANGELOG.md and changelog.d/) has an entry: tests get 
 t "TC-024 the guard's failure message names fresh_issue, the helper the README names" \
   bash -c 'grep -qF fresh_issue <<<"$2" && bash "$1" "$3" 2>&1 | grep -qF fresh_issue' _ "$GUARD" "$DEV" "$LITERAL"
 
+# In the copies of tests/changelog-checks.test.sh only the changelog matters: the suite runs below, minutes long, read
+# none of it, and the outer suite makes them.
+if [ "${FACTORY_NESTED_RUN:-}" = 1 ]; then
+  printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
+  [ "$FAILS" -eq 0 ]
+  exit
+fi
+
 # ---- the suite runner, in small copies of the repository ----
 # The whole suite never runs here (tests/run.sh runs this file): each copy holds every file of the repository but the
 # test files, apart from those named, plus two placeholder test files that pass (one for the shell step, one for the
