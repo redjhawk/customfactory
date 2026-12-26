@@ -407,24 +407,30 @@ echo "the offline suite on a copy of the repository (FR-CLCHECK-003, FR-CLCHECK-
 # repo_copy <dir> [small|changelog]: the tracked and new files of the factory, as a release ships them (no .git, no evaluation
 # results, no placeholder device of a sandbox), committed on main of a new repository, since some tests list its files
 # with git. A small copy holds no test file of the repository but one placeholder that passes per step (shell and
-# node): its tests/run.sh takes seconds, and only its guard steps can fail it. A changelog copy holds, besides the
-# placeholders, the test files that name the changelog: a new release section can break no other, and the outer suite
-# runs them all already.
+# node): its tests/run.sh takes seconds, and only its guard steps can fail it. In a changelog copy the test files that
+# do not name the changelog are placeholders too, under their own names, since documents link to them: a new release
+# section can break none of them, and the outer suite runs them all already.
+# shellcheck disable=SC2059 # the placeholders are formats without arguments
 repo_copy() {
+  local f
   mkdir -p "$1"
   git -C "$ROOT" ls-files -z --cached --others --exclude-standard |
     while IFS= read -r -d '' f; do
       [ -f "$ROOT/$f" ] || continue
-      case ${2:-}:$f in
-        small:tests/*.test.sh | small:tests/*.test.mjs) continue ;;
-        changelog:tests/*.test.sh | changelog:tests/*.test.mjs) grep -qiF changelog "$ROOT/$f" || continue ;;
-      esac
+      [ "${2:-}" != small ] || case $f in tests/*.test.sh | tests/*.test.mjs) continue ;; esac
       printf '%s\0' "$f"
     done |
     tar -C "$ROOT" --null -T - -cf - | tar -C "$1" -xf -
-  [ -n "${2:-}" ] || return 0
-  printf '#!/usr/bin/env bash\necho "  ok   a placeholder"\n' >"$1/tests/zz-ok.test.sh"
-  printf "import { test } from 'node:test';\ntest('a placeholder', () => {});\n" >"$1/tests/zz-ok.test.mjs"
+  local sh='#!/usr/bin/env bash\necho "  ok   a placeholder"\n'
+  local mjs="import { test } from 'node:test';\ntest('a placeholder', () => {});\n"
+  case ${2:-} in
+    small) printf "$sh" >"$1/tests/zz-ok.test.sh"; printf "$mjs" >"$1/tests/zz-ok.test.mjs" ;;
+    changelog)
+      for f in "$1"/tests/*.test.sh "$1"/tests/*.test.mjs; do
+        grep -qiF changelog "$f" && continue
+        case $f in *.sh) printf "$sh" >"$f" ;; *) printf "$mjs" >"$f" ;; esac
+      done ;;
+  esac
 }
 commit_copy() {
   git -C "$1" init -q -b main 2>/dev/null || { git -C "$1" init -q && git -C "$1" checkout -q -b main; }
