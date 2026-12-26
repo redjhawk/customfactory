@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Changelog checks read the section of their own version (#129, FR-CLCHECK-001 to FR-CLCHECK-008): the topmost-section
 # guard (tests/changelog-guard.sh) on fixture test folders, the guard on the repository's own tests, #76's check on
-# changelogs with newer sections on top, and the offline suite (tests/run.sh) on copies of the repository.
+# changelogs with newer sections on top, and the offline suite (tests/run.sh) on copies of the repository. Also #217
+# (FR-CLCHECK-008, FR-CLCHECK-009): the fragment changelog.d/129.md and what the technical specification says of it.
 # Every fixture that holds a topmost read is written with a heredoc, so that the guard does not flag this file. Offline.
 set -uo pipefail
 # The tests build their own repositories: a FACTORY_HOME exported by a factory run (its own config.sh) must not leak into them.
@@ -402,6 +403,92 @@ entry=$(awk 'FNR == 1 || /^## / {if (s != "") print s; s = $0; next} {s = s " " 
 p=""
 [ -n "$entry" ] || p="no release section of CHANGELOG.md nor fragment of changelog.d/ mentions changelog checks with \"topmost\" and \"own version\""
 expect "TC-012 a release section of CHANGELOG.md or a fragment of changelog.d/ says changelog checks read their own version's section and the offline tests refuse a topmost read" "$p"
+
+echo "the fragment of #129 and the technical specification (#217, FR-CLCHECK-008, FR-CLCHECK-009)"
+# The TC numbers of this block are those of docs/changes/2026-12-25-0217-*/testcases.md, not the #129 ones above.
+FRAG=$ROOT/changelog.d/129.md
+TECH=$ROOT/docs/specifications/changelog-checks/technical.md
+FUNC=$ROOT/docs/specifications/changelog-checks/functional.md
+RELEASING=$ROOT/docs/RELEASING.md
+# The daily release turns the fragment into a release section of CHANGELOG.md and deletes it, so once it is gone the
+# entry is looked for in any release section (a whole-file search, never the topmost section).
+p=""
+if [ ! -f "$FRAG" ]; then
+  awk '/^## [0-9]+\.[0-9]+\.[0-9]+/ {on = 1; next} /^## / {on = 0} on && /^- /' "$ROOT/CHANGELOG.md" |
+    grep -F 'own version' | grep -qF 'topmost' ||
+    p="changelog.d/129.md does not exist and no '- ' entry of a release section of CHANGELOG.md names 'own version' and 'topmost'"
+else
+  [ "$(head -n 1 "$FRAG")" = "Step: patch" ] || p+="its first line is not 'Step: patch': $(head -n 1 "$FRAG")"$'\n'
+  grep -qx '### Changes' "$FRAG" || p+="it has no ### Changes heading"$'\n'
+  changes=$(awk '/^### / {on = ($0 == "### Changes"); next} on' "$FRAG")
+  grep -E '^- ' <<<"$changes" | grep -F 'own version' | grep -qF 'topmost' ||
+    p+="no '- ' entry under ### Changes names 'own version' and 'topmost'"$'\n'
+  out=$(bash "$ROOT/tools/release.sh" check "$FRAG" 2>&1) || p+="tools/release.sh check failed:"$'\n'"$out"$'\n'
+fi
+expect "TC-001 (#217) changelog.d/129.md starts with Step: patch, has a ### Changes entry naming own version and topmost, and passes tools/release.sh check, or the release entry made from it names own version and topmost" "$p"
+
+if git -C "$ROOT" rev-parse --verify -q main >/dev/null 2>&1; then
+  changed=$(git -C "$ROOT" diff --name-only main...HEAD 2>&1)
+  p=$(grep -xE 'CHANGELOG\.md|core/VERSION' <<<"$changed" | sed 's/^/the change edits /')
+  expect "TC-002 (#217) the change edits neither CHANGELOG.md nor core/VERSION (git diff main...HEAD)" "$p"
+else
+  ok "TC-002 (#217) skipped: the branch main is not available (shallow clone)"
+fi
+
+p=""
+grep -qF 'changelog.d/<issue>.md' "$RELEASING" || p+="docs/RELEASING.md does not name the fragments changelog.d/<issue>.md"$'\n'
+grep -qF 'never touches `core/VERSION` or `CHANGELOG.md`' "$RELEASING" ||
+  p+="docs/RELEASING.md does not say a change never touches core/VERSION or CHANGELOG.md"$'\n'
+grep -F 'tools/release.sh apply' "$RELEASING" | grep -F 'CHANGELOG.md' | grep -qF 'core/VERSION' ||
+  p+="docs/RELEASING.md does not say the daily release writes the CHANGELOG.md entry and sets core/VERSION"$'\n'
+[ ! -f "$FRAG" ] || [ "$(head -n 1 "$FRAG")" = "Step: patch" ] ||
+  p+="the step line of changelog.d/129.md is not 'Step: patch'"$'\n'
+n=0
+for f in "$ROOT"/changelog.d/*; do [ "$(basename -- "$f")" != 129.md ] || n=$((n + 1)); done
+[ "$n" -le 1 ] || p+="changelog.d/ holds $n files named 129.md, not at most 1"$'\n'
+expect "TC-003 (#217) docs/RELEASING.md leaves the entry and the version to the daily release, and the fragment's step, while it exists, is patch" "$p"
+
+p=$(grep -nF '1.3.2' "$TECH")
+expect "TC-004 (#217) technical.md of changelog-checks holds no 1.3.2" "$p"
+
+# The four places of technical.md that state the change's changelog work.
+tier_row=$(grep -E '^\| Documentation \|' "$TECH")
+doc_section=$(awk '/^### Documentation *$/ {on = 1; next} on && /^#/ {exit} on && NF' "$TECH")
+files_rows=$(awk '/^## Files to change *$/ {on = 1; next} on && /^#/ {exit} on && /^\|/' "$TECH" | grep -vE '^\| *(File|-+) *\|')
+ts_rows=$(grep -E '^\| TS-CLCHECK-[0-9]+ \|' "$TECH" | awk -F'|' '$3 ~ /FR-CLCHECK-008/')
+p=""
+for place in tier_row doc_section files_rows ts_rows; do
+  text=${!place}
+  [ -n "$text" ] || { p+="$place: nothing extracted"$'\n'; continue; }
+  grep -qF 'changelog.d/129.md' <<<"$text" || p+="$place does not name changelog.d/129.md:"$'\n'"$text"$'\n'
+done
+n=$(grep -c . <<<"$ts_rows")
+[ -z "$ts_rows" ] || [ "$n" = 1 ] || p+="$n TS- rows realise FR-CLCHECK-008, not 1"$'\n'
+expect "TC-005 (#217) the Documentation tier row and section, the Files to change rows and the FR-CLCHECK-008 TS row of technical.md name changelog.d/129.md" "$p"
+
+p=""
+lines=$(printf '%s\n' "$tier_row" "$doc_section" "$files_rows" "$ts_rows" | grep -E 'core/VERSION|CHANGELOG\.md')
+while IFS= read -r line; do
+  [ -n "$line" ] || continue
+  grep -qiE 'unchanged|leaves|does not' <<<"$line" || p+="a line names CHANGELOG.md or core/VERSION without saying it stays unchanged: $line"$'\n'
+  ! grep -qiE 'bump|new section|entry and version' <<<"$line" || p+="a line makes the change edit CHANGELOG.md or core/VERSION: $line"$'\n'
+done <<<"$lines"
+! awk -F'|' '{f = $2; gsub(/[ `]/, "", f)} f == "CHANGELOG.md" || f == "core/VERSION"' <<<"$files_rows" | grep -q . ||
+  p+="the Files to change table has a row for CHANGELOG.md or core/VERSION"$'\n'
+expect "TC-006 (#217) where technical.md names CHANGELOG.md or core/VERSION as changelog work, it says the change leaves them unchanged" "$p"
+
+p=""
+grep -qF 'changelog.d/129.md' "$TECH" || p+="technical.md does not name changelog.d/129.md"$'\n'
+grep -qF 'changelog.d/129.md' "$FUNC" || p+="functional.md does not name changelog.d/129.md"$'\n'
+for f in "$TECH" "$FUNC"; do
+  grep -nF 'core/VERSION' "$f" | grep -viE 'unchanged|neither|leaves|does not|no `core/VERSION`' |
+    sed "s|^|$(basename -- "$f"):|; s|$| (names core/VERSION without leaving it unchanged)|"
+  grep -nE '^## [0-9]' "$f" | sed "s|^|$(basename -- "$f"):|; s|$| (a release section written by hand)|"
+done >"$WORK/tc007-217.txt"
+[ ! -s "$WORK/tc007-217.txt" ] || p+=$(cat "$WORK/tc007-217.txt")$'\n'
+grep -qF 'never touches `core/VERSION` or `CHANGELOG.md`' "$RELEASING" ||
+  p+="docs/RELEASING.md does not tell that a change never touches core/VERSION or CHANGELOG.md"$'\n'
+expect "TC-007 (#217) technical.md and functional.md name changelog.d/129.md, and none of them nor RELEASING.md makes this change edit CHANGELOG.md or core/VERSION" "$p"
 
 echo "the offline suite on a copy of the repository (FR-CLCHECK-003, FR-CLCHECK-004)"
 # repo_copy <dir> [small]: the tracked and new files of the factory, as a release ships them (no .git, no evaluation

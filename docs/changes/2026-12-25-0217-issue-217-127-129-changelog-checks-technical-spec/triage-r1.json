@@ -1,0 +1,60 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": false,
+    "reason": "Confirmed: changelog.d/ holds only README.md, 182.md and 217.md, so the new acceptance criterion '`changelog.d/129.md` exists with the entry' (functional.md:73) is false today, while TC-001/TC-003 accept the release entry instead. FR-CLCHECK-008/009 themselves are met and the tests pass; the stale sentence is documentation under docs/specifications/, outside the code stages' editable paths, so it goes to a follow-up rather than blocking.",
+    "followup": "issue",
+    "consequence": "A reader or agent who follows the acceptance criterion (or the technical spec's present-tense `tools/release.sh check changelog.d/129.md`) recreates changelog.d/129.md, and the next daily release writes the #129 entry a second time into CHANGELOG.md.",
+    "kind": "documentation",
+    "title": "Changelog-checks specs: say release v1.5.0 consumed changelog.d/129.md",
+    "todo": "**Problem:** `docs/specifications/changelog-checks/functional.md:73` says `changelog.d/129.md` exists, and `technical.md:51` and the #217 table (`technical.md:92`) say `bash tools/release.sh check changelog.d/129.md` passes / is run. Release v1.5.0 consumed the fragment into the `## 1.5.0` section of `CHANGELOG.md`, so the file is gone and the command fails.\n\n**Suggested work:** word the acceptance criterion like TC-001: '`changelog.d/129.md` holds the entry until the daily release turns it into a `CHANGELOG.md` section (1.5.0); the change itself adds no `CHANGELOG.md` section and does not modify `core/VERSION`.' In `technical.md`, add one sentence that v1.5.0 consumed the fragment and that the `release.sh check` runs only while the fragment exists. Keep `1.3.2` out of `technical.md` (TC-004 of #217)."
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "Same root cause as R1-01, confirmed (technical.md:51 and :92 run `release.sh check` on a file deleted by v1.5.0). Not a requirement violation: FR-CLCHECK-009 asks for the fragment to be named, which it is. The follow-up issue of R1-01 covers both files.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "The edit (commit 5441200, by the test author) replaces `grep -qxF` with `grep -xF >/dev/null` in TC-029 so that grep's early exit can no longer kill sed with SIGPIPE under `set -o pipefail`. This change adds a fragment (changelog.d/217.md) to the input of that `cat CHANGELOG.md changelog.d/*.md` pipe, which makes the latent failure more likely, so the fix keeps the suite green rather than adding unrelated behaviour. It is two lines and does not change what TC-029 asserts.",
+    "followup": "note",
+    "todo": "Name the TC-029 SIGPIPE fix of `tests/merge-update-docs.test.sh:100` (`grep -qxF` → `grep -xF >/dev/null` under pipefail) in the PR description of #234 or in the release notes, and check the other tests for the same `… | grep -q` pattern after a producer that writes a lot (`grep -rn 'grep -q' tests/`)."
+  },
+  {
+    "id": "R1-04",
+    "blocking": false,
+    "reason": "Confirmed: the loop at tests/changelog-checks.test.sh:446-447 counts basenames equal to 129.md in one flat directory, so n ≤ 1 by construction. The assertion is dead, but TC-003's real checks (RELEASING.md wording, step line) still prove the case, so nothing is left unproven.",
+    "followup": "note",
+    "todo": "Drop the tautological `n` loop and `[ \"$n\" -le 1 ]` check of TC-003 (#217) in `tests/changelog-checks.test.sh:445-447`, and the matching corner case of TC-003 in the #217 testcases.md."
+  },
+  {
+    "id": "R1-05",
+    "blocking": false,
+    "reason": "Confirmed: the `never touches core/VERSION or CHANGELOG.md` grep appears in TC-003 and TC-007, and the `Step: patch` check in TC-001 and TC-003. Duplication only; both copies are correct.",
+    "followup": "note",
+    "todo": "In `tests/changelog-checks.test.sh` (#217 block, about lines 420-490), check the RELEASING.md 'never touches' sentence only in TC-003 and the `Step: patch` line only in TC-001."
+  },
+  {
+    "id": "R1-06",
+    "blocking": false,
+    "reason": "The skip when `main` is unavailable is the corner case written in TC-002 of testcases.md; in the pipeline `main` is present, so the check is effective where it matters. Weak outside the pipeline, but as specified.",
+    "followup": "note",
+    "todo": "TC-002 (#217) in `tests/changelog-checks.test.sh:430-436` depends on the local `main`; consider printing a visible skip marker the suite counts, or leaving the CHANGELOG.md/core/VERSION diff check to the pipeline's gate."
+  },
+  {
+    "id": "R1-07",
+    "blocking": false,
+    "reason": "Readability only: the temp file round-trip and the sed message builder in TC-007 work correctly.",
+    "followup": "note",
+    "todo": "In TC-007 (#217), `tests/changelog-checks.test.sh:482-487`, capture the loop output with `$(...)` instead of writing `$WORK/tc007-217.txt` and reading it back, and build the message without the double sed substitution."
+  },
+  {
+    "id": "R1-08",
+    "blocking": false,
+    "reason": "The words matched (`unchanged|leaves|does not`, `bump|new section|entry and version`) are those TC-006/TC-007 of testcases.md prescribe; the structural checks (no 1.3.2, named fragment, no Files row for CHANGELOG.md/core/VERSION) are also present. Wording coupling is a maintenance cost, not a wrong result.",
+    "followup": "note",
+    "todo": "TC-006/TC-007 (#217) in `tests/changelog-checks.test.sh:460-490` match free prose; if the specification is reworded, prefer structural assertions (named fragment, absent `1.3.2`, no Files to change row for `CHANGELOG.md`/`core/VERSION`) over word lists."
+  }
+]

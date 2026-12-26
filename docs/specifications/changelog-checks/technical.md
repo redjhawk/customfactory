@@ -12,7 +12,7 @@ One new guard script, run by `tests/run.sh`, plus the tests of the guard. No new
 | Supervisor (Node) | not affected: no supervisor behaviour changes |
 | Prompts, skills, evals | not affected: the `factory-testing-rules` skill is out of scope (functional Exclusions) |
 | Persistence, migrations, API | not affected: nothing stored, no contract |
-| Documentation | `CHANGELOG.md` entry and `core/VERSION` bump |
+| Documentation | new fragment `changelog.d/129.md`; `CHANGELOG.md` and `core/VERSION` unchanged (the daily release writes them) |
 
 ### The guard: `tests/changelog-guard.sh [<tests dir>]`
 
@@ -48,8 +48,8 @@ Read in full in this change, none rewritten (TC-014): `static.test.sh` (0.10.0 v
 
 ### Documentation
 
-- `CHANGELOG.md`: new section `## 1.3.2 — 2026-12-22` with a `### Changes` entry: changelog checks read the section of their own version, and the offline tests (`tests/changelog-guard.sh`, run by `tests/run.sh`) refuse a check that reads the topmost section, naming file and line. It contains the words `topmost` and `own version` (TC-012).
-- `core/VERSION`: `1.3.2` (the release checks tie it to the top section).
+- `changelog.d/129.md`: first line `Step: patch`, then a `### Changes` entry: changelog checks read the section of their own version, and the offline tests (`tests/changelog-guard.sh`, run by `tests/run.sh`) refuse a check that reads the topmost section, naming file and line. The entry contains the words `topmost` and `own version`. `bash tools/release.sh check changelog.d/129.md` passes.
+- `CHANGELOG.md` and `core/VERSION` are unchanged by this change: the daily release turns the fragment into the changelog entry and sets the version (`docs/RELEASING.md`).
 - No other document changes. Manual follow-ups: none.
 
 ## Files to change
@@ -59,7 +59,7 @@ Read in full in this change, none rewritten (TC-014): `static.test.sh` (0.10.0 v
 | `tests/changelog-guard.sh` | new: the guard |
 | `tests/run.sh` | run the guard; list the new test; honour `FACTORY_NESTED_RUN` |
 | `tests/changelog-checks.test.sh` | new: tests of the guard and of the repository's checks |
-| `CHANGELOG.md`, `core/VERSION` | 1.3.2 entry and version |
+| `changelog.d/129.md` | new: the release fragment; `CHANGELOG.md` and `core/VERSION` stay unchanged |
 
 ## Test files per test case
 
@@ -72,7 +72,7 @@ All in `tests/changelog-checks.test.sh` (offline, bash, fixtures in a `mktemp -d
 | TC-008 | the guard on the real `tests/` |
 | TC-009 | extract `changelog_section` from `tests/static.test.sh` (awk from its definition line to the closing `}`), source it, run it on copies of `CHANGELOG.md` with sections added on top, apply #76's grep |
 | TC-010, TC-011 | `rsync`-less copy (`cp -R` without `.git`) of the repository, `FACTORY_NESTED_RUN=1 bash tests/run.sh` in the copy |
-| TC-012 | whole-file search of the real `CHANGELOG.md` |
+| TC-012 | whole-file search of the fragment `changelog.d/129.md` for `topmost` and `own version` |
 | TC-014 | `grep -F` of each literal version in each named file; no `n == 1` outside guard fixtures |
 
 | ID | Requirement | Realised by |
@@ -81,6 +81,22 @@ All in `tests/changelog-checks.test.sh` (offline, bash, fixtures in a `mktemp -d
 | TS-CLCHECK-002 | FR-CLCHECK-004, 005 | `tests/changelog-guard.sh` patterns and report; `file:line` output |
 | TS-CLCHECK-003 | FR-CLCHECK-004, 006 | `run.sh` runs the guard over the `tests/` glob; the repository passes |
 | TS-CLCHECK-004 | FR-CLCHECK-007 | patterns match counters and positions only; fixture paths and heredocs skipped |
-| TS-CLCHECK-005 | FR-CLCHECK-008 | `CHANGELOG.md` 1.3.2 entry, `core/VERSION` |
+| TS-CLCHECK-005 | FR-CLCHECK-008 | fragment `changelog.d/129.md`; the change leaves `CHANGELOG.md` and `core/VERSION` unchanged |
+
+## Documentation fix of #217 (FR-CLCHECK-008, FR-CLCHECK-009)
+
+This specification described a release entry written by hand; the change ships the fragment instead. Test cases: `docs/changes/2026-12-25-0217-issue-217-127-129-changelog-checks-technical-spec/testcases.md`, all in `tests/changelog-checks.test.sh` (whole-file searches and `tools/release.sh check`, offline). Their TC numbers are those of that file, not the #129 ones above.
+
+| TC (#217) | How |
+|---|---|
+| TC-001, TC-003 | read `changelog.d/129.md` and `docs/RELEASING.md`; run `bash tools/release.sh check changelog.d/129.md` |
+| TC-002 | `git diff --name-only main...HEAD` lists neither `CHANGELOG.md` nor `core/VERSION`; skipped when `main` is unavailable |
+| TC-004, TC-005, TC-006, TC-007 | `grep`/`awk` extracts of this file (tier row, Documentation section, Files to change, TS row) and of `functional.md` |
+
+| ID | Requirement | Realised by |
+|---|---|---|
+| TS-CLCHECK-006 | FR-CLCHECK-009 | this file names `changelog.d/129.md` in its four places and contains no release number of the change |
+
+Files to change for #217: this file only (plus the fragment and the test above, already covered). Tiers: bash tests and documentation only; supervisor, prompts, persistence not affected. Refactoring: none.
 
 Refactoring: none.

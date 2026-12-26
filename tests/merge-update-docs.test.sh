@@ -94,9 +94,10 @@ expect "TC-024 the changelog entry says that a ready pull request whose base mov
 echo "one review round after a suite failure that follows an update (FR-MERGEUPDATE-019, #225)"
 SENTENCE225='After a conflicted update of a ready pull request whose suite fails, the change gets one review round, not two.'
 p=""
-# The fragment is one sentence on its own line (a list item once the release moves it into CHANGELOG.md).
+# The fragment is one sentence on its own line (a list item once the release moves it into CHANGELOG.md). grep reads
+# all its input (no -q): an early exit would end sed with SIGPIPE, and pipefail would fail the check on a match.
 cat CHANGELOG.md changelog.d/*.md 2>/dev/null | sed -E 's/^[[:space:]]*[-*][[:space:]]+//; s/[[:space:]]+$//' |
-  grep -qxF -- "$SENTENCE225" ||
+  grep -xF -- "$SENTENCE225" >/dev/null ||
   p="neither CHANGELOG.md nor a changelog.d/ fragment holds, as a line of its own: $SENTENCE225"
 expect "TC-029 the changelog entry says that a conflicted update whose suite fails gets one review round, not two" "$p"
 
