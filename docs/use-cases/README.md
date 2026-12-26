@@ -164,6 +164,15 @@ Specification: `docs/specifications/run-time-limit/functional.md`
 - [UC-TIMELIMIT-003](run-time-limit/UC-TIMELIMIT-003-preview-a-cancelled-run-with-dry-run.md): preview the decision on a cancelled run with `--dry-run` (FR-TIMELIMIT-008)
 - [UC-TIMELIMIT-004](run-time-limit/UC-TIMELIMIT-004-learn-the-cancelled-run-rules-from-the-documentation.md): learn the cancelled-run rules from the documentation (FR-TIMELIMIT-009)
 
+## Run in progress
+
+Specification: `docs/specifications/run-in-progress/functional.md`
+
+- [UC-RUNBUSY-001](run-in-progress/UC-RUNBUSY-001-issue-with-a-run-in-progress-is-busy.md): an issue with a run in progress is busy, whatever newer runs were cancelled (FR-RUNBUSY-001, 006)
+- [UC-RUNBUSY-002](run-in-progress/UC-RUNBUSY-002-run-cancelled-before-any-step-never-ran.md): a run cancelled before any step counts as never run (FR-RUNBUSY-002, 003, 005, 007)
+- [UC-RUNBUSY-003](run-in-progress/UC-RUNBUSY-003-cancelled-runs-after-steps-keep-their-handling.md): a run cancelled after its steps keeps its handling (FR-RUNBUSY-004, 008)
+- [UC-RUNBUSY-004](run-in-progress/UC-RUNBUSY-004-learn-the-busy-and-never-run-rules-from-the-documentation.md): learn the busy and never-run rules from the documentation (FR-RUNBUSY-009)
+
 ## Closing a request
 
 Specification: `docs/specifications/request-closing/functional.md`
