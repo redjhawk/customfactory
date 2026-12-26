@@ -27,7 +27,8 @@
 - **Fresh issue**: a fake issue number the factory's test helpers hand out on request, never handed out twice in one run of the offline suite; the only issue a factory test runs the factory on. Avoid: test issue number, random issue, hand-picked issue.
 - **Crash**: a factory run that ended, with no stop marker after it, in a way the supervisor retries (`failure`, `timed_out`, or cut by its time limit): relaunched after 15, 30 and 45 minutes, then repaired. Avoid: failed run, broken run.
 - **Run cut by its time limit**: a factory run that ended `cancelled` after its job ran for at least the job's `timeout-minutes`; GitHub never reports it `timed_out`; a crash. Avoid: timed-out run, expired run.
-- **Run cancelled by hand**: a factory run that ended `cancelled` after its job ran for less than its time limit; never relaunched by the supervisor. Avoid: manual cancel, aborted run, user-cancelled run.
+- **Run cancelled by hand**: a factory run that ended `cancelled` after its job ran at least one step, for less than its time limit; never relaunched by the supervisor. Avoid: manual cancel, aborted run, user-cancelled run.
+- **Run that never ran**: a factory run cancelled before any job of it ran a step (while queued with no job, or waiting in the issue's concurrency group with a job of no steps); the supervisor skips it and reads the run before it. Avoid: empty run, skipped run (`skipped` is a GitHub conclusion).
 - **Descendant**: a sub-issue of a request, or a sub-issue of a descendant, at any depth (use cases and the technical tasks below them). Avoid: child, sub-task, nested issue.
 - **Finished request**: an open request with at least one descendant, all of them closed (completed or not planned); the supervisor closes it once its work is released. Avoid: done request, completed epic.
 - **Published release**: a git tag with a GitHub release that is not a draft (a prerelease counts). Avoid: tag (alone), version, release draft.
