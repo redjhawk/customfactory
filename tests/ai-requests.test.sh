@@ -1382,7 +1382,7 @@ expect "TC-020 CHANGELOG.md has an entry above 0.15.1 for AI requests" "$p"
 # #143: the entry belongs to the first release after 1.2.0, the sections above "## 1.2.0".
 unreleased=$(awk '/^## 1\.2\.0( |$)/ {exit} /^## / {on = 1} on' CHANGELOG.md)
 p=""
-grep -iE 'AI request' <<<"$unreleased" | grep -qiE 'base[ -]bug' ||
+grep -iE 'AI request' <<<"$unreleased" | grep -iE 'base[ -]bug' >/dev/null ||
   p="CHANGELOG.md has no entry above 1.2.0 that mentions the AI request of a base bug"
 expect "#143 TC-010 CHANGELOG.md has an entry above 1.2.0 about reusing the AI request of a base bug whose creation failed" "$p"
 # #144 (TS-AIREQ-013): the order of the writes ships as patch release 1.2.2, its entry in a "## 1.2.2" section.
