@@ -84,3 +84,58 @@ All in `tests/changelog-checks.test.sh` (offline, bash, fixtures in a `mktemp -d
 | TS-CLCHECK-005 | FR-CLCHECK-008 | `CHANGELOG.md` 1.3.2 entry, `core/VERSION` |
 
 Refactoring: none.
+
+## #230: checks that pipe the changelog into `grep -q`
+
+Test cases: `docs/changes/2026-12-25-1841-issue-230-tests-fail-on-main-blocks-216/testcases.md` (TC-001 to TC-008, numbered within that change). Realises FR-CLCHECK-009, 010, 011 and UC-CLCHECK-003.
+
+### Cause
+
+`tests/merge-update-docs.test.sh` (TC-024, TC-029), `tests/base-merge-docs.test.sh` and `tests/run-time-limit.test.sh` run `cat CHANGELOG.md changelog.d/*.md [| sed …] | grep -qF[x] …` under `set -o pipefail`. `grep -q` exits at its first match; when that match is near the top of a long `CHANGELOG.md` (the sentence of #225 is on line 14 since v1.5.0), `cat` or `sed` is still writing, dies of SIGPIPE, and `pipefail` turns the found line into a failed pipeline. The result depends on file size and timing, so it appeared only once the changelog grew. The changelog text and the checks' assertions are right; only the way they are read is wrong.
+
+### Design
+
+No pipe feeds an early-exiting reader. In each of the four checks the text is read into a variable first, then searched with a here-string:
+
+```bash
+text=$(awk 1 CHANGELOG.md changelog.d/*.md 2>/dev/null || true)
+grep -qF -- "$SENTENCE" <<<"$text" || p="neither CHANGELOG.md nor a changelog.d/ fragment holds: $SENTENCE"
+```
+
+- The writer is the shell itself (a here-string, not a pipe from another process), so `grep -q` closing early cannot kill a producer and `pipefail` sees no failure.
+- `awk 1` prints every file with a final newline, so a last line without a newline does not fuse with the first line of the next fragment (`cat` would). A glob that matches no fragment makes awk report an error on stderr (discarded) and still read `CHANGELOG.md`; `|| true` keeps `set -e` quiet.
+- TC-029 keeps its normalisation: `sed -E 's/^[[:space:]]*[-*][[:space:]]+//; s/[[:space:]]+$//' <<<"$text"` goes into a second variable, then `grep -qxF -- "$SENTENCE225" <<<"$normalised"`. Still a whole-line match (`-x`), so a longer line does not satisfy it.
+- Sentences, messages and test names stay byte for byte as they are (FR-CLCHECK-010). No `grep -q` is removed from a pipe by dropping `-q`: the variable form keeps the quiet match and costs no output.
+- The other `| grep -q` lines of `tests/` (`ai-requests.test.sh:181, 1385`, `progress-comment.test.sh:392, 396`) read small strings the test built, not the changelog; not touched. `tests/changelog-checks.test.sh` line 211 (`grep -iE … CHANGELOG.md | grep -qi duration`) feeds `grep -q` from a `grep` that is read whole in that pipeline's first stage on a short result; unchanged, as the cause needs a producer larger than the pipe buffer still writing, and a filtered `grep` output of a few lines is not. Review confirms this.
+- TC-010 of `tests/changelog-checks.test.sh` needs no change: it fails only because its nested `tests/run.sh` runs TC-029.
+
+Concurrency, errors, compatibility: none beyond the above; bash 4 only; shellcheck-clean (`tests/run.sh` lints `tests/*.sh`). Persistence, migrations, API, supervisor, prompts: not affected. No hard-to-undo change.
+
+### Files to change
+
+| File | Change |
+|---|---|
+| `tests/merge-update-docs.test.sh` | TC-024 and TC-029 read through a variable and a here-string |
+| `tests/base-merge-docs.test.sh` | its changelog check, same way |
+| `tests/run-time-limit.test.sh` | its changelog check, same way |
+| `tests/changelog-checks.test.sh` | new cases TC-001 to TC-005 and TC-007 of #230 (named `#230 TC-nnn …`), built on `repo_copy` with a long generated `CHANGELOG.md` of at least 20000 lines |
+| `changelog.d/230.md` | new patch fragment, one sentence in the format of the other fragments |
+
+`CHANGELOG.md` and the existing fragments are not edited. Manual follow-ups: none.
+
+### Test files per test case (#230)
+
+| TC | Test file and how |
+|---|---|
+| TC-001 to TC-005 | `tests/changelog-checks.test.sh`: copy, replace `CHANGELOG.md` and `changelog.d/` with the fixture of the case, run the real test file, grep its output for the `ok`/`FAIL` line of the check; literal expected lines |
+| TC-006 | `tests/run.sh` itself (the whole suite) plus the TC-010 cases already in `tests/changelog-checks.test.sh` |
+| TC-007 | `tests/changelog-checks.test.sh`: `grep -F` of each literal sentence and test name in the three files |
+| TC-008 | `tests/changelog-checks.test.sh`: the fragment exists, its format and bump level pass the release checks of `tests/run.sh`, it holds the sentence; no second `changelog.d/230*.md` |
+
+| ID | Requirement | Realised by |
+|---|---|---|
+| TS-CLCHECK-006 | FR-CLCHECK-009 | the four changelog reads use a variable and a here-string; `awk 1` joins the files |
+| TS-CLCHECK-007 | FR-CLCHECK-010 | assertions, sentences and names unchanged; whole suite passes (TC-006, TC-007) |
+| TS-CLCHECK-008 | FR-CLCHECK-011 | `changelog.d/230.md`, patch |
+
+Refactoring: none.
