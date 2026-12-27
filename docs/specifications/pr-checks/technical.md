@@ -51,6 +51,56 @@ At the start of `checks_gate`, when `checks_rerun=1`, the gate clears it, reads 
 - With `FACTORY_CHECKS=0` the gate is skipped as before. Projects without CI behave as before (TC-029).
 - The specification-and-contract PR check in `factory.sh` (`pr_checks` call near line 335) keeps its stop on any failure: it only needs status 0/1/2, so `pr_checks` keeps that status contract (1 when anything is unsuccessful) and adds the records on stdout; the caller there prints them as before through a small formatting function shared with the real-failure block.
 
+## Log fetch retries and the fetch error (issue #180)
+
+Functional rules: FR-CHECKS-015 to -022. Tiers: bash scripts affected (`core/bin/lib.sh`, `core/bin/factory.sh`); supervisor, prompts, skills, templates, evals, persistence (no new state key; the error is a file under `$LOG_DIR/checks/`), API contract: not affected. Documentation: `docs/OPERATING.md`, `core/docs/WORKFLOW.md`, `CHANGELOG.md`.
+
+### Retry helper (`lib.sh`)
+
+`retry_attempts <fn> [args...]` calls `fn args...` up to `FACTORY_LOG_ATTEMPTS` times (default 4), setting the global `RETRY_ATTEMPT` (1, 2, …) before each call. It stops at the first call that returns 0 and returns 0. After a failed call that is not the last it runs `sleep <pause>`; the pause starts at `FACTORY_LOG_PAUSE` seconds (default 10) and doubles after each use (10, 20, 40: 70 s in all, far under the five-minute bound of FR-CHECKS-016). After the last failed call it returns 1 without pausing. The pauses call the `sleep` command, so tests put a stub first on `PATH` (the `FACTORY_CHECKS_POLL` pattern). The bound is per check: each check starts with the first pause. The helper has no knowledge of `gh`.
+
+### Fetch of one check (`factory.sh`, `check_record`)
+
+For a failed check with a job link, `check_record` calls `retry_attempts fetch_check_log <name> <job> <file>`. `fetch_check_log` runs `gh api repos/$REPO/actions/jobs/<job>/logs`, stdout to `<file>.raw`, stderr to `<file>.err`. Per attempt:
+
+- `gh` exits non-zero: the error is the stderr (the stdout when stderr is empty), the attempt fails.
+- `gh` exits 0: the log is cleaned as today into `<file>`; with no non-blank line the error is `the log was empty` and the attempt fails.
+- The error text is collapsed to one line (`tr` newlines to spaces, runs of blanks squeezed, trimmed) and written to `<file>.err`, replacing the earlier one; on success `<file>.err` is removed.
+- Each failed attempt (including the last) calls `log "log of check <name>: attempt <n> failed: <error>"` (FR-CHECKS-021).
+
+The record format does not change. `classify_check` is unchanged: it receives fetch status 1 after the last failed attempt (an empty log leaves a blank-only file, which it already classifies `unreadable`), so a check is `unreadable` only when the last attempt failed (FR-CHECKS-018). A successful later attempt gives the same file as a first success: the classification, blocking findings and comments contain no trace of the failed attempts (FR-CHECKS-017). A check without a job link is not fetched and not retried (FR-CHECKS-020).
+
+### Stop comment (`checks_unreadable_stop`)
+
+For an `unreadable` record with a link, the line becomes ``- `name`: its log could not be read (<error>). Check: <link>`` where `<error>` is the content of `${file%.log}.err`, or `the log was empty` when that file is missing or blank. The no-link line is unchanged (FR-CHECKS-019, -020). Nothing else in the gate changes: no `blocking.md`, no `checks_returns` change (FR-CHECKS-008, -009).
+
+### Errors, compatibility
+
+A failed fetch still never aborts the run. With `FACTORY_LOG_ATTEMPTS=1` the behaviour is that of before, plus the error in the comment. The worst wait is per failed check 70 s plus the time of each `gh` call.
+
+### Files to change (issue #180)
+
+- `core/bin/lib.sh`: `retry_attempts`.
+- `core/bin/factory.sh`: `check_record`, new `fetch_check_log`, `checks_unreadable_stop`.
+- `docs/OPERATING.md`: section "A check the factory could not read" (FR-CHECKS-022).
+- `core/docs/WORKFLOW.md`: merge stage row.
+- `docs/specifications/pr-checks/functional.md` already carries FR-CHECKS-015 to -022.
+- `changelog.d/<fragment>.md`: a Changes entry (the release builds `CHANGELOG.md` from the fragments, `docs/RELEASING.md`).
+- `tests/checks.test.sh` (extend; the `gh` stub gets per-job scripted answers per attempt, a call count in `$GHLOG`, and a `sleep` stub recording to `$SLEEPLOG`): TC-001 to TC-005, TC-007, TC-010 to TC-024.
+- `tests/retry-attempts.test.sh` (new, unit): TC-006, TC-008, TC-009.
+- `tests/e2e.test.sh`: TC-025 (the `gh` stub gets the same scripted job-log answers).
+- `tests/docs-retry.test.sh` (new, doc): TC-026, TC-027.
+
+Manual follow-ups: none. The pause settings are tunable by environment variables only; no workflow change is needed.
+
+### Technical IDs (issue #180)
+
+- **TS-CHECKS-008** (FR-CHECKS-015, -016, -018): `retry_attempts` and its bounds; unreadable only after the last attempt. TC-001 to TC-003, TC-005 to TC-010, TC-015, TC-022.
+- **TS-CHECKS-009** (FR-CHECKS-017): a later success is indistinguishable from a first one. TC-001, TC-002, TC-004, TC-023, TC-025.
+- **TS-CHECKS-010** (FR-CHECKS-019, -020): the `.err` file and the stop comment line, with the empty-log and no-link cases. TC-011 to TC-014, TC-016 to TC-018, TC-024.
+- **TS-CHECKS-011** (FR-CHECKS-021): one run-log line per failed attempt. TC-002, TC-019 to TC-021, TC-025.
+- **TS-CHECKS-012** (FR-CHECKS-022): documentation. TC-026, TC-027.
+
 ## Refactoring
 
 The failed-check printing loop of `pr_checks` is split into the classification (`lib.sh`) and a `format_checks` helper. Reason: the three new outcomes need the kind before any text is produced. Scope: `pr_checks`, `checks_gate`, the one other caller. Risk: low, covered by TC-001, TC-028 to TC-031 on the unchanged flows.

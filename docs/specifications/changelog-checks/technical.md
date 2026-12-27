@@ -71,7 +71,7 @@ All in `tests/changelog-checks.test.sh` (offline, bash, fixtures in a `mktemp -d
 | TC-004, TC-005, TC-006, TC-007, TC-013 | fixture folders, status 0 and empty output |
 | TC-008 | the guard on the real `tests/` |
 | TC-009 | extract `changelog_section` from `tests/static.test.sh` (awk from its definition line to the closing `}`), source it, run it on copies of `CHANGELOG.md` with sections added on top, apply #76's grep |
-| TC-010, TC-011 | `rsync`-less copy (`cp -R` without `.git`) of the repository, `FACTORY_NESTED_RUN=1 bash tests/run.sh` in the copy |
+| TC-010, TC-011 | copies of the repository, `FACTORY_NESTED_RUN=1 bash tests/run.sh` in each. The two copies of TC-010 run only the test files that name the changelog (placeholders stand for the others) and run side by side, and `tests/test-issues.test.sh` skips its own suite runs there: with every test file, one after the other, they took 40 of the suite's 60 minutes |
 | TC-012 | whole-file search of the real `CHANGELOG.md` |
 | TC-014 | `grep -F` of each literal version in each named file; no `n == 1` outside guard fixtures |
 

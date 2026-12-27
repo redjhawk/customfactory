@@ -19,6 +19,8 @@ check() { local name=$1; shift; if "$@" >/dev/null 2>&1; then ok "$name"; else k
 G() { git -c user.name=t -c user.email=t@t "$@"; }
 # Checks that do not appear count as none at once (no 60-second wait for a CI that this fixture does not have).
 export FACTORY_CHECKS_GRACE=0 FACTORY_CHECKS_POLL=0
+# A failed fetch of a check's log is tried again at once (no real pause between the attempts).
+export FACTORY_LOG_PAUSE=0
 # The factory commits; on a machine without a git identity (CI) it must come from the environment.
 export GIT_AUTHOR_NAME=factory GIT_AUTHOR_EMAIL=factory@example.com GIT_COMMITTER_NAME=factory GIT_COMMITTER_EMAIL=factory@example.com
 
@@ -82,8 +84,15 @@ case "$1 $2" in
     elif [ "$(cat "$GHLOG.mode" 2>/dev/null)" = checks ] && [ ! -e "$GHLOG.checked" ]; then
       touch "$GHLOG.checked"
       echo '[{"name":"lint","bucket":"fail","link":"https://github.com/owner/repo/actions/runs/5/job/77"},{"name":"tests","bucket":"pass","link":""}]'
+    # mode checks-retry: the first call reports a failed ci job, whose first log fetch fails; the next calls pass
+    elif [ "$(cat "$GHLOG.mode" 2>/dev/null)" = checks-retry ] && [ ! -e "$GHLOG.checked" ]; then
+      touch "$GHLOG.checked"
+      echo '[{"name":"ci","bucket":"fail","link":"https://github.com/owner/repo/actions/runs/5/job/78"}]'
     else echo '[{"name":"lint","bucket":"pass","link":""}]'; fi ;;
   "api repos/owner/repo/actions/jobs/77/logs") printf '2026-11-28T10:00:00.0000000Z ##[group]Run lint\n2026-11-28T10:00:01.0000000Z src/cart.txt:1: trailing whitespace\n' ;;
+  "api repos/owner/repo/actions/jobs/78/logs")
+    if [ ! -e "$GHLOG.fetched78" ]; then touch "$GHLOG.fetched78"; echo 'HTTP 502: Bad Gateway' >&2; exit 1; fi
+    printf '2026-11-28T10:00:01.0000000Z FAIL test_cart: expected 1 item, got 0\n' ;;
   "api repos/owner/repo/actions/jobs/"*) job=${2#repos/owner/repo/actions/jobs/}; cat "$GHLOG.sc/log.${job%%/*}" 2>/dev/null || true ;;
   "run rerun") [ ! -d "$GHLOG.sc" ] || touch "$GHLOG.sc/rerun" ;;
   "pr merge"|"pr comment"|"api repos/owner/repo/pulls/12/reviews"|"label create"|"issue edit") cat >/dev/null 2>&1 || true ;;
@@ -216,6 +225,20 @@ check "TC-031 the failed-checks return counter is 1" bash -c "git show '$last10:
 # Every commit of every run, not only the branch heads: a run's branch is gone once it is merged.
 trailing=$(for c in $(git log --all --format=%H -- docs/changes); do git grep -nE '[[:space:]]$' "$c" -- docs/changes || true; done)
 check "no file the factory writes ends a line with whitespace (a project's lint would fail)" test -z "$trailing"
+
+echo "#180 the log of a failed check is fetched again after a transient error"
+echo checks-retry >"$GHLOG.mode"; : >"$GHLOG"; rm -f "$GHLOG.checked" "$GHLOG.fetched78"
+I=$(fresh_issue)
+if FACTORY_LOG_DIR=$WORK/logs$I FACTORY_SECURITY=0 .factory/core/bin/factory run "$I" >"$WORK/run$I.log" 2>&1; then ok "#180 TC-025 the run ends without error"
+else ko "#180 TC-025 the run ends without error"; tail -30 "$WORK/run$I.log"; fi
+rm -f "$GHLOG.mode" "$GHLOG.checked" "$GHLOG.fetched78"
+check "#180 TC-025 the log was fetched a second time" test "$(grep -c '^gh api repos/owner/repo/actions/jobs/78/logs' "$GHLOG")" = 2
+check "#180 TC-025 the change goes back to implementation once" test "$(git log --all --grep="Refs: #$I\$" --format=%s | grep -c 'the checks of #12 fail, back to implementation')" = 1
+check "#180 TC-025 with the log of the second attempt as the blocking finding" bash -c "git log --all -p --format= -- 'docs/changes/*issue-$I-*/blocking.md' | grep -q 'FAIL test_cart: expected 1 item, got 0'"
+check "#180 TC-025 and the change is merged once the checks pass" grep -q '^gh pr merge 12' "$GHLOG"
+check "#180 TC-025 the run's log has one attempt line, for ci, attempt 1, with its error" \
+  test "$(grep -E 'attempt 1([^0-9]|$)' "$WORK/run$I.log" | grep -wF ci | grep -cF 'HTTP 502: Bad Gateway' || true)" = 1
+check "#180 TC-025 and no other" test "$(grep -E 'attempt [0-9]+' "$WORK/run$I.log" | grep -cF 'HTTP 502' || true)" = 1
 
 # state_of <issue>: the run state on the change's branch in the origin
 state_of() { G fetch -q origin; git show "origin/ai-dev/issue-$1:$(git ls-tree -r --name-only "origin/ai-dev/issue-$1" -- docs/changes | grep "issue-$1-.*/state.json")"; }

@@ -59,7 +59,15 @@ Every stop is a comment on the issue that says why, and a label. **Any comment o
 
 ### A check the factory could not read
 
-At the merge stage the factory reads the log of every failed check of the pull request. When it reads it, it decides alone: a failure of the change goes back to implementation, and a check stopped by the AI account's usage limit waits for the reset (`factory:waiting-limit`) and is re-run. When it cannot read it, the stop comment says `its log could not be read` and gives the check's link; only you can tell which case it is.
+At the merge stage the factory reads the log of every failed check of the pull request. When it reads it, it decides alone: a failure of the change goes back to implementation, and a check stopped by the AI account's usage limit waits for the reset (`factory:waiting-limit`) and is re-run. A failed or empty fetch of the log is tried again a few times, with a growing pause (about a minute in all), and the run's log has one line per failed attempt with its error. When the last attempt fails too, the stop comment says `its log could not be read`, gives the fetch error of the last attempt (what GitHub or `gh` answered, on one line, or `the log was empty`) and the check's link; only you can tell which case it is.
+
+The fetch error points at the cause:
+
+- `HTTP 403` (for example `Resource not accessible by personal access token`): the token cannot read Actions logs. Give `FACTORY_TOKEN` the Actions permission (read; write to let the factory re-run checks).
+- `HTTP 5xx` (`502`, `503`, …) or `the log was empty`: GitHub did not serve the log. Re-run the check, or wait and comment.
+- `HTTP 404`: the job or its log is gone (expired, or the run was deleted). Re-run the check.
+
+In every case, re-run the check when needed, then comment as in step 3 below.
 
 1. Open the link, or read the log from a terminal: `gh api repos/<owner>/<repo>/actions/jobs/<job>/logs`, where `<job>` is the number after `/job/` in the link. `gh run view --log` can print nothing for a run that the API still serves.
 2. Decide from the log:
