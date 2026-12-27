@@ -1,3 +1,3 @@
 0b322121b4aed48a0a53924a728007bb7e185543b5276e28b4840c291004b3f4  tests/run.sh
 f9c57097ff31db1c7fc8e3a666c09c72c966affb53385b1418314e6c50b61539  tests/supervisor-focus-waits.test.sh
-6b1d5da874693dcfd02aaefdf56db70403ed043ba0eafa820d844d6d01da278e  tests/supervisor.test.mjs
+34d022d8a82d0340f9991c7a21048a8d6fa2a2b9b513b7263ff67b1f3da3a4a0  tests/supervisor.test.mjs
