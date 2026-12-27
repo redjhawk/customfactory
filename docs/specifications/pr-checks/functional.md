@@ -35,6 +35,8 @@ These apply to the checks of the pull request's head commit, once none of them i
 
 Once no check of the head commit is still running, the factory fetches the log of each failed check that has a job link. When a log fetch attempt fails, the factory writes a line to the run's log naming the check, the attempt number and the fetch error, waits, and tries again, with a longer pause before each new attempt. It makes at least three attempts and stops at the first one that succeeds; the pauses for one check add up to at most five minutes. A check whose later attempt succeeds is classified from that log like any other check, and nothing the owner reads mentions its failed attempts. A failed check without a job link is never fetched.
 
+The project can tune the attempts with two optional settings: `FACTORY_LOG_ATTEMPTS`, the number of attempts (default 4), and `FACTORY_LOG_PAUSE`, the first pause in seconds (default 10, doubled after each attempt). A value the factory cannot use falls back to the default, so a mistyped setting never prevents the fetch. Whatever the settings, the pauses for one check never add up to more than five minutes.
+
 The factory then decides in this order:
 
 1. **Real check failure**: when at least one check is a real check failure, the change returns to implementation as before, and the blocking findings list the real check failures, each with its name, its link and the end of its log. The number of returns to implementation for failed checks counts as before.
@@ -73,6 +75,10 @@ Cases 2, 3 and 4 never return the change to implementation, never write the bloc
 - **FR-CHECKS-020**: A failed check without a job link gets no log fetch attempt; its line in the stop comment states that it has no link, as before.
 - **FR-CHECKS-021**: The run's log has one line for each failed log fetch attempt, naming the check, the attempt number and the fetch error.
 - **FR-CHECKS-022**: `docs/OPERATING.md`, in its section on a check the factory could not read, says that the stop comment gives the fetch error and how to read common ones: a 403 points at the Actions permission of `FACTORY_TOKEN`, a 5xx or an empty log points at GitHub; in each case the owner re-runs the check and comments. The merge stage row of `core/docs/WORKFLOW.md` says that a failed check's log is fetched with retries and that an unreadable one is reported with its fetch error.
+- **FR-CHECKS-023**: When `FACTORY_LOG_PAUSE` is set to a value that is not a whole number of seconds of 0 or more (for example `abc`, `1.5`, `-3`, or empty), the factory behaves exactly as when it is unset: the first pause is 10 seconds. A value of 0 or more is used as the first pause.
+- **FR-CHECKS-024**: When `FACTORY_LOG_ATTEMPTS` is set to a value that is not a whole number (for example `abc`, `2.5`, or empty), the factory behaves exactly as when it is unset: 4 attempts. In no case does a value of `FACTORY_LOG_ATTEMPTS` or `FACTORY_LOG_PAUSE` leave a failed check with a job link without a log fetch attempt.
+- **FR-CHECKS-025**: FR-CHECKS-016 holds for every value of `FACTORY_LOG_ATTEMPTS` and `FACTORY_LOG_PAUSE`: with large values (for example `FACTORY_LOG_PAUSE=60`, or `FACTORY_LOG_ATTEMPTS=50`), the pauses between the attempts for one check still add up to at most 300 seconds.
+- **FR-CHECKS-026**: The upgrade note of this change in `changelog.d/` and the merge stage row of `core/docs/WORKFLOW.md` say that an invalid value of `FACTORY_LOG_ATTEMPTS` or `FACTORY_LOG_PAUSE` falls back to its default and that the pauses for one check never pass five minutes.
 
 ## Acceptance criteria
 
@@ -84,3 +90,5 @@ Cases 2, 3 and 4 never return the change to implementation, never write the bloc
 - Every log fetch attempt returns an empty log: the comment line of that check says the log was empty.
 - A failed check without a job link: no log fetch attempt is made; the comment says the check has no link.
 - A pull request whose failed check's log shows a failing test: the change returns to implementation with that log in the blocking findings, as before.
+- `FACTORY_LOG_ATTEMPTS=abc` or `FACTORY_LOG_PAUSE=abc`, and every log fetch attempt fails with `HTTP 502`: the run's log has four failed-attempt lines with `HTTP 502` (the pauses those of the defaults), and the stop comment gives `HTTP 502`, never "the log was empty".
+- `FACTORY_LOG_PAUSE=60` and every log fetch attempt fails: the pauses for the check add up to at most 300 seconds.
