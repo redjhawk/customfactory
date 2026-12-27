@@ -10,3 +10,8 @@ Part of #180. From review finding R1-01 on #241 (`docs/changes/2026-12-26-2314-i
 
 ## Comments by trusted authors
 
+### redjhawk at 2026-12-27T22:05:17Z
+
+1. **a**: allow 1 and 2 (a project may opt out of retries on purpose); treat 0 and negative values as invalid, so they fall back to the default 4. FR-CHECKS-015 then applies to the default only.
+2. **b**: shorten that pause to what is left of the 300 s, make that attempt, then stop pausing and trying once the budget is used up.
+
