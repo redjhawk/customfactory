@@ -64,7 +64,7 @@ const SUPERVISOR_RE = /<!-- factory-supervisor (\{.*?\}) -->/;
 const RETRIED = new Set(['error', 'crash', 'merge-failed', 'not-started']);
 // Stops repaired at once: relaunching them unchanged would stop again the same way.
 export const REPAIRED = new Set(['gate', 'blocked-env']);
-// Open issues with one of these labels, or with a factory:* label (it has been in the factory), are not launched.
+// Open issues with one of these labels, or with a stage label (it has been in the factory) or factory:tickets (it is split), are not launched.
 // type:request is the owner's request, a parent: the factory develops its use cases (its sub-issues), not it.
 export const REQUEST_LABEL = 'type:request';
 // type:ai-request is a request the factory opened for its own work (a base bug, a follow-up of no open request): the
@@ -313,8 +313,8 @@ export function freeSlots(decisions, maxActive) {
 }
 
 /**
- * Open issues the supervisor may launch: by a trusted author, never in the factory (no `factory:*` label: that prefix
- * is the factory's), not excluded by a label, and carrying the required label when there is one.
+ * Open issues the supervisor may launch: by a trusted author, never in the factory (no stage label; the owner's
+ * factory:small does not count, factory:tickets waits to be split), not excluded by a label, and carrying the required label when there is one.
  * Returns { candidates, skipped: [{number, why}] }; issues by untrusted authors, issues in the factory, requests and
  * the other excluding labels are not even listed; an issue set aside with factory-hold is.
  */
@@ -323,7 +323,7 @@ export function launchCandidates(issues, trusted, rules = queueRules()) {
   const skipped = [];
   for (const i of issues) {
     if (!trusted.includes(i.author)) continue;
-    if (i.labels.some((l) => (EXCLUDED_LABELS.includes(l) && l !== HOLD_LABEL) || l.startsWith('factory:'))) continue;
+    if (i.labels.some((l) => (EXCLUDED_LABELS.includes(l) && l !== HOLD_LABEL) || isStageLabel(l) || l === TICKETS_LABEL)) continue;
     if (i.labels.includes(HOLD_LABEL)) { skipped.push({ number: i.number, why: WHY.hold }); continue; }
     const skip = i.labels.find((l) => rules.skip.includes(l));
     if (skip) { skipped.push({ number: i.number, why: `label ${skip}` }); continue; }
@@ -772,9 +772,9 @@ function giveUp(repo, issue, d) {
   gh(['issue', 'comment', String(issue), '-R', repo, '--body-file', '-'],
     `${FACTORY_MARKER}\n<!-- factory-supervisor ${JSON.stringify(meta)} -->\n` +
     `The supervisor stops retrying: ${d.why}. Look at the last stop above and answer in a comment to resume the factory.${runLink()}\n`);
-  // One factory:* label at a time, as set_stage_label in lib.sh does.
+  // One stage label at a time, as set_stage_label in lib.sh does; the owner's factory:small stays.
   gh(['label', 'create', 'factory:needs-human', '--color', 'BFD4F2', '--force', '-R', repo]);
-  const old = d.labels.filter((l) => l.startsWith('factory:') && l !== 'factory:needs-human');
+  const old = d.labels.filter((l) => isStageLabel(l) && l !== 'factory:needs-human');
   gh(['issue', 'edit', String(issue), '-R', repo, '--add-label', 'factory:needs-human', ...old.flatMap((l) => ['--remove-label', l])]);
 }
 
