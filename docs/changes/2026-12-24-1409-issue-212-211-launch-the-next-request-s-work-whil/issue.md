@@ -66,3 +66,7 @@ Continue. The answers above stand: A, the existing focus order.
 
 The factory is now v1.6.0. Merge `main` again and continue; the answers above stand: A, the existing focus order.
 
+### redjhawk at 2026-12-27T22:02:47Z
+
+`main` is merged into the branch by hand: both sides had only added tests to `tests/supervisor.test.mjs`, all are kept and the lock is recomputed. Continue with the implementation; the answers above stand: A, the existing focus order.
+
