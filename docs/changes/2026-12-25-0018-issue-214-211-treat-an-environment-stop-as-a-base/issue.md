@@ -44,3 +44,7 @@ The factory checks the base branch only when the developer's `blocked.md` says `
 
 ## Comments by trusted authors
 
+### redjhawk at 2026-12-27T21:59:27Z
+
+The factory is now v1.6.0, which updates a ready branch from `main` before merging it. Continue with the merge.
+
