@@ -126,10 +126,15 @@ jobs:
           if pr=$(gh pr list --head "$branch" --state open --json number -q '.[0].number') && [ -n "$pr" ]; then
             gh pr edit "$pr" --body-file "$RUNNER_TEMP/summary.md"
           else
-            gh pr create --base "$BASE" --head "$branch" --title "Update the agent factory to $TAG" --label factory-update --body-file "$RUNNER_TEMP/summary.md"
-            pr=$(gh pr list --head "$branch" --state open --json number -q '.[0].number')
+            pr=$(gh pr create --base "$BASE" --head "$branch" --title "Update the agent factory to $TAG" --label factory-update --body-file "$RUNNER_TEMP/summary.md" | grep -oE '[0-9]+$' || true)
+            [ -n "$pr" ] || pr=$(gh pr list --head "$branch" --state open --json number -q '.[0].number')
           fi
           # Close the factory-only outdated pull requests and their open notices, each after one comment. Branches stay.
+          # The comment names the new pull request and notice: without both numbers, nothing is closed.
+          if [ ${#close_prs[@]} -gt 0 ] && { [ -z "$pr" ] || [ -z "$issue" ]; }; then
+            echo "::warning::outdated update pull requests left open: the new pull request or notice number is unknown"
+            close_prs=()
+          fi
           for entry in ${close_prs[@]+"${close_prs[@]}"}; do
             read -r n old <<<"$entry"
             msg="Superseded by the update to $TAG: #$pr, #$issue"
