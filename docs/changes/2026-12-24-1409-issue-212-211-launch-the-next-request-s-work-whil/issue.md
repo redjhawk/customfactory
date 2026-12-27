@@ -54,3 +54,11 @@ Today the request in focus keeps the focus until it has no issue left in the fac
 
 **A.** The existing focus order decides (priority, then owner before AI request, then lowest number). The request that waited takes the focus back only when it ranks first anyway; at the same rank the lowest number wins as today. Nothing is remembered between passes. Rule 4 and the third visible behaviour should say this instead of "the request that waited always goes first".
 
+### redjhawk at 2026-12-25T18:40:58Z
+
+1. **A**, the existing focus order: priority, then owner before AI request, then lowest number. Nothing is remembered between passes.
+
+### redjhawk at 2026-12-27T21:57:42Z
+
+Continue. The answers above stand: A, the existing focus order.
+
