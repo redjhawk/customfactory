@@ -2,6 +2,9 @@
 
 - **Real check failure**: a failed CI check of the pull request whose log is readable and matches no account-limit pattern; the only check result that returns a change to implementation. Avoid: genuine failure, true failure.
 - **Usage-limited check**: a failed CI check whose log matches an account-limit pattern (`core/limits.tsv`, `FACTORY_LIMIT_PATTERN`). Avoid: rate-limited check, quota failure.
+- **Check with an unreadable log**: a failed CI check that is not usage-limited and has no job link, or whose every log fetch attempt failed; it stops the run for the owner (reason `checks`). Avoid: unreadable check failure, missing-log check.
+- **Log fetch attempt**: one request for the log of a failed CI check with a job link; it fails on an error or a log with no non-blank line, and is retried a bounded number of times. Avoid: log download, try, retry (for the first attempt).
+- **Fetch error**: GitHub's or `gh`'s answer to a failed log fetch attempt, trimmed to one line, or "the log was empty"; shown in the stop comment for the last attempt. Avoid: download error, log error.
 - **Progress comment**: the one comment the factory keeps, and edits, on an issue to list the stages of its change with their states and links to their stage groups; distinct from the stop comment. Avoid: status comment, tracking comment, progress report.
 - **Growing record**: a file or collection that gains entries over time and keeps the old ones (a changelog, a history, a log), so its newest entry changes. Avoid: growing file, append log, latest-entry file.
 - **Changelog check**: an offline test in `tests/` that reads this repository's `CHANGELOG.md` to check a change's entry; it reads the section of a version it names, never the topmost section by position (a topmost-section read). Avoid: release check (that is the version/changelog agreement check), changelog test, latest-entry check.
