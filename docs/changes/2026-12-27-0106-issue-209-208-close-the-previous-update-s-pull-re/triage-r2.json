@@ -1,0 +1,22 @@
+[
+  {
+    "id": "R2-01",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Confirmed at templates/github/workflows/factory-update.yml:129: on main `gh pr create` ran as a plain command under `bash -e`, so a failed create made the step fail. Now `gh pr create ... | grep -oE '[0-9]+$' || true` always succeeds (no pipefail), so a failed create ends the step green with `pr=` and no error. The technical spec (step 4) changed only where the number comes from, not error handling, so this is a regression the change introduced.",
+    "followup": "none"
+  },
+  {
+    "id": "R2-02",
+    "blocking": false,
+    "reason": "Confirmed: docs/specifications/update-supersede/technical.md lines 28 and 29 both say 'For each `close_prs` entry `(n, oldtag)`:'. It is a cosmetic duplicate in a specification. The meaning is unchanged, and code stages cannot edit docs/specifications/.",
+    "followup": "note",
+    "todo": "**Problem:** `docs/specifications/update-supersede/technical.md:28-29` repeats the line 'For each `close_prs` entry `(n, oldtag)`:'.\n\n**Suggested work:** delete one of the two lines."
+  },
+  {
+    "id": "R2-03",
+    "blocking": false,
+    "reason": "Duplicate of R2-02: same duplicated line in technical.md:28-29.",
+    "followup": "none"
+  }
+]
