@@ -1,0 +1,30 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": false,
+    "reason": "True: requestFocus (core/bin/supervisor.mjs:507) is called only from tests/supervisor.test.mjs, while planQueue calls chooseFocus and holdOthers directly (line 436-437). The technical specification asks for exactly this split, and both paths combine the same two functions, so the tests still exercise the production logic. Nothing breaks.",
+    "followup": "note",
+    "todo": "**Problem:** `requestFocus` (`core/bin/supervisor.mjs:507`) is exported only for tests; `planQueue` (`core/bin/supervisor.mjs:436-437`) wires `chooseFocus` and `holdOthers` itself, so the two places repeat the same wiring.\n\n**Suggested work:** have `planQueue` build on one shared helper that returns `{ ready, held, focus, waitingRequests }`, with `requestFocus` as a thin view of it. Or test through `planQueue` and drop the wrapper, and update the technical specifications that name `requestFocus`."
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "The `waits:` line in the planQueue doc comment (core/bin/supervisor.mjs:420) is correct and comes before Returns. It is placed a little awkwardly between the description and Returns, but this is style only.",
+    "followup": "note",
+    "todo": "**Problem:** in the `planQueue` doc comment (`core/bin/supervisor.mjs:420`), the `waits:` line reads like a stray note.\n\n**Suggested work:** fold it into the description sentence (e.g. \"waits: the issues in the factory that wait for a person (waitsForPerson), passed to the focus choice\"), keeping Returns last."
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "True: the try in main() (core/bin/supervisor.mjs:1120-1131) also wraps decide(), so a bug in decide() is reported as 'state unreadable: <message>' and the issue counts as busy. The message still carries the error's first line, and the fallback is safe (the issue keeps its place and its request keeps the focus), so no wrong write or lost data follows. The comment sits above `let decisions`, far from the catch it describes.",
+    "followup": "note",
+    "todo": "**Problem:** in `main()` (`core/bin/supervisor.mjs:1119-1131`), the try/catch covers `decide()` as well as the GitHub reads, so a logic error is labelled `state unreadable`. The explanatory comment sits away from the catch.\n\n**Suggested work:** narrow the try to `comments`, the `issue view` of the waited-for issue and `relevantRuns`, then call `decide` outside it. Or reword the `why` to something like `state could not be decided`. Move the comment next to the catch."
+  },
+  {
+    "id": "R1-04",
+    "blocking": false,
+    "reason": "chooseFocus (core/bin/supervisor.mjs:517) takes 7 positional parameters, shared with requestFocus. The calls are correct, so this is a readability nit only.",
+    "followup": "note",
+    "todo": "**Problem:** `chooseFocus` and `requestFocus` (`core/bin/supervisor.mjs:507-517`) take 7 positional parameters (candidates, inFactory, requestOf, rankOfRequest, isAi, isBaseBug, waits).\n\n**Suggested work:** pass one options object, like `planQueue` does, if these functions are touched again."
+  }
+]
