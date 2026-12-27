@@ -46,7 +46,7 @@ The step stays one script, in this order, so the new numbers exist when comments
 |---|---|
 | `templates/github/workflows/factory-update.yml` | Design 2, 3, 5 in the Update step; header comment sentence |
 | `core/docs/UPDATING.md` | section *Update through a pull request*: one paragraph (FR-010) |
-| `changelog.d/209.md` | `Step: patch`, `### Changes`, the sentence of FR-010 (check with `tools/release.sh check`) |
+| `changelog.d/209.md` | `Step: minor` (new workflow behaviour a project sees), `### Changes`, the sentence of FR-010 (check with `tools/release.sh check`) |
 | `tests/update-supersede.test.sh` | new: all `TC-` of this change |
 
 Manual follow-up: none.
