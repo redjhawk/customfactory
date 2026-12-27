@@ -446,6 +446,10 @@ classify_check() {
   echo unreadable
 }
 
+# retry_attempts <fn> [args...]: calls `fn args...` until it succeeds, up to FACTORY_LOG_ATTEMPTS times, with a growing
+# pause between the attempts (FR-CHECKS-015, -016). Not implemented yet.
+retry_attempts() { return 1; }
+
 # check_resets_at <log file>...: the reset time of the first usage-limit message that states one, or nothing.
 check_resets_at() {
   local file line when
