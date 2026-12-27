@@ -3,7 +3,7 @@
 # Offline: a bare repository is the origin; the stub agent writes what each stage asks for.
 set -euo pipefail
 # The tests build their own repositories: a FACTORY_HOME exported by a factory run (its own config.sh) must not leak into them.
-unset -v FACTORY_HOME
+unset -v FACTORY_HOME FACTORY_LABEL FACTORY_EVENT FACTORY_LOG_ATTEMPTS
 # The runner of the tests may be GitHub Actions itself: its job summary is not this fixture's.
 unset -v GITHUB_STEP_SUMMARY
 
@@ -239,6 +239,24 @@ check "#180 TC-025 and the change is merged once the checks pass" grep -q '^gh p
 check "#180 TC-025 the run's log has one attempt line, for ci, attempt 1, with its error" \
   test "$(grep -E 'attempt 1([^0-9]|$)' "$WORK/run$I.log" | grep -wF ci | grep -cF 'HTTP 502: Bad Gateway' || true)" = 1
 check "#180 TC-025 and no other" test "$(grep -E 'attempt [0-9]+' "$WORK/run$I.log" | grep -cF 'HTTP 502' || true)" = 1
+
+echo "#242 invalid log retry settings fall back to their defaults in a whole run"
+echo checks-retry >"$GHLOG.mode"; : >"$GHLOG"; rm -f "$GHLOG.checked" "$GHLOG.fetched78"
+# A `sleep` stub on this run's PATH only records each pause in $WORK/sleeps242 without waiting (the default is 10 s).
+mkdir -p "$WORK/bin242"; : >"$WORK/sleeps242"
+printf '#!/bin/sh\necho "$1" >>"%s"\nexit 0\n' "$WORK/sleeps242" >"$WORK/bin242/sleep"; chmod +x "$WORK/bin242/sleep"
+I=$(fresh_issue)
+if PATH="$WORK/bin242:$PATH" FACTORY_LOG_ATTEMPTS=abc FACTORY_LOG_PAUSE=abc FACTORY_LOG_DIR=$WORK/logs$I FACTORY_SECURITY=0 \
+  .factory/core/bin/factory run "$I" >"$WORK/run$I.log" 2>&1; then ok "TC-127 the run ends without error"
+else ko "TC-127 the run ends without error"; tail -30 "$WORK/run$I.log"; fi
+rm -f "$GHLOG.mode" "$GHLOG.checked" "$GHLOG.fetched78"
+check "TC-127 the log was fetched a second time" test "$(grep -c '^gh api repos/owner/repo/actions/jobs/78/logs' "$GHLOG")" = 2
+check "TC-127 after the default first pause of 10 seconds" grep -qx 10 "$WORK/sleeps242"
+check "TC-127 the change goes back to implementation once" test "$(git log --all --grep="Refs: #$I\$" --format=%s | grep -c 'the checks of #12 fail, back to implementation')" = 1
+check "TC-127 with the log of the second attempt as the blocking finding" bash -c "git log --all -p --format= -- 'docs/changes/*issue-$I-*/blocking.md' | grep -q 'FAIL test_cart: expected 1 item, got 0'"
+check "TC-127 and the change is merged once the checks pass" grep -q '^gh pr merge 12' "$GHLOG"
+check "TC-127 the run's log has one attempt line, with HTTP 502" test "$(grep -E 'attempt [0-9]+' "$WORK/run$I.log" | grep -cF 'HTTP 502' || true)" = 1
+check "TC-127 no comment says the log was empty" nope grep -qF 'the log was empty' "$GHLOG"
 
 # state_of <issue>: the run state on the change's branch in the origin
 state_of() { G fetch -q origin; git show "origin/ai-dev/issue-$1:$(git ls-tree -r --name-only "origin/ai-dev/issue-$1" -- docs/changes | grep "issue-$1-.*/state.json")"; }

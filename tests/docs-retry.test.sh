@@ -30,5 +30,43 @@ check "TC-027 the row exists" test -n "$ROW"
 check "TC-027 a failed check's log is fetched with retries" has "$ROW" 'retr(y|ies|ied)'
 check "TC-027 an unreadable one is reported with the fetch error" has "$ROW" 'fetch[a-z]* error|error of (the|its) (log )?fetch'
 
+# ---- #242: validated and bounded settings (FR-CHECKS-026) ----
+# The upgrade note: every changelog bullet (a "- " line with its continuation lines) that names FACTORY_LOG_ATTEMPTS or
+# FACTORY_LOG_PAUSE, read from CHANGELOG.md and the pending fragments together, so the check holds after the release.
+NOTE=$(cat "$ROOT/CHANGELOG.md" "$ROOT"/changelog.d/*.md | awk '
+  function flush() { if (b ~ /FACTORY_LOG_(ATTEMPTS|PAUSE)/) print b; b = "" }
+  /^- / { flush(); b = $0; next }
+  /^[[:space:]]*$/ || /^#/ { flush(); next }
+  b != "" { b = b " " $0 }
+  END { flush() }')
+# The four statements, each checked on its own (in the note, then in the merge stage row).
+FALLBACK='fall(s|ing)? back|(its|the) default'
+NEGATIVE='negative'
+# 0 named next to the negative numbers, in the same sentence
+ZERO='(\b0\b|zero)[^.|]{0,60}negative|negative[^.|]{0,60}(\b0\b|zero)'
+ONE_OR_TWO='(1|one) or (2|two)'
+CAP='five minutes|5 minutes|300 s'
+SHORTENED='shorten'
+NO_ATTEMPT_AFTER='no (further |more |other )?attempt|no (further |more )?retr|no attempt follows|(attempt|retry) after it'
+
+echo "the upgrade note of #242 in the changelog"
+check "TC-129 a bullet names FACTORY_LOG_ATTEMPTS or FACTORY_LOG_PAUSE" test -n "$NOTE"
+check "TC-129 an invalid value falls back to its default" has "$NOTE" "$FALLBACK"
+check "TC-129 negative attempts count as invalid" has "$NOTE" "$NEGATIVE"
+check "TC-129 so do 0 attempts" has "$NOTE" "$ZERO"
+check "TC-129 1 or 2 attempts are allowed" has "$NOTE" "$ONE_OR_TWO"
+check "TC-129 the pauses for one check never pass five minutes" has "$NOTE" "$CAP"
+check "TC-129 the last pause is shortened to what is left" has "$NOTE" "$SHORTENED"
+check "TC-129 and no attempt follows it" has "$NOTE" "$NO_ATTEMPT_AFTER"
+
+echo "core/docs/WORKFLOW.md, the merge stage row (#242)"
+check "TC-130 an invalid value falls back to its default" has "$ROW" "$FALLBACK"
+check "TC-130 negative attempts count as invalid" has "$ROW" "$NEGATIVE"
+check "TC-130 so do 0 attempts" has "$ROW" "$ZERO"
+check "TC-130 1 or 2 attempts are allowed" has "$ROW" "$ONE_OR_TWO"
+check "TC-130 the pauses for one check never pass five minutes" has "$ROW" "$CAP"
+check "TC-130 the last pause is shortened to what is left" has "$ROW" "$SHORTENED"
+check "TC-130 and no attempt follows it" has "$ROW" "$NO_ATTEMPT_AFTER"
+
 printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
 [ "$FAILS" -eq 0 ]

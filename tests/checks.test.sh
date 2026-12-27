@@ -5,7 +5,9 @@
 # that serves checks, job logs and re-runs from a scenario folder. Offline: no GitHub, no Claude.
 set -euo pipefail
 # The tests build their own repositories: a FACTORY_HOME exported by a factory run (its own config.sh) must not leak into them.
-unset -v FACTORY_HOME
+unset -v FACTORY_HOME FACTORY_LABEL FACTORY_EVENT
+# The log fetch retries run with their defaults unless a scenario sets them.
+unset -v FACTORY_LOG_ATTEMPTS FACTORY_LOG_PAUSE
 
 ROOT=$(cd -- "$(dirname -- "$0")/.." && pwd)
 WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
@@ -720,6 +722,122 @@ check "#180 TC-024 the first run stops for the owner" labelled "$I" needs-input
 serve 1 "$(chk deploy pass "$(L 824 8242)")"; fresh_log; run_factory "$I"
 check "#180 TC-024 the new run reads the checks again" grep -q '^gh pr checks' "$GHLOG"
 check "#180 TC-024 and the merge continues" merged
+
+# ---- validated and bounded log retry settings (#242) ----
+# sleeps: the non-zero pauses of the run on one line, in order ("60 120 120")
+sleeps() { if [ -s "$SLEEPLOG" ]; then paste -sd' ' "$SLEEPLOG"; fi; }
+sleep_count() { if [ -s "$SLEEPLOG" ]; then grep -c . "$SLEEPLOG"; else echo 0; fi; }
+
+echo "#242 invalid settings still fetch the log"
+I=$(fresh_issue); start "$I"
+answers 2421 'err:HTTP 502: Bad Gateway' "$FAIL_LOG"
+serve 1 "$(chk ci fail "$(L 242 2421)")"
+run_factory "$I" FACTORY_LOG_ATTEMPTS=abc FACTORY_LOG_PAUSE=abc
+check "TC-105 the log is fetched exactly twice" test "$(fetches 2421)" = 2
+check "TC-105 the change returns to implementation" back_to_impl "$I"
+check "TC-105 the findings name the check" blocking_has "$I" '### ci'
+check "TC-105 with its link" blocking_has "$I" "$(L 242 2421)"
+check "TC-105 and the log of the later attempt" blocking_has "$I" 'FAIL test_login: expected 200, got 500'
+check "TC-105 no comment says the log was empty" nope grep -qF 'the log was empty' "$GHLOG"
+
+for v in 0 -2 ''; do
+  echo "#242 FACTORY_LOG_ATTEMPTS='$v' and a log readable at once"
+  I=$(fresh_issue); start "$I"
+  answers 2422 "$FAIL_LOG"
+  serve 1 "$(chk ci fail "$(L 242 2422)")"
+  run_factory "$I" FACTORY_LOG_ATTEMPTS="$v"
+  check "TC-106 FACTORY_LOG_ATTEMPTS='$v': the log is fetched once" test "$(fetches 2422)" = 1
+  check "TC-106 FACTORY_LOG_ATTEMPTS='$v': without a pause" no_pause
+  check "TC-106 FACTORY_LOG_ATTEMPTS='$v': the findings hold the log" blocking_has "$I" 'FAIL test_login: expected 200, got 500'
+done
+
+echo "#242 FACTORY_LOG_ATTEMPTS=0 and a fetch that always fails"
+I=$(fresh_issue); start "$I"
+answers 2423 'err:HTTP 502: Bad Gateway'
+serve 1 "$(chk deploy fail "$(L 243 2423)")"
+run_factory "$I" FACTORY_LOG_ATTEMPTS=0
+check "TC-107 the log is fetched 4 times" test "$(fetches 2423)" = 4
+check "TC-107 the line of the check gives its link" line_has deploy "$(L 243 2423)"
+check "TC-107 and the fetch error" line_has deploy 'HTTP 502'
+check "TC-107 not that the log was empty" nope line_has deploy 'the log was empty'
+
+echo "#242 FACTORY_LOG_PAUSE=60 and a fetch that always fails"
+I=$(fresh_issue); start "$I"
+answers 2424 'err:HTTP 502: Bad Gateway'
+serve 1 "$(chk deploy fail "$(L 243 2424)")"
+run_factory "$I" FACTORY_LOG_PAUSE=60
+check "TC-116 the log is fetched 4 times" test "$(fetches 2424)" = 4
+check "TC-116 after the pauses 60 120 120" test "$(sleeps)" = "60 120 120"
+check "TC-116 the run stops for the owner" labelled "$I" needs-input
+check "TC-116 the line of the check gives the last error" line_has deploy 'HTTP 502'
+check "TC-119 the run's log has exactly 4 attempt lines for the check" test "$(attempt_count "$I" deploy)" = 4
+for k in 1 2 3 4; do check "TC-119 attempt line $k is numbered $k" attempt_line_is "$I" deploy "$k" 'HTTP 502'; done
+
+echo "#242 FACTORY_LOG_ATTEMPTS=50 and a fetch that always fails"
+I=$(fresh_issue); start "$I"
+answers 2425 'err:HTTP 502: Bad Gateway'
+serve 1 "$(chk deploy fail "$(L 243 2425)")"
+run_factory "$I" FACTORY_LOG_PAUSE=10 FACTORY_LOG_ATTEMPTS=50
+check "TC-117 the log is fetched 6 times" test "$(fetches 2425)" = 6
+check "TC-117 after the pauses 10 20 40 80 150" test "$(sleeps)" = "10 20 40 80 150"
+
+echo "#242 the 300 seconds restart for each check"
+I=$(fresh_issue); start "$I"
+answers 2426 'err:HTTP 502: Bad Gateway'; answers 2427 'err:HTTP 502: Bad Gateway'
+serve 1 "$(chk a fail "$(L 244 2426)")" "$(chk b fail "$(L 245 2427)")"
+run_factory "$I" FACTORY_LOG_PAUSE=60
+check "TC-118 the pauses of the first check add up to 300" test "$(pauses_of 2426)" = 300
+check "TC-118 the pauses of the second check add up to 300" test "$(pauses_of 2427)" = 300
+check "TC-118 the first check is fetched 4 times" test "$(fetches 2426)" = 4
+check "TC-118 the second check is fetched 4 times" test "$(fetches 2427)" = 4
+
+echo "#242 FACTORY_LOG_ATTEMPTS=1 and a fetch that fails"
+I=$(fresh_issue); start "$I"
+answers 2428 'err:HTTP 502: Bad Gateway' 'err:HTTP 403: Resource not accessible by personal access token'
+serve 1 "$(chk deploy fail "$(L 243 2428)")"
+run_factory "$I" FACTORY_LOG_ATTEMPTS=1
+check "TC-122 the log is fetched once" test "$(fetches 2428)" = 1
+check "TC-122 without a pause" no_pause
+check "TC-122 the run stops for the owner" labelled "$I" needs-input
+check "TC-122 the line of the check gives its link" line_has deploy "$(L 243 2428)"
+check "TC-122 and the error of the only attempt" line_has deploy 'HTTP 502'
+
+echo "#242 FACTORY_LOG_ATTEMPTS=2 and fetches that fail"
+I=$(fresh_issue); start "$I"
+answers 2429 'err:HTTP 502: Bad Gateway' 'err:HTTP 503: Service Unavailable' 'err:HTTP 504: Gateway Timeout'
+serve 1 "$(chk deploy fail "$(L 243 2429)")"
+run_factory "$I" FACTORY_LOG_ATTEMPTS=2
+check "TC-123 the log is fetched twice" test "$(fetches 2429)" = 2
+check "TC-123 with one pause" test "$(sleep_count)" = 1
+check "TC-123 the line of the check gives the last error" line_has deploy 'HTTP 503'
+check "TC-123 not the first one" nope line_has deploy 'HTTP 502'
+check "TC-123 nor one never fetched" nope line_has deploy 'HTTP 504'
+check "TC-123 the run's log has 2 attempt lines" test "$(attempt_count "$I" deploy)" = 2
+
+echo "#242 FACTORY_LOG_ATTEMPTS=1 and a readable log"
+I=$(fresh_issue); start "$I"
+answers 2430 "$FAIL_LOG"
+serve 1 "$(chk ci fail "$(L 246 2430)")"
+run_factory "$I" FACTORY_LOG_ATTEMPTS=1
+check "TC-124 the log is fetched once" test "$(fetches 2430)" = 1
+check "TC-124 the change returns to implementation" back_to_impl "$I"
+check "TC-124 with the log in the findings" blocking_has "$I" 'FAIL test_login: expected 200, got 500'
+
+echo "#242 FACTORY_LOG_ATTEMPTS=1 and a blank log"
+I=$(fresh_issue); start "$I"
+answers 2431 blank
+serve 1 "$(chk e2e fail "$(L 247 2431)")"
+run_factory "$I" FACTORY_LOG_ATTEMPTS=1
+check "TC-125 the log is fetched once" test "$(fetches 2431)" = 1
+check "TC-125 the line of the check gives its link" line_has e2e "$(L 247 2431)"
+check "TC-125 and says the log was empty" line_has e2e 'the log was empty'
+
+echo "#242 FACTORY_LOG_ATTEMPTS=1 and a check without a link"
+I=$(fresh_issue); start "$I"
+serve 1 "$(chk legacy fail "")"
+run_factory "$I" FACTORY_LOG_ATTEMPTS=1
+check "TC-126 no log is fetched" no_fetch
+check "TC-126 the line names the check and says it has no link" line_has legacy 'no link'
 
 printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
 [ "$FAILS" -eq 0 ]
