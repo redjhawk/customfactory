@@ -60,6 +60,8 @@ FACTORY_SENSITIVE_PATTERN='^(deploy/|infra/|Dockerfile$)'
 # FACTORY_TICKETS_MAX=12          # factory tickets: the most use cases one request is split into
 # FACTORY_TICKETS_MAX_TURNS=60    # factory tickets: the agent's turn limit
 
+FACTORY_CHECKS_TIMEOUT=90           # minutes to wait for a pull request's checks: the offline suite takes 20 to 30 here
+
 # ---- commands (bash functions) ----
 
 # Install dependencies (CI, and the base-branch check in a fresh worktree).
