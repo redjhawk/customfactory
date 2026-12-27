@@ -259,6 +259,14 @@ test('only issues of trusted authors that never were in the factory and are not 
   assert.deepEqual(launchCandidates(issues, ['owner']).candidates.map((i) => i.number), [1, 3, 9, 11, 12], 'a request is a parent: its use cases are developed');
 });
 
+test('an issue labelled factory:small is launched; with a stage label or factory:tickets it is not', () => {
+  const issues = [issue(1, { labels: ['factory:small'] }), issue(2, { labels: ['factory:small', 'factory:needs-human'] }),
+    issue(3, { labels: ['factory:small', 'factory:done'] }), issue(4, { labels: ['factory:tickets'] }), issue(5, { labels: ['factory:small', HOLD_LABEL] })];
+  const listed = launchCandidates(issues, ['owner'], queueRules({}));
+  assert.deepEqual(listed.candidates.map((i) => i.number), [1]);
+  assert.deepEqual(listed.skipped, [{ number: 5, why: 'label factory-hold' }]);
+});
+
 test('issues triaged for a human or not ready are not launched, and say why', () => {
   const issues = [issue(1, { labels: ['ready-for-agent'] }), issue(2, { labels: ['ready-for-human'] }), issue(3, { labels: ['needs-info'] }),
     issue(4, { labels: ['needs-triage'] }), issue(5), issue(6, { labels: ['blocked-upstream'] })];
