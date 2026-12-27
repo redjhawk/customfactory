@@ -62,3 +62,7 @@ Today the request in focus keeps the focus until it has no issue left in the fac
 
 Continue. The answers above stand: A, the existing focus order.
 
+### redjhawk at 2026-12-27T21:59:25Z
+
+The factory is now v1.6.0. Merge `main` again and continue; the answers above stand: A, the existing focus order.
+
