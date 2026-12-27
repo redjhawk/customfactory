@@ -40,11 +40,11 @@ In `main()`, the per-issue read of comments/runs/blocker state is wrapped: on a 
 - `focus` = `first(started)` if not empty, else `first(waiting)` (requests of candidates), else `null`: the same order key `(rank, owner before AI, number)` for the choice (FR-FOCUSWAIT-001, 004). Nothing is remembered: the result depends only on the arguments.
 - `waitingRequests`: for each request in `ranked(inFactory)` that is not in `started`, `{ request, issues }` with its open issues in the factory (`ranked`-consistent: the issues whose `requestOf` is the request and that are not base bugs), highest number first, listed once; sorted by request number.
 - `ready`/`held` as today; the held reason `request #F comes first (this is #R's)` names the actual focus (FR-FOCUSWAIT-003).
-- Returns `{ ready, held, focus, waitingRequests }`.
+- Returns `{ ready, held, focus }`, the shape existing callers and tests compare exactly. The choice is the internal `chooseFocus(...)` (same arguments, returns `{ focus, waitingRequests }`), and the split into ready and held is the internal `holdOthers(candidates, focus, requestOf, isBaseBug)`; `requestFocus` combines them.
 
 ### `planQueue({ …, waits })`
 
-Passes `waits` to `requestFocus` and returns `waitingRequests` and `focus`. With `byRequest` false it returns `waitingRequests: []` and `focus: null`, so there is no `waits for the owner` line and no change of order (FR-FOCUSWAIT-007).
+Calls `chooseFocus` with `waits`, then `holdOthers`, and returns `waitingRequests` and `focus`. With `byRequest` false it returns `waitingRequests: []` and `focus: null`, so there is no `waits for the owner` line and no change of order (FR-FOCUSWAIT-007).
 
 ### `waitLines(waitingRequests, focus)` (new, exported)
 
