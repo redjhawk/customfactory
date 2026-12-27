@@ -1,0 +1,33 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": false,
+    "reason": "With the defaults (4 attempts, 10/20/40 s = 70 s) retry_attempts in core/bin/lib.sh:452 meets FR-CHECKS-015 and -016. The technical specification defines both knobs and documents FACTORY_LOG_ATTEMPTS=1 as an operator's choice, like the other unvalidated FACTORY_* settings. Still, a non-numeric value makes the `-lt` test fail, so no fetch is tried and the comment wrongly says 'the log was empty'. A large value can also break the five-minute bound.",
+    "followup": "issue",
+    "consequence": "A project that sets FACTORY_LOG_ATTEMPTS or FACTORY_LOG_PAUSE to a non-integer never fetches failed checks' logs and gets a stop comment saying 'the log was empty'. Large values make one run wait far beyond the five minutes of FR-CHECKS-016.",
+    "kind": "improvement",
+    "title": "Validate and bound FACTORY_LOG_ATTEMPTS and FACTORY_LOG_PAUSE",
+    "todo": "**Problem**: `retry_attempts` (core/bin/lib.sh:453) takes `FACTORY_LOG_ATTEMPTS` and `FACTORY_LOG_PAUSE` from the environment unchecked. With a non-integer value, `[ \"$RETRY_ATTEMPT\" -lt \"$attempts\" ]` fails, so no fetch is tried and the stop comment says 'the log was empty'. With large values the pauses go over the five-minute bound of FR-CHECKS-016 (e.g. PAUSE=60 gives 420 s).\n\n**Suggested work**: treat a non-integer as the default. Stop pausing once the total pauses would pass 300 s. Decide with the owner whether fewer than 3 attempts stays allowed (the technical specification mentions ATTEMPTS=1). Add a test for invalid and large values, and update changelog.d/180.md or its successor and the WORKFLOW row to match."
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "The global RETRY_ATTEMPT is the contract the technical specification chose ('setting the global RETRY_ATTEMPT'). It is commented at core/bin/lib.sh:451, and fetch_check_log (core/bin/factory.sh:1201) is its only reader. It is a style choice, not a defect.",
+    "followup": "note",
+    "todo": "Possible simplification: pass the attempt number to the callback as an argument instead of the global `RETRY_ATTEMPT` (core/bin/lib.sh:454, read in core/bin/factory.sh:1201 `fetch_check_log`)."
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "`${file%.log}.err` is derived twice, at core/bin/factory.sh:1190 and :1291. Both places are in the same file and the technical specification states the convention. The duplication is small and causes no bug today.",
+    "followup": "note",
+    "todo": "Factor the error-file path `${file%.log}.err` (core/bin/factory.sh:1190 in `fetch_check_log`, :1291 in `checks_unreadable_stop`) into a small helper, e.g. `check_err_file <log file>`."
+  },
+  {
+    "id": "R1-04",
+    "blocking": false,
+    "reason": "The `-` sentinel for 'no fetch tried' is older than this change; check_record uses it for a check with no job number. The 'the log was empty' fallback when .err is missing or blank is what the technical specification says. The only misleading case is gh failing with empty stderr and stdout, which is a rare edge case.",
+    "followup": "note",
+    "todo": "In `checks_unreadable_stop` (core/bin/factory.sh:1289-1292), consider naming the `-` sentinel for 'no fetch attempted'. Also consider a distinct wording (e.g. 'gh gave no error text') when `fetch_check_log` fails with empty stderr and stdout, so it is not reported as 'the log was empty' (core/bin/factory.sh:1196-1197)."
+  }
+]
