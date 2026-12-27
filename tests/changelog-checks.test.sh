@@ -404,11 +404,15 @@ p=""
 expect "TC-012 a release section of CHANGELOG.md or a fragment of changelog.d/ says changelog checks read their own version's section and the offline tests refuse a topmost read" "$p"
 
 echo "the offline suite on a copy of the repository (FR-CLCHECK-003, FR-CLCHECK-004)"
-# repo_copy <dir> [small]: the tracked and new files of the factory, as a release ships them (no .git, no evaluation
+# repo_copy <dir> [small|changelog]: the tracked and new files of the factory, as a release ships them (no .git, no evaluation
 # results, no placeholder device of a sandbox), committed on main of a new repository, since some tests list its files
 # with git. A small copy holds no test file of the repository but one placeholder that passes per step (shell and
-# node): its tests/run.sh takes seconds, and only its guard steps can fail it.
+# node): its tests/run.sh takes seconds, and only its guard steps can fail it. In a changelog copy the test files that
+# do not name the changelog are placeholders too, under their own names, since documents link to them: a new release
+# section can break none of them, and the outer suite runs them all already.
+# shellcheck disable=SC2059 # the placeholders are formats without arguments
 repo_copy() {
+  local f
   mkdir -p "$1"
   git -C "$ROOT" ls-files -z --cached --others --exclude-standard |
     while IFS= read -r -d '' f; do
@@ -417,9 +421,16 @@ repo_copy() {
       printf '%s\0' "$f"
     done |
     tar -C "$ROOT" --null -T - -cf - | tar -C "$1" -xf -
-  [ "${2:-}" = small ] || return 0
-  printf '#!/usr/bin/env bash\necho "  ok   a placeholder"\n' >"$1/tests/zz-ok.test.sh"
-  printf "import { test } from 'node:test';\ntest('a placeholder', () => {});\n" >"$1/tests/zz-ok.test.mjs"
+  local sh='#!/usr/bin/env bash\necho "  ok   a placeholder"\n'
+  local mjs="import { test } from 'node:test';\ntest('a placeholder', () => {});\n"
+  case ${2:-} in
+    small) printf "$sh" >"$1/tests/zz-ok.test.sh"; printf "$mjs" >"$1/tests/zz-ok.test.mjs" ;;
+    changelog)
+      for f in "$1"/tests/*.test.sh "$1"/tests/*.test.mjs; do
+        grep -qiF changelog "$f" && continue
+        case $f in *.sh) printf "$sh" >"$f" ;; *) printf "$mjs" >"$f" ;; esac
+      done ;;
+  esac
 }
 commit_copy() {
   git -C "$1" init -q -b main 2>/dev/null || { git -C "$1" init -q && git -C "$1" checkout -q -b main; }
@@ -438,22 +449,25 @@ failures() {
 # guard_section <log>: what the run printed under "== changelog guard", up to the next "== " line.
 guard_section() { awk '/^== / {on = ($0 == "== changelog guard"); next} on' "$1"; }
 
-C=$WORK/release
-repo_copy "$C"
-on_top "$C/CHANGELOG.md" '## 99.0.0 — 2099-01-01' 'Nothing else.' >"$WORK/cl.md" && mv "$WORK/cl.md" "$C/CHANGELOG.md"
-commit_copy "$C" "release 99.0.0"
-suite "$C" "$WORK/release-1.log"
-st=$?
-p=""
-[ "$st" -eq 0 ] || p=$(printf 'tests/run.sh exited %s:\n' "$st"; failures "$WORK/release-1.log")
-expect "TC-010 with a new section ## 99.0.0 on top of CHANGELOG.md and no test edited, tests/run.sh exits 0" "$p"
-on_top "$C/CHANGELOG.md" '## 99.1.0 — 2099-02-01' 'Nothing either.' >"$WORK/cl.md" && mv "$WORK/cl.md" "$C/CHANGELOG.md"
-commit_copy "$C" "release 99.1.0"
-suite "$C" "$WORK/release-2.log"
-st=$?
-p=""
-[ "$st" -eq 0 ] || p=$(printf 'tests/run.sh exited %s:\n' "$st"; failures "$WORK/release-2.log")
-expect "TC-010 with a second section ## 99.1.0 on top as well, tests/run.sh still exits 0" "$p"
+# One copy per release state, their suites side by side: each copy is its own repository and shares nothing.
+C1=$WORK/release-1 C2=$WORK/release-2
+repo_copy "$C1" changelog
+on_top "$C1/CHANGELOG.md" '## 99.0.0 — 2099-01-01' 'Nothing else.' >"$WORK/cl.md" && mv "$WORK/cl.md" "$C1/CHANGELOG.md"
+commit_copy "$C1" "release 99.0.0"
+cp -R "$C1" "$C2"
+on_top "$C2/CHANGELOG.md" '## 99.1.0 — 2099-02-01' 'Nothing either.' >"$WORK/cl.md" && mv "$WORK/cl.md" "$C2/CHANGELOG.md"
+commit_copy "$C2" "release 99.1.0"
+suite "$C1" "$WORK/release-1.log" & pid1=$!
+suite "$C2" "$WORK/release-2.log" & pid2=$!
+wait "$pid1"; st1=$?
+wait "$pid2"; st2=$?
+# release_suite <status> <log>: nothing when the run passed and the changelog checks ran in it, else the problems.
+release_suite() {
+  [ "$1" -eq 0 ] || { printf 'tests/run.sh exited %s:\n' "$1"; failures "$2"; }
+  grep -qx '== tests/static.test.sh' "$2" || echo "the copy did not run tests/static.test.sh"
+}
+expect "TC-010 with a new section ## 99.0.0 on top of CHANGELOG.md and no test edited, tests/run.sh exits 0" "$(release_suite "$st1" "$WORK/release-1.log")"
+expect "TC-010 with a second section ## 99.1.0 on top as well, tests/run.sh still exits 0" "$(release_suite "$st2" "$WORK/release-2.log")"
 
 # A small copy: the guard step of tests/run.sh is what TC-011 proves, not the other test files.
 C=$WORK/topmost

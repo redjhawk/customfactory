@@ -287,6 +287,14 @@ t "TC-023 the changelog (CHANGELOG.md and changelog.d/) has an entry: tests get 
 t "TC-024 the guard's failure message names fresh_issue, the helper the README names" \
   bash -c 'grep -qF fresh_issue <<<"$2" && bash "$1" "$3" 2>&1 | grep -qF fresh_issue' _ "$GUARD" "$DEV" "$LITERAL"
 
+# In the copies of tests/changelog-checks.test.sh only the changelog matters: the suite runs below, minutes long, read
+# none of it, and the outer suite makes them.
+if [ "${FACTORY_NESTED_RUN:-}" = 1 ]; then
+  printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
+  [ "$FAILS" -eq 0 ]
+  exit
+fi
+
 # ---- the suite runner, in small copies of the repository ----
 # The whole suite never runs here (tests/run.sh runs this file): each copy holds every file of the repository but the
 # test files, apart from those named, plus two placeholder test files that pass (one for the shell step, one for the
@@ -357,10 +365,11 @@ t "TC-009 the guard step ran in it and passed" grep -qxF "$PASS_LINE" "$WORK/sui
 echo "the scenarios that shared an issue, in both orders"
 t "TC-010 checks runs before e2e" runs_before "$WORK/suite.log" checks e2e
 t "TC-010 and again after it: e2e runs before checks" runs_before "$WORK/suite.log" e2e zz-checks-again
-# The checks of each file before this change, measured on main: their count stays.
-t "TC-010 tests/e2e.test.sh, after checks, makes its 127 checks and all pass" test "$(file_summary "$WORK/suite.log" e2e)" = "127 passed, 0 failed"
-t "TC-010 tests/checks.test.sh, before e2e, makes its 130 checks and all pass" test "$(file_summary "$WORK/suite.log" checks)" = "130 passed, 0 failed"
-t "TC-010 tests/checks.test.sh, after e2e, makes its 130 checks and all pass" test "$(file_summary "$WORK/suite.log" zz-checks-again)" = "130 passed, 0 failed"
+# The checks of each file before this change, measured on main: their count stays. #180 added 7 checks to
+# tests/e2e.test.sh (TC-025) and 83 to tests/checks.test.sh (its log fetch retries).
+t "TC-010 tests/e2e.test.sh, after checks, makes its 134 checks and all pass" test "$(file_summary "$WORK/suite.log" e2e)" = "134 passed, 0 failed"
+t "TC-010 tests/checks.test.sh, before e2e, makes its 213 checks and all pass" test "$(file_summary "$WORK/suite.log" checks)" = "213 passed, 0 failed"
+t "TC-010 tests/checks.test.sh, after e2e, makes its 213 checks and all pass" test "$(file_summary "$WORK/suite.log" zz-checks-again)" = "213 passed, 0 failed"
 for fc in progress-comment:292 log-groups:79 run-summary:105 launch-without-label:27 components:32 ai-requests:93; do
   f=${fc%%:*} n=${fc#*:}
   t "TC-010 tests/$f.test.sh makes its $n checks and all pass" test "$(file_summary "$WORK/suite.log" "$f")" = "$n passed, 0 failed"

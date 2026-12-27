@@ -50,6 +50,9 @@ Specification: `docs/specifications/pr-checks/functional.md`
 - [UC-CHECKS-002](pr-checks/UC-CHECKS-002-cancelled-check-is-re-run.md): a cancelled check is re-run (FR-CHECKS-001 to 003, 012, 013)
 - [UC-CHECKS-003](pr-checks/UC-CHECKS-003-usage-limited-check-waits-for-reset.md): a usage-limited check stops the run until the reset (FR-CHECKS-004 to 007, 012, 013)
 - [UC-CHECKS-004](pr-checks/UC-CHECKS-004-failed-check-with-unreadable-log.md): a failed check with an unreadable log stops for the owner (FR-CHECKS-008, 009, 012)
+- [UC-CHECKS-005](pr-checks/UC-CHECKS-005-log-fetch-is-retried-and-later-succeeds.md): a failed log fetch is retried and a later attempt gets the log (FR-CHECKS-015 to 017, 021)
+- [UC-CHECKS-006](pr-checks/UC-CHECKS-006-stop-comment-shows-the-fetch-error.md): the stop comment shows why a check's log could not be fetched (FR-CHECKS-018 to 021)
+- [UC-CHECKS-007](pr-checks/UC-CHECKS-007-learn-how-to-read-a-fetch-error-from-the-documentation.md): learn how to read a log fetch error from the documentation (FR-CHECKS-022)
 
 ## Supervisor queue priority
 
@@ -164,6 +167,15 @@ Specification: `docs/specifications/run-time-limit/functional.md`
 - [UC-TIMELIMIT-002](run-time-limit/UC-TIMELIMIT-002-run-cancelled-by-hand-waits-for-the-owner.md): a run cancelled by hand waits for the owner (FR-TIMELIMIT-003 to 007)
 - [UC-TIMELIMIT-003](run-time-limit/UC-TIMELIMIT-003-preview-a-cancelled-run-with-dry-run.md): preview the decision on a cancelled run with `--dry-run` (FR-TIMELIMIT-008)
 - [UC-TIMELIMIT-004](run-time-limit/UC-TIMELIMIT-004-learn-the-cancelled-run-rules-from-the-documentation.md): learn the cancelled-run rules from the documentation (FR-TIMELIMIT-009)
+
+## Run in progress
+
+Specification: `docs/specifications/run-in-progress/functional.md`
+
+- [UC-RUNBUSY-001](run-in-progress/UC-RUNBUSY-001-issue-with-a-run-in-progress-is-busy.md): an issue with a run in progress is busy, whatever newer runs were cancelled (FR-RUNBUSY-001, 006)
+- [UC-RUNBUSY-002](run-in-progress/UC-RUNBUSY-002-run-cancelled-before-any-step-never-ran.md): a run cancelled before any step counts as never run (FR-RUNBUSY-002, 003, 005, 007)
+- [UC-RUNBUSY-003](run-in-progress/UC-RUNBUSY-003-cancelled-runs-after-steps-keep-their-handling.md): a run cancelled after its steps keeps its handling (FR-RUNBUSY-004, 008)
+- [UC-RUNBUSY-004](run-in-progress/UC-RUNBUSY-004-learn-the-busy-and-never-run-rules-from-the-documentation.md): learn the busy and never-run rules from the documentation (FR-RUNBUSY-009)
 
 ## Closing a request
 
