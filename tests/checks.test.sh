@@ -26,9 +26,13 @@ unset -v GITHUB_RUN_ID
 # The scenario folder $SC holds:
 #   checks.<k>    the JSON answer to the k-th `gh pr checks` call (the last one repeats)
 #   log.<job>     the log of a job; logfail.<job> makes its fetch fail
+#   ans.<job>.<k>.log / ans.<job>.<k>.err   the answer to the k-th fetch of a job's log (the last one repeats): a log,
+#                 or an error on stderr with exit 1; calls.<job> counts the fetches. They take precedence over log.<job>.
 #   refuse.<run>  makes `gh run rerun <run>` fail with this text
-BIN=$WORK/bin; mkdir -p "$BIN"; GHLOG=$WORK/gh.log; SC=$WORK/sc; export GHLOG SC
+# The `sleep` stub records each non-zero pause in $SLEEPLOG, and as a `sleep <s>` line in $GHLOG, without waiting.
+BIN=$WORK/bin; mkdir -p "$BIN"; GHLOG=$WORK/gh.log; SC=$WORK/sc; SLEEPLOG=$WORK/sleep.log; export GHLOG SC SLEEPLOG
 for t in bwrap socat claude; do printf '#!/bin/sh\nexit 0\n' >"$BIN/$t"; chmod +x "$BIN/$t"; done
+printf '#!/bin/sh\n[ "$1" = 0 ] || { echo "$1" >>"$SLEEPLOG"; echo "sleep $1" >>"$GHLOG"; }\nexit 0\n' >"$BIN/sleep"; chmod +x "$BIN/sleep"
 cat >"$BIN/gh" <<'EOF'
 #!/usr/bin/env bash
 echo "gh $*" >>"$GHLOG"
@@ -47,6 +51,12 @@ case "$1 $2" in
     cat "$SC/checks.$n" 2>/dev/null || echo '[]' ;;
   "api repos/owner/repo/actions/jobs/"*)
     job=${2#repos/owner/repo/actions/jobs/}; job=${job%%/*}
+    k=$(( $(cat "$SC/calls.$job" 2>/dev/null || echo 0) + 1 )); echo "$k" >"$SC/calls.$job"
+    if [ -e "$SC/ans.$job.1.log" ] || [ -e "$SC/ans.$job.1.err" ]; then
+      while [ "$k" -gt 1 ] && [ ! -e "$SC/ans.$job.$k.log" ] && [ ! -e "$SC/ans.$job.$k.err" ]; do k=$((k - 1)); done
+      if [ -e "$SC/ans.$job.$k.err" ]; then cat "$SC/ans.$job.$k.err" >&2; exit 1; fi
+      cat "$SC/ans.$job.$k.log"; exit 0
+    fi
     if [ -e "$SC/logfail.$job" ]; then echo "HTTP 404: Not Found" >&2; exit 1; fi
     cat "$SC/log.$job" 2>/dev/null || true ;;
   "run rerun")
@@ -88,7 +98,21 @@ chk() {
 }
 serve() { local k=$1; shift; printf '%s\n' "$@" | jq -cs . >"$SC/checks.$k"; }  # serve <k> <check>...
 joblog() { printf '%s\n' "$2" >"$SC/log.$1"; }                                   # joblog <job> <text>
-fresh_log() { : >"$GHLOG"; rm -f "$SC/n"; }                                      # a new run, same scenario
+fresh_log() { : >"$GHLOG"; : >"$SLEEPLOG"; rm -f "$SC/n" "$SC"/calls.*; }        # a new run, same scenario
+# answers <job> <answer>...: the k-th fetch of the job's log gets the k-th answer, the last one repeating.
+# err:<text> fails with <text> on stderr; empty is an empty log; blank holds only blank lines; anything else is the log.
+answers() {
+  local job=$1 k=0 a; shift
+  for a in "$@"; do
+    k=$((k + 1))
+    case $a in
+      err:*) printf '%s\n' "${a#err:}" >"$SC/ans.$job.$k.err" ;;
+      empty) : >"$SC/ans.$job.$k.log" ;;
+      blank) printf '\n   \n\t\n\n' >"$SC/ans.$job.$k.log" ;;
+      *) printf '%s\n' "$a" >"$SC/ans.$job.$k.log" ;;
+    esac
+  done
+}
 new_scenario() { rm -rf "$SC"; mkdir -p "$SC"; fresh_log; }
 
 # start <issue> [extra state JSON]: a change at the merge stage, with pull request #12, pushed on its branch. Each
@@ -140,6 +164,33 @@ says() { stop_comment | grep -iF -- "$1" >/dev/null; }
 reruns() { grep -cE '^gh run rerun ' "$GHLOG" || true; }
 rerun_of() { grep -qE "^gh run rerun $1( |$)" "$GHLOG"; }
 merged() { grep -q '^gh pr merge 12' "$GHLOG"; }
+# fetches <job>: how many times the run fetched the log of this job
+fetches() { grep -cE "^gh api repos/owner/repo/actions/jobs/$1/logs( |$)" "$GHLOG" || true; }
+# fetched_only <job>: every log fetch of the run was for this job
+fetched_only() { ! grep -E '^gh api repos/owner/repo/actions/jobs/' "$GHLOG" | grep -vE "/jobs/$1/logs( |$)" >/dev/null; }
+no_fetch() { ! grep -E '^gh api repos/owner/repo/actions/jobs/' "$GHLOG" >/dev/null; }
+no_pause() { ! [ -s "$SLEEPLOG" ]; }
+# pauses_of <job>: the seconds the run paused after a fetch of this job's log and before the next fetch
+pauses_of() {
+  awk -v j="$1" '/^gh api repos\/owner\/repo\/actions\/jobs\//{split($3, p, "/"); cur = p[6]} /^sleep /{if (cur == j) s += $2} END {print s + 0}' "$GHLOG"
+}
+at_most() { awk -v a="$1" -v b="$2" 'BEGIN {exit !(a + 0 <= b + 0)}'; }
+# attempt_lines <issue> <check>: the lines of the run's log about a failed log fetch attempt of this check
+attempt_lines() { grep -E 'attempt [0-9]+' "$WORK/run$1.log" | grep -v ' · ' | grep -wF -- "$2" || true; }
+attempt_count() { attempt_lines "$1" "$2" | grep -c . || true; }
+# attempt_line_is <issue> <check> <k> <text>: the k-th attempt line of the check is attempt k and holds the text
+attempt_line_is() { attempt_lines "$1" "$2" | sed -n "$3p" | grep -E "attempt $3([^0-9]|$)" | grep -F -- "$4" >/dev/null; }
+# attempts_numbered <issue> <check> <job>: one attempt line per fetch of the job, numbered 1, 2, 3... in order
+attempts_numbered() {
+  local n k
+  n=$(fetches "$3")
+  [ "$n" -ge 3 ] && [ "$(attempt_count "$1" "$2")" = "$n" ] || return 1
+  for k in $(seq 1 "$n"); do attempt_lines "$1" "$2" | sed -n "${k}p" | grep -E "attempt $k([^0-9]|$)" >/dev/null || return 1; done
+}
+# line_of <check>: the lines of the stop comment that name the check
+line_of() { stop_comment | grep -F -- "\`$1\`" || true; }
+line_has() { line_of "$1" | grep -F -- "$2" >/dev/null; }
+one_line_of() { [ "$(line_of "$1" | grep -c .)" = 1 ]; }
 
 # ---- real failures ----
 
@@ -467,6 +518,208 @@ on_branch "$I" set_merge "$I"
 fresh_log; run_factory "$I"
 check "TC-032 after the allowed returns the run stops for the owner" grep -q 'still fail after 2 returns to implementation' "$GHLOG"
 check "TC-032 and returns no more" test "$(back_to_impl_count "$I")" = 2
+
+# ---- log fetch retries (#180) ----
+# The test cases of #180 carry the issue number, their IDs being those of docs/changes/*issue-180-*/testcases.md.
+
+echo "#180 a fetch that fails once, then gets a real failure"
+I=$(fresh_issue); start "$I"
+answers 8011 'err:HTTP 502: Bad Gateway' "$FAIL_LOG"
+serve 1 "$(chk ci fail "$(L 801 8011)")"
+run_factory "$I"
+check "#180 TC-001 the log is fetched exactly twice" test "$(fetches 8011)" = 2
+check "#180 TC-001 the change returns to implementation" back_to_impl "$I"
+check "#180 TC-001 the findings name the check" blocking_has "$I" '### ci'
+check "#180 TC-001 with its link" blocking_has "$I" "$(L 801 8011)"
+check "#180 TC-001 and the log of the later attempt" blocking_has "$I" 'FAIL test_login: expected 200, got 500'
+check "#180 TC-004 the findings do not mention the failed attempt" \
+  bash -c "! git show 'ai-dev/issue-$I:$(cdir "$I")/blocking.md' | grep -iE '502|attempt|could not be read|Bad Gateway' >/dev/null"
+check "#180 TC-004 no stop comment mentions it" test "$(stop_count)" = 0
+
+echo "#180 a fetch that fails twice, then gets a usage-limit log"
+I=$(fresh_issue); start "$I"
+answers 8021 'err:HTTP 502: Bad Gateway' 'err:HTTP 502: Bad Gateway' "$LIMIT_LOG"
+serve 1 "$(chk ci fail "$(L 802 8021)")"
+run_factory "$I"
+check "#180 TC-002 the log is fetched exactly 3 times" test "$(fetches 8021)" = 3
+check "#180 TC-002 it stops as a usage limit" stop_reason usage-limit
+check "#180 TC-002 labelled factory:waiting-limit" labelled "$I" waiting-limit
+check "#180 TC-002 with the reset time" grep -qE '"resets_at":"[0-9]{4}-[0-9]{2}-[0-9]{2}T16:40:00Z"' "$GHLOG"
+check "#180 TC-002 not for the owner" nope labelled "$I" needs-input
+check "#180 TC-002 the run's log has exactly two attempt lines for the check" test "$(attempt_count "$I" ci)" = 2
+check "#180 TC-004 the stop comment does not mention the failed attempts" \
+  bash -c "! awk '/^gh /{p=0} /<!-- factory-stop /{p=1} p' '$GHLOG' | grep -iE '502|attempt|could not be read|Bad Gateway' >/dev/null"
+
+echo "#180 a log of blank lines, then a real failure"
+I=$(fresh_issue); start "$I"
+answers 8031 blank 'FAIL x'
+serve 1 "$(chk lint fail "$(L 803 8031)")"
+run_factory "$I"
+check "#180 TC-003 the log is fetched twice" test "$(fetches 8031)" = 2
+check "#180 TC-003 the findings name the check" blocking_has "$I" '### lint'
+check "#180 TC-003 with the log of the second attempt" blocking_has "$I" 'FAIL x'
+
+echo "#180 a fetch that succeeds at once"
+I=$(fresh_issue); start "$I"
+answers 8051 "$FAIL_LOG"
+serve 1 "$(chk ci fail "$(L 805 8051)")"
+run_factory "$I"
+check "#180 TC-005 the log is fetched once" test "$(fetches 8051)" = 1
+check "#180 TC-005 without a pause" no_pause
+check "#180 TC-005 no attempt line in the run's log" test "$(attempt_count "$I" ci)" = 0
+check "#180 TC-005 the change returns to implementation" back_to_impl "$I"
+
+echo "#180 a fetch that always fails"
+I=$(fresh_issue); start "$I"
+answers 8071 'err:HTTP 502: Bad Gateway'
+serve 1 "$(chk deploy fail "$(L 807 8071)")"
+run_factory "$I"
+check "#180 TC-007 the log is fetched at least 3 times" test "$(fetches 8071)" -ge 3
+check "#180 TC-007 the run stops for the owner" labelled "$I" needs-input
+
+echo "#180 two checks whose fetches always fail"
+I=$(fresh_issue); start "$I"
+answers 8101 'err:HTTP 502: alpha refused'; answers 8102 'err:HTTP 503: beta refused'
+serve 1 "$(chk alpha fail "$(L 810 8101)")" "$(chk beta fail "$(L 810 8102)")"
+run_factory "$I"
+check "#180 TC-010 each check pauses between its attempts" bash -c "[ \"\$1\" != 0 ] && [ \"\$2\" != 0 ]" _ "$(pauses_of 8101)" "$(pauses_of 8102)"
+check "#180 TC-010 the pauses for the first check add up to at most five minutes" at_most "$(pauses_of 8101)" 300
+check "#180 TC-010 likewise for the second" at_most "$(pauses_of 8102)" 300
+check "#180 TC-021 one attempt line per fetch of the first check" test "$(attempt_count "$I" alpha)" = "$(fetches 8101)"
+check "#180 TC-021 one attempt line per fetch of the second check" test "$(attempt_count "$I" beta)" = "$(fetches 8102)"
+check "#180 TC-021 each line of the first check gives its own error" bash -c "! grep -vF 'HTTP 502: alpha refused' <<<\"\$1\" | grep . >/dev/null" _ "$(attempt_lines "$I" alpha)"
+check "#180 TC-021 each line of the second check gives its own error" bash -c "! grep -vF 'HTTP 503: beta refused' <<<\"\$1\" | grep . >/dev/null" _ "$(attempt_lines "$I" beta)"
+check "#180 TC-021 the numbering of the first check starts at 1" attempts_numbered "$I" alpha 8101
+check "#180 TC-021 and restarts at 1 for the second" attempts_numbered "$I" beta 8102
+
+echo "#180 the error of the last attempt in the stop comment"
+I=$(fresh_issue); start "$I"
+answers 8111 'err:HTTP 502: Bad Gateway' 'err:HTTP 502: Bad Gateway' 'err:HTTP 403: Resource not accessible by personal access token'
+serve 1 "$(chk deploy fail "$(L 811 8111)")"
+run_factory "$I"
+check "#180 TC-011 the run stops for the owner" labelled "$I" needs-input
+check "#180 TC-011 the line of the check gives its link" line_has deploy "$(L 811 8111)"
+check "#180 TC-011 and the error of the last attempt" line_has deploy 'HTTP 403: Resource not accessible by personal access token'
+check "#180 TC-011 not the earlier errors" nope says 'HTTP 502'
+check "#180 TC-011 no return to implementation" nope back_to_impl "$I"
+check "#180 TC-011 no findings" no_blocking "$I"
+
+echo "#180 every attempt gets an empty log"
+I=$(fresh_issue); start "$I"
+answers 8121 empty
+serve 1 "$(chk e2e fail "$(L 812 8121)")"
+run_factory "$I"
+check "#180 TC-012 the line of the check gives its link" line_has e2e "$(L 812 8121)"
+check "#180 TC-012 and says the log was empty" line_has e2e 'the log was empty'
+
+echo "#180 an error on several lines"
+I=$(fresh_issue); start "$I"
+answers 8131 $'err:error: bad gateway\nrequest id 42'
+serve 1 "$(chk e2e fail "$(L 813 8131)")"
+run_factory "$I"
+check "#180 TC-013 the comment has one line for the check" one_line_of e2e
+check "#180 TC-013 holding the whole error on it" bash -c "grep -F 'bad gateway' <<<\"\$1\" | grep -qF 'request id 42'" _ "$(line_of e2e)"
+
+echo "#180 an error, an empty log, then another error"
+I=$(fresh_issue); start "$I"
+answers 8141 'err:HTTP 502: Bad Gateway' empty 'err:HTTP 500: Internal Server Error'
+serve 1 "$(chk deploy fail "$(L 814 8141)")"
+run_factory "$I"
+check "#180 TC-014 the line gives the last error" line_has deploy 'HTTP 500'
+check "#180 TC-014 not that the log was empty" nope line_has deploy 'the log was empty'
+
+echo "#180 two failed fetches, then a test failure"
+I=$(fresh_issue); start "$I"
+answers 8151 'err:HTTP 502: Bad Gateway' 'err:HTTP 502: Bad Gateway' "$FAIL_LOG"
+serve 1 "$(chk x fail "$(L 815 8151)")"
+run_factory "$I"
+check "#180 TC-015 the check is not reported as unreadable" nope labelled "$I" needs-input
+check "#180 TC-015 no stop comment" test "$(stop_count)" = 0
+check "#180 TC-015 it is handled as a real failure" back_to_impl "$I"
+
+echo "#180 two unreadable checks, each with its own error"
+I=$(fresh_issue); start "$I"
+answers 8161 'err:HTTP 403: Forbidden'; answers 8162 empty
+serve 1 "$(chk x fail "$(L 816 8161)")" "$(chk y fail "$(L 816 8162)")"
+run_factory "$I"
+check "#180 TC-016 one stop comment" test "$(stop_count)" = 1
+check "#180 TC-016 the line of the first gives its link" line_has x "$(L 816 8161)"
+check "#180 TC-016 and its error" line_has x 'HTTP 403'
+check "#180 TC-016 the line of the second gives its link" line_has y "$(L 816 8162)"
+check "#180 TC-016 and says its log was empty" line_has y 'the log was empty'
+
+echo "#180 a failed check without a link"
+I=$(fresh_issue); start "$I"
+serve 1 "$(chk legacy fail "")"
+run_factory "$I"
+check "#180 TC-017 no log is fetched" no_fetch
+check "#180 TC-017 no pause" no_pause
+check "#180 TC-017 the run stops for the owner" labelled "$I" needs-input
+check "#180 TC-017 the line names the check and says it has no link" line_has legacy 'no link'
+
+echo "#180 a check without a link and one whose fetches fail"
+I=$(fresh_issue); start "$I"
+answers 8181 'err:HTTP 502: Bad Gateway'
+serve 1 "$(chk legacy fail "")" "$(chk deploy fail "$(L 818 8181)")"
+run_factory "$I"
+check "#180 TC-018 one stop comment" test "$(stop_count)" = 1
+check "#180 TC-018 the line without a link says so" line_has legacy 'no link'
+check "#180 TC-018 and shows no fetch error" nope line_has legacy 'HTTP'
+check "#180 TC-018 the other line gives its link" line_has deploy "$(L 818 8181)"
+check "#180 TC-018 and its error" line_has deploy 'HTTP 502: Bad Gateway'
+check "#180 TC-018 the check with a link is fetched" test "$(fetches 8181)" -ge 1
+check "#180 TC-018 and only that one" fetched_only 8181
+
+echo "#180 one attempt line per failed attempt"
+I=$(fresh_issue); start "$I"
+answers 8191 'err:HTTP 502: Bad Gateway' 'err:HTTP 503: Service Unavailable' "$FAIL_LOG"
+serve 1 "$(chk ci fail "$(L 819 8191)")"
+run_factory "$I"
+check "#180 TC-019 exactly two attempt lines" test "$(attempt_count "$I" ci)" = 2
+check "#180 TC-019 the first names attempt 1 and its error" attempt_line_is "$I" ci 1 'HTTP 502'
+check "#180 TC-019 the second names attempt 2 and its error" attempt_line_is "$I" ci 2 'HTTP 503'
+
+echo "#180 the attempt lines when every attempt fails"
+I=$(fresh_issue); start "$I"
+answers 8201 'err:HTTP 502: Bad Gateway' empty 'err:HTTP 503: Service Unavailable'
+serve 1 "$(chk deploy fail "$(L 820 8201)")"
+run_factory "$I"
+check "#180 TC-020 one line per attempt, numbered in order, the last one too" attempts_numbered "$I" deploy 8201
+check "#180 TC-020 the first gives its error" attempt_line_is "$I" deploy 1 'HTTP 502'
+check "#180 TC-020 the empty one says the log was empty" attempt_line_is "$I" deploy 2 'the log was empty'
+check "#180 TC-020 the third gives its error" attempt_line_is "$I" deploy 3 'HTTP 503'
+
+echo "#180 an unreadable check keeps the stop for the owner"
+I=$(fresh_issue); start "$I" '{"checks_returns": 1}'
+answers 8221 'err:HTTP 502: Bad Gateway'
+serve 1 "$(chk deploy fail "$(L 822 8221)")"
+run_factory "$I"
+check "#180 TC-022 the run stops for the owner" labelled "$I" needs-input
+check "#180 TC-022 the comment names the check" says deploy
+check "#180 TC-022 says its log could not be read" says 'could not be read'
+check "#180 TC-022 and gives its link" says "$(L 822 8221)"
+check "#180 TC-022 no findings written" no_blocking "$I"
+check "#180 TC-022 the failed-checks return counter is unchanged" returns_are "$I" 1
+
+echo "#180 an unreadable check and a real failure"
+I=$(fresh_issue); start "$I"
+answers 8231 'err:HTTP 502: Bad Gateway'; answers 8232 "$FAIL_LOG"
+serve 1 "$(chk u-check fail "$(L 823 8231)")" "$(chk r-check fail "$(L 823 8232)")"
+run_factory "$I"
+check "#180 TC-023 the change returns to implementation" back_to_impl "$I"
+check "#180 TC-023 the findings name the real failure" blocking_has "$I" r-check
+check "#180 TC-023 and not the unreadable check" nope blocking_has "$I" u-check
+check "#180 TC-023 no stop comment" test "$(stop_count)" = 0
+
+echo "#180 the owner's answer after an unreadable check"
+I=$(fresh_issue); start "$I"
+answers 8241 'err:HTTP 502: Bad Gateway'
+serve 1 "$(chk deploy fail "$(L 824 8241)")"
+run_factory "$I"
+check "#180 TC-024 the first run stops for the owner" labelled "$I" needs-input
+serve 1 "$(chk deploy pass "$(L 824 8242)")"; fresh_log; run_factory "$I"
+check "#180 TC-024 the new run reads the checks again" grep -q '^gh pr checks' "$GHLOG"
+check "#180 TC-024 and the merge continues" merged
 
 printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
 [ "$FAILS" -eq 0 ]

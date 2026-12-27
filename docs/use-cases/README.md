@@ -26,6 +26,14 @@ Specification: `docs/specifications/testing-rules/functional.md`
 - [UC-TESTRULES-003](testing-rules/UC-TESTRULES-003-evaluation-shows-the-rules-applied.md): the skill's evaluation shows a test author applying the rules (FR-TESTRULES-004 to 007)
 - [UC-TESTRULES-004](testing-rules/UC-TESTRULES-004-project-gets-the-updated-skill.md): a project gets the skill with both rules (FR-TESTRULES-008, 009)
 
+## Changelog checks
+
+Specification: `docs/specifications/changelog-checks/functional.md`
+
+- [UC-CLCHECK-001](changelog-checks/UC-CLCHECK-001-new-release-section-breaks-no-changelog-check.md): a new release section on top breaks no changelog check (FR-CLCHECK-001 to 003, 006 to 008)
+- [UC-CLCHECK-002](changelog-checks/UC-CLCHECK-002-check-that-reads-the-topmost-section-is-refused.md): a check that reads the topmost section is refused, naming file and line (FR-CLCHECK-004, 005, 007)
+- [UC-CLCHECK-003](changelog-checks/UC-CLCHECK-003-check-passes-wherever-its-text-sits.md): a changelog check passes wherever its text sits, and the suite passes on `main` (FR-CLCHECK-009 to 011)
+
 ## Test issues
 
 Specification: `docs/specifications/test-issues/functional.md`
@@ -42,6 +50,9 @@ Specification: `docs/specifications/pr-checks/functional.md`
 - [UC-CHECKS-002](pr-checks/UC-CHECKS-002-cancelled-check-is-re-run.md): a cancelled check is re-run (FR-CHECKS-001 to 003, 012, 013)
 - [UC-CHECKS-003](pr-checks/UC-CHECKS-003-usage-limited-check-waits-for-reset.md): a usage-limited check stops the run until the reset (FR-CHECKS-004 to 007, 012, 013)
 - [UC-CHECKS-004](pr-checks/UC-CHECKS-004-failed-check-with-unreadable-log.md): a failed check with an unreadable log stops for the owner (FR-CHECKS-008, 009, 012)
+- [UC-CHECKS-005](pr-checks/UC-CHECKS-005-log-fetch-is-retried-and-later-succeeds.md): a failed log fetch is retried and a later attempt gets the log (FR-CHECKS-015 to 017, 021)
+- [UC-CHECKS-006](pr-checks/UC-CHECKS-006-stop-comment-shows-the-fetch-error.md): the stop comment shows why a check's log could not be fetched (FR-CHECKS-018 to 021)
+- [UC-CHECKS-007](pr-checks/UC-CHECKS-007-learn-how-to-read-a-fetch-error-from-the-documentation.md): learn how to read a log fetch error from the documentation (FR-CHECKS-022)
 
 ## Supervisor queue priority
 
@@ -157,6 +168,28 @@ Specification: `docs/specifications/run-time-limit/functional.md`
 - [UC-TIMELIMIT-003](run-time-limit/UC-TIMELIMIT-003-preview-a-cancelled-run-with-dry-run.md): preview the decision on a cancelled run with `--dry-run` (FR-TIMELIMIT-008)
 - [UC-TIMELIMIT-004](run-time-limit/UC-TIMELIMIT-004-learn-the-cancelled-run-rules-from-the-documentation.md): learn the cancelled-run rules from the documentation (FR-TIMELIMIT-009)
 
+## Run in progress
+
+Specification: `docs/specifications/run-in-progress/functional.md`
+
+- [UC-RUNBUSY-001](run-in-progress/UC-RUNBUSY-001-issue-with-a-run-in-progress-is-busy.md): an issue with a run in progress is busy, whatever newer runs were cancelled (FR-RUNBUSY-001, 006)
+- [UC-RUNBUSY-002](run-in-progress/UC-RUNBUSY-002-run-cancelled-before-any-step-never-ran.md): a run cancelled before any step counts as never run (FR-RUNBUSY-002, 003, 005, 007)
+- [UC-RUNBUSY-003](run-in-progress/UC-RUNBUSY-003-cancelled-runs-after-steps-keep-their-handling.md): a run cancelled after its steps keeps its handling (FR-RUNBUSY-004, 008)
+- [UC-RUNBUSY-004](run-in-progress/UC-RUNBUSY-004-learn-the-busy-and-never-run-rules-from-the-documentation.md): learn the busy and never-run rules from the documentation (FR-RUNBUSY-009)
+
+## Closing a request
+
+Specification: `docs/specifications/request-closing/functional.md`
+
+- [UC-REQCLOSE-001](request-closing/UC-REQCLOSE-001-finished-request-closes-in-its-release.md): a finished request closes in the release that contains its work (FR-REQCLOSE-001, 004 to 006, 009, 011)
+- [UC-REQCLOSE-002](request-closing/UC-REQCLOSE-002-finished-request-waits-for-a-release.md): a finished request waits for a release (FR-REQCLOSE-005, 008, 011)
+- [UC-REQCLOSE-003](request-closing/UC-REQCLOSE-003-finished-request-in-a-repository-without-release.md): a finished request closes in a repository with no release (FR-REQCLOSE-007, 011)
+- [UC-REQCLOSE-004](request-closing/UC-REQCLOSE-004-unfinished-request-stays-open.md): a request with open work or no sub-issue stays open (FR-REQCLOSE-001 to 004)
+- [UC-REQCLOSE-005](request-closing/UC-REQCLOSE-005-reopened-request-closes-again-for-new-work.md): a reopened request closes again only for new work (FR-REQCLOSE-010, 011)
+- [UC-REQCLOSE-006](request-closing/UC-REQCLOSE-006-unreadable-information-or-interrupted-closing.md): unreadable information or an interrupted closing (FR-REQCLOSE-012)
+- [UC-REQCLOSE-007](request-closing/UC-REQCLOSE-007-preview-request-closing-with-dry-run.md): preview the closing with `--dry-run` (FR-REQCLOSE-011, 013)
+- [UC-REQCLOSE-008](request-closing/UC-REQCLOSE-008-learn-request-closing-from-the-documentation.md): learn how requests close from the documentation (FR-REQCLOSE-014)
+
 ## Update ref
 
 Specification: `docs/specifications/update-ref/functional.md`
@@ -184,7 +217,7 @@ Specification: `docs/specifications/merge-update/functional.md`
 - [UC-MERGEUPDATE-001](merge-update/UC-MERGEUPDATE-001-behind-branch-is-updated-and-merged.md): a ready branch that is only behind is updated and merged (FR-MERGEUPDATE-001, 003, 006 to 009, 011)
 - [UC-MERGEUPDATE-002](merge-update/UC-MERGEUPDATE-002-conflict-is-resolved-reviewed-and-merged.md): a conflict of the update is resolved, reviewed once more and merged (FR-MERGEUPDATE-001, 004 to 009, 011, 012, 015)
 - [UC-MERGEUPDATE-003](merge-update/UC-MERGEUPDATE-003-refused-merge-because-the-base-moved.md): a merge refused because the base moved is cured by an update (FR-MERGEUPDATE-001, 002, 004, 016)
-- [UC-MERGEUPDATE-004](merge-update/UC-MERGEUPDATE-004-suite-or-check-fails-after-the-update.md): the suite or a check fails after the update (FR-MERGEUPDATE-006 to 008)
+- [UC-MERGEUPDATE-004](merge-update/UC-MERGEUPDATE-004-suite-or-check-fails-after-the-update.md): the suite or a check fails after the update; the review that follows covers the update, so no second round runs for it (FR-MERGEUPDATE-006 to 008, 009)
 - [UC-MERGEUPDATE-005](merge-update/UC-MERGEUPDATE-005-third-conflict-stops-for-the-owner.md): a third conflict stops the run for the owner (FR-MERGEUPDATE-011 to 013, 017)
 - [UC-MERGEUPDATE-006](merge-update/UC-MERGEUPDATE-006-conflict-the-factory-may-not-resolve.md): a conflict the factory may not resolve names its kind and file (FR-MERGEUPDATE-004, 011, 014, 017)
 - [UC-MERGEUPDATE-007](merge-update/UC-MERGEUPDATE-007-no-review-round-left-after-a-resolution.md): a resolved conflict with no review round left stops for the owner (FR-MERGEUPDATE-009, 010)
@@ -201,6 +234,15 @@ Specification: `docs/specifications/environment-base-check/functional.md`
 - [UC-ENVBASE-003](environment-base-check/UC-ENVBASE-003-environment-stop-passing-on-base-goes-to-repair.md): an environment stop that passes on the base branch goes to repair (FR-ENVBASE-005 to 007)
 - [UC-ENVBASE-004](environment-base-check/UC-ENVBASE-004-download-and-other-reports-are-not-checked.md): download reports and other categories behave as before (FR-ENVBASE-008, 009)
 - [UC-ENVBASE-005](environment-base-check/UC-ENVBASE-005-learn-the-rule-from-the-documentation.md): learn the environment base check from the documentation (FR-ENVBASE-011, 012)
+
+## Update supersede
+
+Specification: `docs/specifications/update-supersede/functional.md`
+
+- [UC-SUPERSEDE-001](update-supersede/UC-SUPERSEDE-001-newer-update-closes-the-outdated-one.md): a newer release's update closes the outdated update pull requests and their notices (FR-SUPERSEDE-001, 003, 004, 006, 008)
+- [UC-SUPERSEDE-002](update-supersede/UC-SUPERSEDE-002-outdated-update-with-owner-commits-stays-open.md): an outdated update that holds the owner's commits stays open and is named in the new notice (FR-SUPERSEDE-002 to 006)
+- [UC-SUPERSEDE-003](update-supersede/UC-SUPERSEDE-003-nothing-else-is-closed.md): a run that opens no update, or finds nothing outdated, closes nothing (FR-SUPERSEDE-006, 007, 009)
+- [UC-SUPERSEDE-004](update-supersede/UC-SUPERSEDE-004-learn-the-supersede-rules-from-the-documentation.md): learn the supersede rules from the documentation (FR-SUPERSEDE-010)
 
 ## Setup
 

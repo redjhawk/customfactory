@@ -1,0 +1,22 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": false,
+    "reason": "testcases.md TC-007 asks for this check exactly: 'grep -F on the literals, not a recomputation', to show that no check was removed or weakened. The test does what its case says, and TC-001 to TC-005 cover the behaviour.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "entry230 (tests/changelog-checks.test.sh:622) pipes into a grep with no -q, which reads all its input, so no SIGPIPE under pipefail. It is correct. The point is only that it reads differently from the rest of the file.",
+    "followup": "note",
+    "todo": "**Problem:** `entry230` in `tests/changelog-checks.test.sh:622` uses `cat | grep | grep | grep`, the pipe shape #230 removed elsewhere. It is safe because the last grep has no `-q`, but readers may copy it into a `grep -q` check.\n\n**Suggested work:** add a one-line comment saying why it is safe, or read the files with `grep -hiF 'changelog check' -- \"$@\" | ...` without `cat`."
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "TC-006 (line 617) reuses $WORK/release-1.log, the full-suite run that TC-010 writes at line 445 on an unchanged copy. That avoids running the whole suite a second time. The case still proves TC-029 passes in the whole suite, but it relies on the order of the cases without saying so.",
+    "followup": "note",
+    "todo": "**Problem:** `tests/changelog-checks.test.sh:617` (#230 TC-006) reads `$WORK/release-1.log`, written by the TC-010 case at line 445, without saying so.\n\n**Suggested work:** add a comment above line 617 saying that it reuses the whole-suite log of TC-010 (line 445) to avoid a second full run, and that it must stay after that case."
+  }
+]

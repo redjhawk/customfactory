@@ -7,6 +7,8 @@
 # `gh` (issue and pull request comments, the checks of the pushed head, the merge request) and `claude` (the merge
 # agent records the files it was given and resolves them, the reviewers, the triage and the developer write fixed
 # output). Every stub call and suite run of interest is one line of $PCDIR/events, in order.
+# #225 (FR-MERGEUPDATE-019, TC-025 to TC-028): a suite failure after an agent-resolved update gives one review round,
+# the one after implement; a later agent-resolved update needs its own.
 set -euo pipefail
 # The tests build their own repositories: a FACTORY_HOME exported by a factory run (its own config.sh) must not leak into them.
 unset -v FACTORY_HOME FACTORY_LABEL FACTORY_EVENT FACTORY_MAX_ROUNDS
@@ -740,6 +742,94 @@ run_factory
 check "TC-021 third conflict: the run stops with merge-conflict" stopped_with merge-conflict
 check "TC-021 third conflict: the merge agent was not called again" test "$(merge_calls | wc -l)" = 2
 check "TC-021 third conflict: the count is still 2" count_is 2
+
+# ==== #225: one review round after a suite failure that follows an update (FR-MERGEUPDATE-019) ====
+# The whole change's events, across every run of the case, and the counts read from them.
+all_event_count() { grep -cxE -- "$1" "$PCDIR/events" || true; }
+# events_after_first <regex>: the events of the whole case after the first one that matches, one per line
+events_after_first() { awk -v r="^($1)\$" 'f; !f && $0 ~ r {f = 1}' "$PCDIR/events"; }
+round_is() { [ "$(state | jq -r .round)" = "$1" ]; }
+# conflicted_suite_failure: a ready change whose branch conflicts with main in src/cart.txt, round 0, and a suite that
+# fails once, right after the update.
+conflicted_suite_failure() {
+  new_case
+  on_main "ancestor" src/cart.txt 'top\nitem=0\nend\n'
+  STATE_EXTRA='{"round": 0}'
+  ready_change src/cart.txt 'top\nitem=change\nend\n'
+  on_main "main changes the cart line" src/cart.txt 'top\nitem=main\nend\n'
+  touch "$PCDIR/suite-fail"
+}
+
+echo "a suite failure after an agent-resolved update gives one review round only (TC-025)"
+conflicted_suite_failure
+check "TC-025 set-up: the branch conflicts with main" conflicts_with_main
+run_factory
+B=$(commit_at_first implement || true)
+check "TC-025 the merge agent resolved src/cart.txt" test "$(merge_calls)" = src/cart.txt
+check "TC-025 the first implement received the suite output as blocking findings" \
+  bash -c 'git show "$1:$2/blocking.md" | grep -qF "FAIL cart totals"' _ "${B:-none}" "$C"
+check "TC-025 exactly 1 review stage ran in the whole run" test "$(all_event_count review)" = 1
+check "TC-025 the review round ran after the suite failure (the one after implement)" before_event suite review
+check "TC-025 the state's round is 1" round_is 1
+check "TC-025 after the review round and its triage, the run went straight to the checks and the merge request" \
+  test "$(events_after_first review)" = "$(printf 'checks new pass\nmerge new ok')"
+check "TC-025 the triage of the review round ran before the merge request" \
+  bash -c 'git log --format=%s "$1" | grep -qF "triage round 1"' _ "$BR"
+check "TC-025 the conflict resolution count is 1" count_is 1
+check "TC-025 the pull request is merged" was_merged
+
+echo "a relaunch between the triage and the merge keeps the review already done (TC-025)"
+conflicted_suite_failure
+run_factory --until triage
+check "TC-025 relaunch: the first run ended after the triage, at the merge stage" stage_is merge
+check "TC-025 relaunch: the first run was not merged" no_event 'merge .*'
+run_factory
+check "TC-025 relaunch: the second run ran no review stage" no_event review
+check "TC-025 relaunch: exactly 1 review stage ran across both runs" test "$(all_event_count review)" = 1
+check "TC-025 relaunch: the state's round is 1" round_is 1
+check "TC-025 relaunch: the second run went straight to the checks and the merge request" \
+  events_are 'checks new pass\nmerge new ok'
+check "TC-025 relaunch: the pull request is merged" was_merged
+
+echo "the redundant round no longer stops the run at the round limit (TC-026)"
+conflicted_suite_failure
+FACTORY_MAX_ROUNDS=1 run_factory
+check "TC-026 no stop with too many rounds" nope stopped_with max-rounds
+check "TC-026 not labelled factory:needs-input" nope labelled factory:needs-input
+check "TC-026 1 review round counted" test "$(all_event_count review)" = 1
+check "TC-026 the state's round is 1" round_is 1
+check "TC-026 the pull request is merged" was_merged
+
+echo "a later update with agent-resolved files requires its own review round (TC-027)"
+conflicted_suite_failure
+run_factory --until triage
+check "TC-027 set-up: the first run ended after the triage, at the merge stage" stage_is merge
+check "TC-027 set-up: one review round so far" test "$(all_event_count review)" = 1
+on_main "main changes the cart line again" src/cart.txt 'top\nitem=main2\nend\n'
+check "TC-027 set-up: the branch conflicts with main again" conflicts_with_main
+run_factory
+check "TC-027 the merge agent ran a second time" test "$(merge_calls | wc -l)" = 2
+check "TC-027 the conflict resolution count is 2" count_is 2
+check "TC-027 a review round ran on the second update" test "$(event_count review)" = 1
+check "TC-027 2 review stages ran in the whole run" test "$(all_event_count review)" = 2
+check "TC-027 the state's round is 2" round_is 2
+check "TC-027 the review round ran before the merge request" before_event review 'merge new ok'
+check "TC-027 the pull request is merged" was_merged
+
+echo "a suite failure after an update without agent-resolved files runs only the implement round's review (TC-028)"
+new_case
+STATE_EXTRA='{"round": 0}'
+ready_change src/cart.txt 'cart\n'
+on_main "main adds another document" docs/other.txt 'other\n'
+touch "$PCDIR/suite-fail"
+run_factory
+check "TC-028 the merge agent was never called" no_merge_agent
+check "TC-028 exactly 1 review stage ran" test "$(all_event_count review)" = 1
+check "TC-028 the state's round is 1" round_is 1
+check "TC-028 no review at the merge stage: after the review round, the checks and the merge request only" \
+  test "$(events_after_first review)" = "$(printf 'checks new pass\nmerge new ok')"
+check "TC-028 the conflict resolution count is 0" count_is 0
+check "TC-028 the pull request is merged" was_merged
 
 cd "$ROOT"
 printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"

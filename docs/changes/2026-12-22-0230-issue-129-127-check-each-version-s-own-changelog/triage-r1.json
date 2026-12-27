@@ -1,0 +1,57 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": false,
+    "followup": "issue",
+    "reason": "Confirmed: tests/changelog-guard.sh:41 only applies the .mjs rules on a line that names CHANGELOG.md, so `const text = readFileSync(...CHANGELOG.md...)` followed by `text.split(/^## /m)[1]` passes. The technical specification (technical.md:33) explicitly accepts this line-based limit, and no test file of the repository uses the two-statement topmost form today, so the delivered guard matches its approved specification.",
+    "consequence": "A Node changelog check that reads CHANGELOG.md into a variable and splits it on the next line by position passes the guard, so a topmost read of the most common Node form can be merged and break on the next release section.",
+    "kind": "improvement",
+    "title": "Changelog guard: catch a Node topmost read split over two statements",
+    "todo": "**Problem:** in `.mjs` files, `tests/changelog-guard.sh:41-56` tracks split variables only on lines that name `CHANGELOG.md`. `const text = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8');` then `const top = text.split(/^## /m)[1];` is not reported.\n\n**Suggested work:** record identifiers assigned from a `readFileSync(...CHANGELOG.md...)` line and treat `<identifier>.split(/^## /...)` as naming the changelog, then apply the existing indexed-split and variable rules. Add a TC-002 fixture for it, and update the known-limit paragraph of `docs/specifications/changelog-checks/technical.md:33`."
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "followup": "issue",
+    "reason": "Confirmed: technical.md:15, 51-52, 62 and 84 describe a `## 1.3.2` CHANGELOG.md section and a core/VERSION bump, while the diff adds changelog.d/129.md, as docs/RELEASING.md requires, and TC-012 reads the fragments. The code is right; only the specification is stale, and docs/specifications/** is outside the paths the code stages may edit.",
+    "consequence": "The changelog-checks technical specification tells future readers and agents to edit CHANGELOG.md and bump core/VERSION directly, against the release rule of docs/RELEASING.md, which would collide with the daily release.",
+    "kind": "documentation",
+    "title": "Changelog-checks technical spec: describe the changelog.d fragment, not a 1.3.2 bump",
+    "todo": "**Problem:** `docs/specifications/changelog-checks/technical.md` (lines 15, 51-52, 62, 84) says the change adds `## 1.3.2` to `CHANGELOG.md` and bumps `core/VERSION`; the change actually adds `changelog.d/129.md`.\n\n**Suggested work:** change the Documentation tier row, the Documentation section, the Files to change row and TS-CLCHECK-005 to the `changelog.d/129.md` fragment, and drop the `core/VERSION` bump."
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "followup": "note",
+    "reason": "The source greps at tests/changelog-checks.test.sh:333-336 follow TC-009's wording (it names `changelog_section CHANGELOG.md 0.11.2` in static.test.sh), and the behavioural checks at lines 339-359 prove the case on their own. Brittle but not wrong.",
+    "todo": "`tests/changelog-checks.test.sh:332-337`: the TC-009 source greps of `tests/static.test.sh` couple to its text; the behavioural checks at lines 339-359 already prove the check survives a new top section. Consider dropping the greps."
+  },
+  {
+    "id": "R1-04",
+    "blocking": false,
+    "followup": "note",
+    "reason": "TC-014 in testcases.md is specified as reading the real test files and checking that each contains its literal version in a changelog read, so the loop at tests/changelog-checks.test.sh:363-378 implements the test case as written.",
+    "todo": "TC-014 (`tests/changelog-checks.test.sh:361-378`) inspects the source of eight test files for version literals. If the test case is revisited, rely on the guard run (TC-008) and the new-section suite run (TC-010) instead."
+  },
+  {
+    "id": "R1-05",
+    "blocking": false,
+    "followup": "note",
+    "reason": "The duplicated counter regex at tests/changelog-checks.test.sh:335 and 390 implements TC-014's corner case (`n == 1` in no test file outside guard fixtures); the guard run (TC-008) already covers it, so this is a duplication, not a defect.",
+    "todo": "`tests/changelog-checks.test.sh:335,390` repeat the awk-counter regex of `tests/changelog-guard.sh:29`. Keep a single copy by relying on the guard (TC-008)."
+  },
+  {
+    "id": "R1-06",
+    "blocking": false,
+    "followup": "note",
+    "reason": "Evaluating changelog_section extracted from tests/static.test.sh (line 319) is the approach the technical specification prescribes for TC-009 (technical.md:73); if the layout changed, the stub makes the TC-009 checks fail loudly rather than pass.",
+    "todo": "`tests/changelog-checks.test.sh:319-320` extracts `changelog_section` from `tests/static.test.sh` by layout. Consider testing #76's check by running `static.test.sh` on a modified changelog copy, as TC-010 does."
+  },
+  {
+    "id": "R1-07",
+    "blocking": false,
+    "followup": "note",
+    "reason": "Readability only: the awk program in tests/changelog-guard.sh:18-59 works and its limits are documented; no behaviour is at stake.",
+    "todo": "`tests/changelog-guard.sh:18-59`: split the shell and Node scanners or name the patterns (`split_`, `vsliced`, `pre`) so each topmost-read form is easy to find."
+  }
+]

@@ -49,7 +49,7 @@ Posted on the issue and on the pull request after each conflict resolution at th
 
 ### Failure flows
 
-- **Suite fails after the update**: the change goes back to `implement` with the end of the suite's output as blocking findings; the review that follows counts towards the round limit as any review round.
+- **Suite fails after the update**: the change goes back to `implement` with the end of the suite's output as blocking findings; the review that follows counts towards the round limit as any review round. That review covers the agent-resolved files of the update, so when triage then returns the change to the merge stage no further review round runs for that update (issue #225).
 - **A real check failure after the update**: handled by the existing checks rules (back to `implement` with the check's log, `FACTORY_MAX_CHECKS` times, then the owner).
 - **No round left**: when a branch update has agent-resolved files and the current series of review rounds is used up (the rounds since the series began have reached `FACTORY_MAX_ROUNDS`), the merge is pushed, but the run stops with `factory:needs-input`, reason too many rounds, saying the resolved conflict needs a review round; the pull request is not merged. The next run, started by the owner's answer, runs that review round with a new series of rounds.
 - **Third conflict**: when a branch update conflicts and the change already has 2 conflict resolutions, the run stops with `factory:needs-human`, reason `merge-conflict`, before resolving anything; the comment names each conflicting file and its causing base commits. Nothing of that merge is committed.
@@ -77,12 +77,14 @@ Posted on the issue and on the pull request after each conflict resolution at th
 - **FR-MERGEUPDATE-016**: Branch protection and any other merge failure not cured by a branch update stop the run with `merge-failed`, as today.
 - **FR-MERGEUPDATE-017**: The supervisor never relaunches a `merge-conflict` stop; it waits for the owner.
 - **FR-MERGEUPDATE-018**: `core/docs/WORKFLOW.md` describes the branch update in the merge stage row and its gate, lists `merge-conflict` among the stops of the merge stage, and says in the supervisor section that `merge-conflict` is not relaunched; `docs/OPERATING.md` says what the owner still resolves by hand (a third conflict, a locked test changed by a side, a sensitive file, markers left, branch protection) and drops "a conflict" from the causes of `merge-failed`; a `changelog.d/` fragment says: "A ready pull request whose base branch moved is updated from it, its conflicts resolved, and checked again before it is merged, instead of stopping as `merge-failed`."
+- **FR-MERGEUPDATE-019**: The review round FR-MERGEUPDATE-009 requires is satisfied by the first review round that runs after the branch update, whatever sent the change to it. When the suite fails after a branch update with agent-resolved files, the review round after the `implement` round is that round: once its triage returns the change to the merge stage, the factory runs no further review round for that update and goes on to the checks and the merge. A later branch update with agent-resolved files requires its own review round again. A `changelog.d/` fragment says: "After a conflicted update of a ready pull request whose suite fails, the change gets one review round, not two."
 
 ## Acceptance criteria
 
 - PR ready, the base moved without touching its files → branch updated, suite and checks pass, PR merged, no review round, count unchanged.
 - PR ready, the base changed a line the change also changed in `core/bin/lib.sh` → the merge agent resolves it, the resolution comment is on the issue and the PR, suite and checks pass, one more review round, then merged; the count is 1.
 - After the update the suite fails → back to `implement` with the suite's output in the blocking findings.
+- After an update with an agent-resolved file the suite fails, `implement` fixes it, the review round and triage pass and the suite is then green → the run has exactly one review round after the update, and the pull request is merged without another one (FR-MERGEUPDATE-019).
 - After the update a check really fails → back to `implement` with the check's log, as today.
 - A third conflict on the same change, also across resumed runs → stop `merge-conflict` naming the files and the causing base commits; nothing committed.
 - A conflict in a locked test file where the base changed an existing line → stop `merge-conflict`, naming the file as a locked test.
