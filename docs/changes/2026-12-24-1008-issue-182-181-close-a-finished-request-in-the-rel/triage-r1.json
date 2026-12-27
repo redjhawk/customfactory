@@ -1,0 +1,30 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": true,
+    "fix": "code",
+    "reason": "`closedAfter` (core/bin/supervisor.mjs:946) uses a strict `Date.parse(e.created_at) > at`. GitHub timestamps only go down to the second, and the close comes right after the comment (lines 993-1000), so they can share the same second. When they do, a request the owner reopened looks like an interrupted closing, and `closePlan` closes it again with no new descendant. That breaks FR-REQCLOSE-010. The fix is in the code: compare with `>=` or look at the `reopened` events. The fake gh's +1 s clock hides this case.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-02",
+    "blocking": true,
+    "fix": "code",
+    "reason": "In `closePlan` (core/bin/supervisor.mjs:618-619) the `release.waiting` check runs before the reopened `skip` check. A request the owner reopened, with every descendant listed in its latest marker, therefore gets a `finished, waiting for a release` line whenever its merges are not in a published release. The request will never close: once released it becomes `skip`. FR-REQCLOSE-011 allows the waiting line only for requests kept open by FR-REQCLOSE-008, and FR-REQCLOSE-010 says to leave this one open. Running the skip check first fixes it.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "Confirmed. `closePlan` never reads `request` (line 616, called at 984 with `{ number }`), and its `closedAfter` parameter shadows the module function at line 945. Both are naming and cleanliness issues, not bugs.",
+    "followup": "note",
+    "todo": "**Problem:** `closePlan(request, …, closedAfter)` in `core/bin/supervisor.mjs:616` takes a `request` parameter it never reads, and its `closedAfter` parameter shadows the module function `closedAfter` (line 945).\n\n**Suggested work:** drop the `request` parameter and the `{ number }` argument at line 984, and rename the parameter (e.g. `reopened`). Update the unit tests that call `closePlan`."
+  },
+  {
+    "id": "R1-04",
+    "blocking": false,
+    "reason": "`closeFinishedRequests` (core/bin/supervisor.mjs:961-1009) is about 50 lines and does its reading, deciding and writing in one loop. It still works, and the decision logic is already pure and tested. This is about readability only.",
+    "followup": "note",
+    "todo": "**Problem:** `closeFinishedRequests` in `core/bin/supervisor.mjs:961` mixes reading (descendants, pull requests, releases, comments, events), the decision and the writes (comment, milestone, close) in one loop, with a lazy cache for the releases.\n\n**Suggested work:** move the reads into a `readRequest(...)` step and the writes into a `closeRequest(...)` step, so the loop only connects them."
+  }
+]

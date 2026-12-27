@@ -1,0 +1,26 @@
+[
+  {
+    "file": "tests/changelog-checks.test.sh",
+    "line": 615,
+    "category": "test",
+    "body": "TC-007 greps the three other test files for the literal sentences and test names. It checks the source text of other tests, not behaviour, so it is coupled to the implementation (factory-testing-rules). Any rewording of those files needs a second edit here. The TC-001 to TC-005 cases already run the real files and check their ok/FAIL lines, so this check adds little. Consider dropping it or keeping it minimal.",
+    "axis": "standards",
+    "id": "R1-01"
+  },
+  {
+    "file": "tests/changelog-checks.test.sh",
+    "line": 622,
+    "category": "nit",
+    "body": "entry230 runs `cat | grep | grep | grep`, the pipe shape the change removes elsewhere. It is safe here because the last grep has no -q and reads everything. The same file reads the changelog through a variable and here-string everywhere else, and a short comment or the same form would keep it consistent and stop the next reader from copying it.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "tests/changelog-checks.test.sh",
+    "line": 618,
+    "category": "readability",
+    "body": "TC-006 reads `$WORK/release-1.log`, a log written by an earlier case, through `OUT=$(cat ...) && passed`. The case depends on the order of earlier cases and on a side-channel file. Say so in a comment, or run the suite in this case.",
+    "axis": "standards",
+    "id": "R1-03"
+  }
+]

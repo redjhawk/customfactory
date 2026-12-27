@@ -28,6 +28,7 @@ Day-to-day use once the factory runs on GitHub ([GITHUB.md](GITHUB.md)). The ref
 - **Reading a run's log**: in the run's `Factory` step, each stage attempt is a collapsible group named `<stage> · attempt <a> · round <r>` (`implement · attempt 2 · round 1`), in the order they ran; the one in progress grows live. A retried stage has one group per attempt, and a failed gate is the last line of its group. Lines between stages (a skipped stage, why the run stopped) stay outside the groups. Round `N` is the work up to the `N`-th review and its triage. A local run prints `=== <group name> ===` before each stage attempt.
 - The pull request carries the evidence (gates passed, the feature path's report) and the merge danger: whether it is a one-way door, and the areas it touches.
 - Non-blocking review findings become a note in the change's `followups.md`, or a `type:technical` sub-issue of the issue in development when the triage named the consequence of leaving them.
+- **When a request closes**: a request closes by itself once all its work is in a published release: every sub-issue, at any depth, is closed (completed or not planned), and the earliest published release whose tag contains every merged pull request of that work names it. The supervisor posts a comment `Released in vX.Y.Z` that lists each sub-issue with its pull requests, sets the milestone `vX.Y.Z` on the request, and closes it; the version is in both the comment and the milestone. Until a release contains all the work, the request stays open and the supervisor's summary shows `#<n> finished, waiting for a release`. In a repository with no published release, it closes with a comment that says no release names it, and no milestone. To list a release's requests, open Issues → Milestones → `vX.Y.Z`. A request you reopen stays open until it gets a new sub-issue.
 
 ## When it stops
 
@@ -58,7 +59,15 @@ Every stop is a comment on the issue that says why, and a label. **Any comment o
 
 ### A check the factory could not read
 
-At the merge stage the factory reads the log of every failed check of the pull request. When it reads it, it decides alone: a failure of the change goes back to implementation, and a check stopped by the AI account's usage limit waits for the reset (`factory:waiting-limit`) and is re-run. When it cannot read it, the stop comment says `its log could not be read` and gives the check's link; only you can tell which case it is.
+At the merge stage the factory reads the log of every failed check of the pull request. When it reads it, it decides alone: a failure of the change goes back to implementation, and a check stopped by the AI account's usage limit waits for the reset (`factory:waiting-limit`) and is re-run. A failed or empty fetch of the log is tried again a few times, with a growing pause (about a minute in all), and the run's log has one line per failed attempt with its error. When the last attempt fails too, the stop comment says `its log could not be read`, gives the fetch error of the last attempt (what GitHub or `gh` answered, on one line, or `the log was empty`) and the check's link; only you can tell which case it is.
+
+The fetch error points at the cause:
+
+- `HTTP 403` (for example `Resource not accessible by personal access token`): the token cannot read Actions logs. Give `FACTORY_TOKEN` the Actions permission (read; write to let the factory re-run checks).
+- `HTTP 5xx` (`502`, `503`, …) or `the log was empty`: GitHub did not serve the log. Re-run the check, or wait and comment.
+- `HTTP 404`: the job or its log is gone (expired, or the run was deleted). Re-run the check.
+
+In every case, re-run the check when needed, then comment as in step 3 below.
 
 1. Open the link, or read the log from a terminal: `gh api repos/<owner>/<repo>/actions/jobs/<job>/logs`, where `<job>` is the number after `/job/` in the link. `gh run view --log` can print nothing for a run that the API still serves.
 2. Decide from the log:
