@@ -1,8 +1,0 @@
-# Blocking review findings (round 2)
-
-## R2-01 [spec] `templates/github/workflows/factory-update.yml:129`
-
-The R1-01 fix stops the closing when `pr` is empty, but it also hides a failed `gh pr create`. Technical spec step 4 says: 'A newly created pull request's number comes from the URL `gh pr create` prints ..., with `gh pr list --head` as the fallback.' It names no change to what happens when the create fails. The step sets no `shell:`, so it runs as `bash -e {0}` without pipefail, and a pipeline's status is the status of its last command. Before, `gh pr create` ran as a plain command, so a failed create (bad base, missing permission, rate limit) stopped the step and turned the run red. Now `gh pr create ... | grep -oE '[0-9]+$' || true` always succeeds: `grep` finds nothing, `|| true` hides that, and the fallback list returns empty. The step then writes `pr=` and ends green. The branch is pushed and the notice exists, but there is no pull request and no error. The new `::warning::` only prints when `close_prs` is non-empty. Suggested fix: keep the create's exit status, for example `out=$(gh pr create ...) || exit 1; pr=$(grep -oE '[0-9]+$' <<<"$out" || true)`, or fail the step with `::error::` when `pr` is still empty after the fallback.
-
-Triage: Confirmed at templates/github/workflows/factory-update.yml:129: on main `gh pr create` ran as a plain command under `bash -e`, so a failed create made the step fail. Now `gh pr create ... | grep -oE '[0-9]+$' || true` always succeeds (no pipefail), so a failed create ends the step green with `pr=` and no error. The technical spec (step 4) changed only where the number comes from, not error handling, so this is a regression the change introduced.
-

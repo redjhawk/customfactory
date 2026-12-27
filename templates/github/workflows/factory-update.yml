@@ -126,7 +126,8 @@ jobs:
           if pr=$(gh pr list --head "$branch" --state open --json number -q '.[0].number') && [ -n "$pr" ]; then
             gh pr edit "$pr" --body-file "$RUNNER_TEMP/summary.md"
           else
-            pr=$(gh pr create --base "$BASE" --head "$branch" --title "Update the agent factory to $TAG" --label factory-update --body-file "$RUNNER_TEMP/summary.md" | grep -oE '[0-9]+$' || true)
+            created=$(gh pr create --base "$BASE" --head "$branch" --title "Update the agent factory to $TAG" --label factory-update --body-file "$RUNNER_TEMP/summary.md") || exit 1
+            pr=$(grep -oE '[0-9]+$' <<<"$created" || true)
             [ -n "$pr" ] || pr=$(gh pr list --head "$branch" --state open --json number -q '.[0].number')
           fi
           # Close the factory-only outdated pull requests and their open notices, each after one comment. Branches stay.
