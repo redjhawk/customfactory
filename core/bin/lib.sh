@@ -447,8 +447,20 @@ classify_check() {
 }
 
 # retry_attempts <fn> [args...]: calls `fn args...` until it succeeds, up to FACTORY_LOG_ATTEMPTS times, with a growing
-# pause between the attempts (FR-CHECKS-015, -016). Not implemented yet.
-retry_attempts() { return 1; }
+# pause between the attempts: FACTORY_LOG_PAUSE seconds (default 10), doubling after each one (FR-CHECKS-015, -016).
+# Sets RETRY_ATTEMPT (1, 2, ...) before each call. Returns 0 at the first success, 1 after the last failure.
+retry_attempts() {
+  local attempts=${FACTORY_LOG_ATTEMPTS:-4} pause=${FACTORY_LOG_PAUSE:-10}
+  RETRY_ATTEMPT=0
+  while [ "$RETRY_ATTEMPT" -lt "$attempts" ]; do
+    RETRY_ATTEMPT=$((RETRY_ATTEMPT + 1))
+    "$@" && return 0
+    [ "$RETRY_ATTEMPT" -lt "$attempts" ] || break
+    sleep "$pause"
+    pause=$((pause * 2))
+  done
+  return 1
+}
 
 # check_resets_at <log file>...: the reset time of the first usage-limit message that states one, or nothing.
 check_resets_at() {
