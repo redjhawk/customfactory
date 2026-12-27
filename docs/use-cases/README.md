@@ -225,6 +225,15 @@ Specification: `docs/specifications/merge-update/functional.md`
 - [UC-MERGEUPDATE-009](merge-update/UC-MERGEUPDATE-009-base-side-kept-is-flagged-for-review.md): a block resolved by keeping the base's side is flagged (FR-MERGEUPDATE-005, 015)
 - [UC-MERGEUPDATE-010](merge-update/UC-MERGEUPDATE-010-learn-the-merge-update-from-the-documentation.md): learn the merge update from the documentation (FR-MERGEUPDATE-017, 018)
 
+## Update supersede
+
+Specification: `docs/specifications/update-supersede/functional.md`
+
+- [UC-SUPERSEDE-001](update-supersede/UC-SUPERSEDE-001-newer-update-closes-the-outdated-one.md): a newer release's update closes the outdated update pull requests and their notices (FR-SUPERSEDE-001, 003, 004, 006, 008)
+- [UC-SUPERSEDE-002](update-supersede/UC-SUPERSEDE-002-outdated-update-with-owner-commits-stays-open.md): an outdated update that holds the owner's commits stays open and is named in the new notice (FR-SUPERSEDE-002 to 006)
+- [UC-SUPERSEDE-003](update-supersede/UC-SUPERSEDE-003-nothing-else-is-closed.md): a run that opens no update, or finds nothing outdated, closes nothing (FR-SUPERSEDE-006, 007, 009)
+- [UC-SUPERSEDE-004](update-supersede/UC-SUPERSEDE-004-learn-the-supersede-rules-from-the-documentation.md): learn the supersede rules from the documentation (FR-SUPERSEDE-010)
+
 ## Setup
 
 - [UC-SETUP-001](setup/UC-SETUP-001-prepare-runner-flat-configuration.md): prepare the runner for a flat configuration (FR-SETUP-001)

@@ -1,0 +1,24 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": true,
+    "fix": "code",
+    "reason": "factory-update.yml:129-135: after `gh pr create`, `pr` is re-read with `gh pr list --head` and nothing checks it before the close loop. If it is empty, outdated pull requests and notices are closed with the comment `Superseded by the update to <tag>: #, #<issue>`. That breaks rule 4 (the comment must name the new pull request), and a close is hard to undo. Before this change an empty `pr` only skipped the auto-merge.",
+    "followup": "none",
+    "todo": "In `templates/github/workflows/factory-update.yml` around lines 129-135, take the new pull request number from the URL that `gh pr create` prints (`grep -oE '[0-9]+$'`, as the notice already does). Or skip the close loop with a `::warning::` when `pr` or `issue` is empty."
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "This is a valid simplification but changes no behaviour. The two lookups differ: one takes the first search hit, the other matches the exact title. The limit 100 in `factory_only` (commits per pull request) and in `gh pr list` (open pull requests) counts different things, so they do not need to stay equal.",
+    "followup": "note",
+    "todo": "`templates/github/workflows/factory-update.yml:119` and `:140-142`: consider one `notice_of <tag>` function that matches the exact title, used for both the new notice and the outdated ones."
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "The test does work today and proves its cases. The coupling only makes maintenance fragile: if the heredoc in tests/update-ref.test.sh is reformatted, this test fails loudly, so it never passes silently.",
+    "followup": "note",
+    "todo": "`tests/update-supersede.test.sh:33` cuts the workflow reader out of `tests/update-ref.test.sh` with awk. Move the reader into a shared helper (for example `tests/lib/wf.mjs`) and have both tests use it."
+  }
+]
