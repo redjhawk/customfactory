@@ -1,0 +1,34 @@
+[
+  {
+    "file": "changelog.d/232.md",
+    "line": 5,
+    "category": "readability",
+    "body": "The changelog entry is hard to parse: 'takes an issue whose run is working for one cancelled by hand when a newer run of it was cancelled while waiting'. Rewrite it in plain terms, e.g. 'The supervisor now treats an issue with a run queued or in progress as busy, even when a newer run of it was cancelled while waiting, so it no longer launches more issues than FACTORY_MAX_ACTIVE.' The ENTRY constant in tests/run-in-progress-docs.test.sh must change with it.",
+    "axis": "standards",
+    "id": "R1-01"
+  },
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 690,
+    "category": "nit",
+    "body": "runJobs() swallows every error with a bare `catch {}` and returns undefined. The caller then treats the run as having run (the safe default), which matches the comment above relevantRuns. The failure leaves no trace, though. Consider logging it the way the supervisor logs other tolerated failures, so a failing `gh run view` can be diagnosed.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "tests/run-in-progress-docs.test.sh",
+    "line": 41,
+    "category": "test",
+    "body": "factory-testing-rules: the changelog test pins one exact sentence (ENTRY), duplicated from changelog.d/232.md, so any rewording of the entry breaks the test. It verifies the text rather than a behaviour. Check only that a fragment for #232 exists and passes `tools/release.sh check`, or loosen the match to key phrases.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "tests/supervisor.test.mjs",
+    "line": 1637,
+    "category": "simplify",
+    "body": "The last TC-014 test duplicates the loop above it: the TC-011 case already runs the dry-run through `factory supervise`, and this test asserts `dry.queue` for the same state and flags. Fold the queue assertion into the loop, or drop the separate test.",
+    "axis": "standards",
+    "id": "R1-04"
+  }
+]

@@ -670,20 +670,41 @@ function factoryRuns(repo) {
   return { byIssue, since };
 }
 
-// The runs decide() needs: those not finished and the latest one that ran its job. A run cancelled while
-// queued (its concurrency group moved on) never ran it. A cancelled run that ran its job gets how long the job ran and
-// the job time limit (timeLimit(), called only then), so that decide() tells a run cut by its time limit from one
+/**
+ * Whether a run's jobs ran a step: true when one ran a step, false when there is no job or every job has an empty
+ * steps list (cancelled while it waited in its concurrency group), undefined when the steps cannot be read.
+ */
+function ranSteps(jobs) {
+  if (!Array.isArray(jobs)) return undefined;
+  if (jobs.some((j) => Array.isArray(j?.steps) && j.steps.length > 0)) return true;
+  return jobs.every((j) => Array.isArray(j?.steps)) ? false : undefined;
+}
+
+/** The jobs of a run, or undefined when the request fails or the answer has no jobs list. */
+function runJobs(repo, id) {
+  try {
+    const { jobs } = ghJson(['run', 'view', String(id), '-R', repo, '--json', 'jobs']);
+    return Array.isArray(jobs) ? jobs : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+// The runs decide() needs: every run not finished, whatever runs came after it, and the latest completed run that
+// ran. A cancelled run ran only when its job ran a step: one cancelled while it waited in the concurrency group never
+// ran and is skipped; one whose steps cannot be read counts as run. A cancelled run that ran gets how long its job ran
+// and the job time limit (timeLimit(), called only then), so that decide() tells a run cut by its time limit from one
 // cancelled by hand.
 function relevantRuns(repo, runs, timeLimit) {
-  const out = [];
-  for (const r of [...runs].sort((a, b) => b.createdAt.localeCompare(a.createdAt))) {
-    if (r.status !== 'completed') { out.push(r); continue; }
+  const newestFirst = [...runs].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const out = newestFirst.filter((r) => r.status !== 'completed');
+  for (const r of newestFirst) {
+    if (r.status !== 'completed') continue;
     if (r.conclusion !== 'cancelled') { out.push(r); break; }
-    const { jobs } = ghJson(['run', 'view', String(r.databaseId), '-R', repo, '--json', 'jobs']);
-    if (jobs.length > 0) {
-      out.push({ ...r, jobMinutes: jobMinutes(jobs), jobLimitMinutes: timeLimit() ?? undefined });
-      break;
-    }
+    const jobs = runJobs(repo, r.databaseId);
+    if (ranSteps(jobs) === false) continue;
+    out.push({ ...r, jobMinutes: jobMinutes(jobs), jobLimitMinutes: timeLimit() ?? undefined });
+    break;
   }
   return out;
 }
