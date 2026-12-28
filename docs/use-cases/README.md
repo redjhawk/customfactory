@@ -52,7 +52,10 @@ Specification: `docs/specifications/pr-checks/functional.md`
 - [UC-CHECKS-004](pr-checks/UC-CHECKS-004-failed-check-with-unreadable-log.md): a failed check with an unreadable log stops for the owner (FR-CHECKS-008, 009, 012)
 - [UC-CHECKS-005](pr-checks/UC-CHECKS-005-log-fetch-is-retried-and-later-succeeds.md): a failed log fetch is retried and a later attempt gets the log (FR-CHECKS-015 to 017, 021)
 - [UC-CHECKS-006](pr-checks/UC-CHECKS-006-stop-comment-shows-the-fetch-error.md): the stop comment shows why a check's log could not be fetched (FR-CHECKS-018 to 021)
-- [UC-CHECKS-007](pr-checks/UC-CHECKS-007-learn-how-to-read-a-fetch-error-from-the-documentation.md): learn how to read a log fetch error from the documentation (FR-CHECKS-022)
+- [UC-CHECKS-007](pr-checks/UC-CHECKS-007-learn-how-to-read-a-fetch-error-from-the-documentation.md): learn how to read a log fetch error from the documentation (FR-CHECKS-022, 026)
+- [UC-CHECKS-008](pr-checks/UC-CHECKS-008-invalid-log-retry-setting-falls-back-to-its-default.md): an invalid log retry setting falls back to its default (FR-CHECKS-015, 023, 024)
+- [UC-CHECKS-009](pr-checks/UC-CHECKS-009-large-log-retry-values-stay-within-five-minutes.md): large log retry values stay within five minutes (FR-CHECKS-016, 025, 027)
+- [UC-CHECKS-010](pr-checks/UC-CHECKS-010-project-opts-out-of-log-retries.md): a project opts out of log retries on purpose (FR-CHECKS-015, 028)
 
 ## Supervisor queue priority
 
