@@ -48,3 +48,7 @@ The factory checks the base branch only when the developer's `blocked.md` says `
 
 The factory is now v1.6.0, which updates a ready branch from `main` before merging it. Continue with the merge.
 
+### redjhawk at 2026-12-28T07:24:33Z
+
+Continue: run the review round that the resolution of `docs/GLOSSARY.md` needs, then merge.
+
