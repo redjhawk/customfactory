@@ -443,6 +443,8 @@ EOF
 # cannot finish for a reason outside this change. The first line names the category:
 #   dependency   a package or third-party files from outside the repository: stops for the owner; an environment
 #                report about a download is one (DOWNLOAD_PATTERN), since no agent has network;
+#   conflict     (implement only) a requirement contradicts a project rule: the specifications are put back as they
+#                were when the stage started (restore_specifications), and the run stops for the owner;
 #   feature-path a verify step the verifier's tools cannot run: stops for the owner to change the feature path;
 #   issue        code of another issue that is not on the base branch yet (the report names it, #n): waits for
 #                that issue to be closed, then the supervisor resumes this one; when it is closed already, the
@@ -452,6 +454,16 @@ EOF
 #   anything else, environment included: a blocked-env stop, which the supervisor repairs.
 # Returns only when the stage should run again, with the feedback for its agent in BLOCKED_FEEDBACK.
 BLOCKED_FEEDBACK=""
+# restore_specifications: the specification files the agent changed or deleted since the test reference commit, put
+# back as they were there; files it added are kept. Only the owner removes or changes a requirement.
+restore_specifications() {
+  local ref f
+  ref=$(test_ref)
+  [ -n "$ref" ] || return 0
+  for f in $(git diff --name-only "$ref" -- "$SPEC_DIR"); do
+    ! git cat-file -e "$ref:$f" 2>/dev/null || git checkout -q "$ref" -- "$f"
+  done
+}
 DOWNLOAD_PATTERN='download|no network|offline|internet access|package registry|\b(npm (pack|install|i)|pip (download|install)|cargo (add|fetch)|go get|git clone)\b'
 handle_blocked() {
   local stage=$1 who=$2 resumes=$3 blocked out rc waits state
@@ -469,6 +481,14 @@ handle_blocked() {
 $blocked
 
 Add it on \`$FACTORY_BASE_BRANCH\` (or say in a comment how to do without it), then answer here: the run resumes at \`$stage\` with $resumes."
+  fi
+  if [ "$stage" = implement ] && grep -qiE '^Category:[[:space:]]*conflict' <<<"$blocked"; then
+    restore_specifications
+    stop_for_user needs-input conflict "${who^} reports that a requirement of the change contradicts a project rule. Only the owner can change one or the other:
+
+$blocked
+
+Change the requirement or the rule on \`$FACTORY_BASE_BRANCH\`, then answer here: the run resumes at \`$stage\`."
   fi
   if grep -qiE '^Category:[[:space:]]*contract' <<<"$blocked"; then
     local parent
@@ -786,7 +806,7 @@ The next run rewrites the tests (stage \`tests\`)."
       return
     fi
     gate_log <<<"$out" | tail -60 >"$LOG_DIR/green-gate.txt"
-    feedback="The previous attempt failed the green gate (locked tests unchanged + the whole suite). Its output:
+    feedback="The previous attempt failed the green gate (locked tests unchanged, the whole suite, no requirement removed). Its output:
 \`\`\`
 $(cat "$LOG_DIR/green-gate.txt")
 \`\`\`
