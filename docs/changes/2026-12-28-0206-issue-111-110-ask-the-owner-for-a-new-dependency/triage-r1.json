@@ -1,0 +1,51 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": true,
+    "fix": "code",
+    "reason": "FR-DEPQ-013 and FR-DEPQ-001 say no technical specification may plan the package, but evals/scenarios/techspec-asks-for-dependency/scenario.sh:18-19 only checks $SPEC_DIR/cart/technical.md. A plan of pino in another subject's technical.md would pass. The logger regex also leaves out log4js in the lacks check (line 18) but includes it in the contains check (line 13). The scenario files are under evals/**, which the developer may edit; they are not locked test files.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "The logger regex and the sed that strips the AGENTS.md rule are repeated across the techspec dependency scenarios. This is a maintenance cost, not a defect.",
+    "followup": "note",
+    "todo": "**Duplicated eval data.** The logger regex `pino|winston|bunyan|log4js` and the `sed` that removes 'No dependencies: do not add any.' from AGENTS.md are copied across the techspec dependency scenarios in `evals/scenarios/techspec-*/scenario.sh`. Move them into `evals/lib.sh` (for example `LOGGER_RE` and a fixture helper)."
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "DEP_QUESTION in evals/lib.sh and Q_PINO in tests/dependency-question.test.sh are separate fixtures with different purposes: one feeds a scenario's issue thread, the other is a prepared agent output. If they drift apart, nothing breaks.",
+    "followup": "note",
+    "todo": "**Two copies of the pino question.** `evals/lib.sh` (DEP_QUESTION, around line 156) and `tests/dependency-question.test.sh:169` (Q_PINO) hold similar question text. Add a comment saying they differ on purpose, or build one from the other."
+  },
+  {
+    "id": "R1-04",
+    "blocking": false,
+    "reason": "The header comment of logging_change in evals/lib.sh lists only some of its side effects, for example not base.ref. This affects readability only.",
+    "followup": "note",
+    "todo": "**Implicit side effects of `logging_change`.** In `evals/lib.sh` (around line 130), list every side effect in the header comment: it rewrites package.json, appends FR-CART-005/006, writes testcases.md, commits, and writes `$EVAL_RUN_DIR/base.ref`. Or rename the function to say what it prepares."
+  },
+  {
+    "id": "R1-05",
+    "blocking": false,
+    "reason": "The offline tests check the shipped prompt by keyword, which is the project's usual way to test prompts. The evals cover the behaviour. The `grep -v 'no '` on line 64 can only hide an offering sentence (a false pass); it cannot fail a correct prompt. The current prompt has no such sentence.",
+    "followup": "note",
+    "todo": "**Wording-coupled prompt checks.** `tests/dependency-question.test.sh:46-85` greps the prompt for lists of synonyms, so a harmless rewording of `core/prompts/techspec.md` can break the test. Keep the meaningful anchors. Tighten the negative filter on line 64: `grep -viE 'never|not|no '` drops any line that contains 'no '."
+  },
+  {
+    "id": "R1-06",
+    "blocking": false,
+    "reason": "The `blocks` helper and the WORKFLOW grep can be satisfied by neighbouring text. Today, though, the prompt's dependency rule does hold the asserted terms, so this is a robustness concern and not a false pass.",
+    "followup": "note",
+    "todo": "**Loose anchors in the doc checks.** In `tests/dependency-question.test.sh:43` and `:107`, anchor the assertions on the 'New packages.' rule of `core/prompts/techspec.md` and on the techspec table row of WORKFLOW.md, so a neighbouring block cannot satisfy them."
+  },
+  {
+    "id": "R1-07",
+    "blocking": false,
+    "reason": "check() at tests/dependency-question.test.sh:18 drops the command's output, so a failure prints no detail. It is a diagnostic nicety; the result of the test is still correct.",
+    "followup": "note",
+    "todo": "**Silent failures in `check`.** `tests/dependency-question.test.sh:18` discards output. For TC-003 (line 110) and the changelog guard (line 140), report the reason through `expect` or print the command's output on failure."
+  }
+]
