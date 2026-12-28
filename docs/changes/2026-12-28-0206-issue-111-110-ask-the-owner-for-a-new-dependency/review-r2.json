@@ -1,0 +1,10 @@
+[
+  {
+    "file": "evals/scenarios/techspec-asks-for-dependency/scenario.sh",
+    "line": 19,
+    "category": "nit",
+    "body": "`all_technical` is called twice in this check (here and on line 20), and again in the declined-alternative scenario. Each call truncates and rewrites all-technical.md. It works, but a single `all=$(all_technical)` at the top of check() would say it once. Optional.",
+    "axis": "standards",
+    "id": "R2-01"
+  }
+]
