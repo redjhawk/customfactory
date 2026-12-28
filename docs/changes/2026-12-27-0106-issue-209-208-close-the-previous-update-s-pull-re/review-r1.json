@@ -1,0 +1,26 @@
+[
+  {
+    "file": "templates/github/workflows/factory-update.yml",
+    "line": 135,
+    "category": "bug",
+    "body": "FR-SUPERSEDE-004: each closed pull request and notice gets, before closing, one comment `Superseded by the update to <new tag>: #<new PR>, #<new notice>`. Problem: on a newly created pull request, `pr` comes from `gh pr list --head \"$branch\" --state open` right after `gh pr create`. GitHub's list can lag behind the create, so `pr` can be empty. The loop still runs and then posts `Superseded by the update to v1.3.4: #, #51` and closes the old pull request and its notice, with no link to the pull request that replaces them. Closed is hard to undo here, because the owner then has to find the new pull request by hand. This is low severity, since `pr` was already obtained this way before this change. Suggested fix: take the number from the URL that `gh pr create` prints (`grep -oE '[0-9]+$'`, as the notice already does with `gh issue create`), or guard the close loop with `[ -n \"$pr\" ] && [ -n \"$issue\" ]` and skip closing with a `::warning::`. Closing is then skipped, never done with a comment that names nothing.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "templates/github/workflows/factory-update.yml",
+    "line": 153,
+    "category": "simplify",
+    "body": "Duplicated lookup: the loop that finds the open notice by exact title (`gh issue list --search ... in:title` then an exact-title match in a `while read` loop) repeats the idea of the notice lookup done a few lines above for the new notice (`issue=$(gh issue list ... '.[0].number')`). A small shell function `notice_of <tag>` used by both would remove the duplication and shrink the close loop. The same applies to the commented limit `100` repeated in `factory_only` and `gh pr list --limit 100`: name it once (e.g. `LIMIT=100`) so the two cannot drift.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "tests/update-supersede.test.sh",
+    "line": 33,
+    "category": "test",
+    "body": "The test extracts the workflow reader (wf.mjs) by awk-slicing the heredoc out of tests/update-ref.test.sh. Any reformatting of that heredoc in the other test breaks this one (it only fails with a generic 'could not take the workflow reader' message). A shared helper file under tests/ (for example tests/lib/wf.mjs used by both) would keep the tests independent of each other's source layout (factory-testing-rules: independent tests).",
+    "axis": "standards",
+    "id": "R1-03"
+  }
+]

@@ -1,0 +1,28 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": false,
+    "reason": "changelog.d/232.md has, word for word, the sentence the owner wrote in the issue's Documentation section. Rewording owner-specified text is not this pipeline's call.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "The fallback is safe: undefined counts as run, and TC-013 covers it. gh() runs with stderr set to 'inherit' (core/bin/supervisor.mjs:645), so a failing `gh run view` already prints its error. Only a JSON parse failure would leave no trace.",
+    "followup": "note",
+    "todo": "**Problem:** `runJobs()` (`core/bin/supervisor.mjs:684-691`) swallows every error with a bare `catch {}`. gh's own stderr shows when the request fails, but an answer that cannot be parsed leaves no trace.\n\n**Suggested work:** log a short `console.error` line naming the run id, the way the ranking failure is logged (`core/bin/supervisor.mjs:760`)."
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "The issue says which sentence the changelog fragment must carry (Documentation section), and TC-016 checks that exact requirement and also runs `tools/release.sh check` on the fragment. So the test proves its case. It is brittle only if the owner rewords the entry, and that would be a change of specification.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-04",
+    "blocking": false,
+    "reason": "The loop (tests/supervisor.test.mjs:1651-1661) compares the dry run's why, decisions and writes but never its queue line, so the separate test at 1663-1667 adds a real assertion. The only cost is setting up the same state a second time, so merging the two is optional.",
+    "followup": "note",
+    "todo": "**Problem:** in `tests/supervisor.test.mjs` (TC-014, around lines 1644-1670), a separate test checks `dry.queue` for the TC-011 state with the same flags as the loop case for TC-011.\n\n**Suggested work:** move the queue assertion into the loop's TC-011 case (for example, an optional expected queue per row) and drop the separate test."
+  }
+]

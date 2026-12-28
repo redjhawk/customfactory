@@ -494,7 +494,7 @@ expect "#93 TC-021 docs/OPERATING.md no longer mentions priority:high or priorit
 p=""
 new=$(awk '/^## 1\.0\.0( |$)/ {exit} /^## / {on = 1} on' CHANGELOG.md) # the sections above the released 1.0.0
 [ -n "$new" ] || p+="CHANGELOG.md has no section above ## 1.0.0"$'\n'
-grep -i 'priority' <<<"$new" | grep -qi 'question' || p+="the new CHANGELOG.md section does not mention the priority question"$'\n'
+grep -i 'priority' <<<"$new" | grep -i 'question' >/dev/null || p+="the new CHANGELOG.md section does not mention the priority question"$'\n'
 grep -qF 'priority:' <<<"$new" || p+="the new CHANGELOG.md section does not mention the priority labels"$'\n'
 grep -qF 'Documentation' <<<"$new" || p+="the new CHANGELOG.md section does not mention the Documentation section"$'\n'
 expect "#93 TC-022 CHANGELOG.md has an entry for the priority question, the priority labels and the Documentation section" "$p"

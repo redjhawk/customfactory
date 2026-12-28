@@ -49,7 +49,7 @@ The factory workflow's job has a time limit (`timeout-minutes`, 240 in this proj
 - **FR-TIMELIMIT-003**: A factory run that ended `cancelled` whose job ran for less than the job time limit, with no stop marker after it, is never relaunched or repaired by the supervisor, does not count as busy, and its summary line reads `cancelled by hand, waiting for the owner`.
 - **FR-TIMELIMIT-004**: No supervisor summary line reads `last run cancelled, no stop` any more.
 - **FR-TIMELIMIT-005**: A stop marker reported after a cancelled run decides the supervisor's action, whatever the run's duration, as today.
-- **FR-TIMELIMIT-006**: A run cancelled while queued (its job never ran) keeps today's handling.
+- **FR-TIMELIMIT-006**: A run cancelled while queued (its job never ran, or ran no step: FR-RUNBUSY-002) is skipped, never read as cancelled by hand.
 - **FR-TIMELIMIT-007**: A cancelled run whose job duration or job time limit cannot be determined is handled as a run cancelled by hand (FR-TIMELIMIT-003).
 - **FR-TIMELIMIT-008**: `factory supervise --dry-run` prints the same decision and summary as a real pass for these runs, and launches, labels and comments nothing.
 - **FR-TIMELIMIT-009**: `core/docs/WORKFLOW.md`, section *Supervisor and repair*, says that a run ended by the job time limit (which GitHub reports as cancelled) is resumed like a crash, and that a run cancelled by hand is never relaunched and shows `cancelled by hand, waiting for the owner` in the summary; a `changelog.d/` fragment says: "The supervisor retries a factory run cut by its job's time limit like a crash, instead of leaving the queue stuck; a run cancelled by hand says so in the summary."

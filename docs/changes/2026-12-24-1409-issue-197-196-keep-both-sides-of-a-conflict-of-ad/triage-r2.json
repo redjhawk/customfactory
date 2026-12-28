@@ -1,0 +1,16 @@
+[
+  {
+    "id": "R2-01",
+    "blocking": true,
+    "fix": "tests",
+    "reason": "The round 1 fixes for the blocking data-integrity findings R1-01 (CRLF markers) and R1-02 (a data line equal to a marker) are in core/bin/mergeboth.sh:57 and :72-75 and :92, but tests/base-merge.test.sh has no CRLF case and no case with a `=======` line in a locked file (its only `=======` uses are the marker check and the merge-agent stub). Nothing proves that FR-BASEMERGE-002 and FR-BASEMERGE-007 hold for these inputs, and the fix could regress without any test failing.",
+    "followup": "none"
+  },
+  {
+    "id": "R2-02",
+    "blocking": false,
+    "reason": "In renamed_conflict (tests/base-merge.test.sh:428-435) the merge failure does not return early, so the worktree is always removed once it was added. The only leak is the empty mktemp directory when `git worktree add` fails, and that is a set-up failure that already fails the check. The check is a set-up guard, as its comment says.",
+    "followup": "note",
+    "todo": "**Problem:** `renamed_conflict` in tests/base-merge.test.sh:428-435 leaves the empty temporary directory `$d` behind when `git worktree add` fails, and cleans up on more than one path.\n\n**Suggested work:** remove `$d` on every path (a `trap` or one cleanup at the end) when the test file is next edited."
+  }
+]

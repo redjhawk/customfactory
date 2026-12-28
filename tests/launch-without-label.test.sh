@@ -321,7 +321,7 @@ p=""
 grep -qiE 'queue' <<<"$new" || p+="the new section does not mention the supervisor's queue"$'\n'
 grep -qiE 'dispatch' <<<"$new" || p+="the new section does not mention a dispatch"$'\n'
 grep -qF 'factory run' <<<"$new" || p+="the new section does not mention factory run"$'\n'
-grep -F 'FACTORY_LABEL' <<<"$new" | grep -qiE 'remov|gone|no longer' || p+="the new section does not say that FACTORY_LABEL is removed"$'\n'
+grep -F 'FACTORY_LABEL' <<<"$new" | grep -iE 'remov|gone|no longer' >/dev/null || p+="the new section does not say that FACTORY_LABEL is removed"$'\n'
 expect "TC-025 CHANGELOG.md has an entry above 0.16.0: runs launch from the queue, a dispatch or factory run, and FACTORY_LABEL is removed" "$p"
 
 printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"

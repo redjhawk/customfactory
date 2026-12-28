@@ -1,15 +1,17 @@
 // Tests of the agent factory supervisor's decisions (core/bin/supervisor.mjs) and of the usage-limit
 // reset parser and the deletion list in core/bin/lib.sh. Offline: no GitHub, no Claude.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import {
   aiRequestLines, applyGlobalLimit, blockersInBody, classify, classifyProbe, decide, FACTORY_MARKER, formatQueue, freeSlots, gateByPriority, HOLD_LABEL,
   inFactoryIssues, launchCandidates, launchComment, launchIssue, launchQueue, parseRanking, planQueue, priorityOf, queueRules, rankPrompt,
-  requestFocus, unblocked, blockersOf, limitRows, jobMinutes, parseTimeLimit, relaunchText,
+  requestFocus, unblocked, blockersOf, limitRows, jobMinutes, parseTimeLimit, waitLines, waitsForPerson, relaunchText,
+  descendantsDone, releaseOf, closingComment, closingMarker, closePlan,
 } from '../core/bin/supervisor.mjs';
 
 const NOW = '2026-11-22T12:00:00Z';
@@ -149,6 +151,15 @@ test('stops that need the owner are not relaunched', () => {
   }
 });
 
+test('TC-020 a merge-conflict stop at the merge stage is never relaunched; a merge-failed stop of the same age is', () => {
+  const at = (reason, minutes) => snapshot({ runs: [run(minutes + 5, 'failure')], comments: [stop(minutes, { reason, stage: 'merge', round: 2 })] });
+  for (const minutes of [16, 31, 46, 120, 1000]) {
+    assert.equal(decide(at('merge-conflict', minutes)).action, 'none', `merge-conflict after ${minutes} minutes`);
+  }
+  const control = decide(at('merge-failed', 16));
+  assert.deepEqual([control.action, control.reason], ['relaunch', 'merge-failed']);
+});
+
 test('an owner comment that started no run is relaunched once its grace period is over', () => {
   const s = (commentAgo, runs) => snapshot({ runs, comments: [stop(100, { reason: 'gate', stage: 'testcases', round: 0 }), owner(commentAgo)] });
   assert.equal(decide(s(5, [run(110)])).action, 'none');
@@ -246,6 +257,14 @@ test('only issues of trusted authors that never were in the factory and are not 
     issue(13, { labels: ['factory-update'] }),
   ];
   assert.deepEqual(launchCandidates(issues, ['owner']).candidates.map((i) => i.number), [1, 3, 9, 11, 12], 'a request is a parent: its use cases are developed');
+});
+
+test('an issue labelled factory:small is launched; with a stage label or factory:tickets it is not', () => {
+  const issues = [issue(1, { labels: ['factory:small'] }), issue(2, { labels: ['factory:small', 'factory:needs-human'] }),
+    issue(3, { labels: ['factory:small', 'factory:done'] }), issue(4, { labels: ['factory:tickets'] }), issue(5, { labels: ['factory:small', HOLD_LABEL] })];
+  const listed = launchCandidates(issues, ['owner'], queueRules({}));
+  assert.deepEqual(listed.candidates.map((i) => i.number), [1]);
+  assert.deepEqual(listed.skipped, [{ number: 5, why: 'label factory-hold' }]);
 });
 
 test('issues triaged for a human or not ready are not launched, and say why', () => {
@@ -1325,4 +1344,676 @@ test('#213 TC-019 an unreadable or unknown pull request relaunches nothing and w
     decide(waitingOneWay({ pulls: { 49: 'MERGED' } })),
   ].map((d) => d.action);
   assert.deepEqual(actions, ['none', 'none', 'none']);
+});
+
+// ---- #212: the focus moves on while the request in focus only waits for people ----
+// Requests #118 and #122, both must. #118's issues: #196 (questions), #193 and #134 (given up), the use case #150 and
+// #129, #160, #161, #170, #171; #122's use cases: #145, #146, #147. waits: the issues in the factory that wait for a
+// person, as waitsForPerson() gives them from the decisions of the pass.
+const FW = { 118: prio('must'), 122: prio('must') };
+const FW_PARENT = { 129: 118, 134: 118, 150: 118, 160: 118, 161: 118, 170: 118, 171: 118, 193: 118, 196: 118, 145: 122, 146: 122, 147: 122 };
+// A base bug #170 belongs to an AI request, which requestFocus leaves out of the focus: here, to no request.
+const BUG_PARENT = Object.fromEntries(Object.entries(FW_PARENT).filter(([n]) => n !== '170'));
+function focusPlan({ candidates, requests = FW, parentOf = FW_PARENT, inFactory = [], waits = [], blockers = {}, byRequest = true }) {
+  return planQueue({ candidates, ...lookups(requests, parentOf), inFactory, blockers: (i) => blockers[i.number] ?? [], byRequest,
+    waits: new Set(waits) });
+}
+const OWNER_WAITS = [196, 193, 134];
+const HELD_BY_118 = 'request #118 comes first (this is #122\'s)';
+const decision = (number, over = {}) => ({ issue: number, labels: [], ...decide(snapshot(over)) });
+const SOON = new Date(Date.parse(NOW) + 60 * 60_000).toISOString();
+const STATES = {
+  questions: { comments: [stop(30, { reason: 'questions', stage: 'spec', round: 0 })] },
+  needsHuman: { comments: [stop(30, { reason: 'needs-human', stage: 'implement', round: 1 })] },
+  oneWayDoor: { comments: [stop(30, { reason: 'one-way-door', stage: 'techspec', round: 0 })] },
+  sensitive: { comments: [stop(30, { reason: 'sensitive-files', stage: 'implement', round: 1 })] },
+  givenUp: { comments: [stop(120, error), sup(60, { action: 'give-up', reason: 'error', progress: 'implement/1' })] },
+  cancelledByHand: { runs: [run(30, 'cancelled')] },
+  noStop: { runs: [run(30, 'success')] },
+  noTrustedRun: {},
+  running: { runs: [run(5, null, 'in_progress')] },
+  queued: { runs: [run(2, null, 'queued')] },
+  usageLimit: { comments: [stop(10, { reason: 'usage-limit', stage: 'implement', round: 1, resets_at: SOON })] },
+  crashRetry: { comments: [stop(10, error)] },
+  relaunchDue: { comments: [stop(60, error)] },
+  repair: { comments: [stop(60, gate), repairing(30, 'testcases/0')] },
+  ownerComment: { comments: [owner(5)] },
+};
+const waitingFor = (n, reason = 'waiting-issue') => ({ labels: ['factory:implement'],
+  comments: [stop(30, { reason, stage: 'implement', round: 1, waiting_on: n })], blockers: { [n]: 'OPEN' } });
+const sorted = (set) => [...set].sort((a, b) => a - b);
+
+test('#212 TC-001 when every issue of the request in focus waits for a person and it has no candidate, the next request is in focus', () => {
+  const p = focusPlan({ candidates: [uc(145)], inFactory: OWNER_WAITS, waits: OWNER_WAITS });
+  assert.deepEqual([p.focus, numbers(p.candidates)], [122, [145]]);
+});
+
+test('#212 TC-001 every stop the supervisor does not resume without the owner makes an issue wait for a person', () => {
+  const kinds = ['questions', 'needsHuman', 'oneWayDoor', 'sensitive', 'givenUp', 'cancelledByHand', 'noStop', 'noTrustedRun'];
+  assert.deepEqual(sorted(waitsForPerson(kinds.map((k, n) => decision(n + 1, STATES[k])))), [1, 2, 3, 4, 5, 6, 7, 8]);
+});
+
+test('#212 TC-003 when the request in focus waits for people, the highest priority among the other requests takes the focus', () => {
+  const p = focusPlan({ candidates: [uc(1191), uc(1201)], requests: { 118: prio('could'), 119: prio('should'), 120: prio('must') },
+    parentOf: { 1181: 118, 1191: 119, 1201: 120 }, inFactory: [1181], waits: [1181] });
+  assert.equal(p.focus, 120);
+});
+
+test('#212 TC-003 among the other requests at the same priority, an owner request goes before an AI request, then the lowest number', () => {
+  const focusAmong = (requests) => focusPlan({ candidates: [uc(1191), uc(1201)], requests: { 118: prio('could'), ...requests },
+    parentOf: { 1181: 118, 1191: 119, 1201: 120 }, inFactory: [1181], waits: [1181] }).focus;
+  assert.deepEqual([focusAmong({ 119: aiReq('must'), 120: prio('must') }), focusAmong({ 119: prio('must'), 120: prio('must') })], [120, 119]);
+});
+
+test('#212 TC-005 the next request\'s use cases keep their order; the second is held by the place limit only, not by #118', () => {
+  const p = focusPlan({ candidates: [uc(145), uc(146)], inFactory: OWNER_WAITS, waits: OWNER_WAITS });
+  assert.deepEqual([numbers(queueOf(p, [146, 145], places([145, 146]))), whyOf(p, 146)], [[145, 146], []]);
+});
+
+test('#212 TC-006 technical tasks count as issues of their request: all waiting moves the focus, one going on keeps it', () => {
+  // requestOf gives a technical task its use case's request (its parent's parent): #301 and #302 belong to request #300.
+  const requests = { ...FW, 300: prio('must') };
+  const parentOf = { ...FW_PARENT, 301: 300, 302: 300 };
+  const focusWith = (waits) => focusPlan({ candidates: [uc(145)], requests, parentOf, inFactory: [301, 302], waits }).focus;
+  assert.deepEqual([focusWith([301, 302]), focusWith([301])], [122, 300]);
+});
+
+test('#212 TC-007 an issue waiting for an issue that gave up waits for a person', () => {
+  assert.deepEqual(sorted(waitsForPerson([decision(160, waitingFor(170)), decision(170, STATES.givenUp)])), [160, 170]);
+});
+
+test('#212 TC-007 a request whose only issue waits for a given-up issue waits for people, and #145 of #122 is launched', () => {
+  const waits = waitsForPerson([decision(160, waitingFor(170)), decision(170, STATES.givenUp)]);
+  const p = focusPlan({ candidates: [uc(145)], inFactory: [160, 170], waits: [...waits] });
+  assert.deepEqual([p.focus, numbers(p.candidates)], [122, [145]]);
+});
+
+test('#212 TC-007 a chain of waits ends at its last issue: one that asks questions waits, one that runs goes on', () => {
+  const chain = (last) => sorted(waitsForPerson([decision(160, waitingFor(170)), decision(170, waitingFor(171)), decision(171, STATES[last])]));
+  assert.deepEqual([chain('questions'), chain('running')], [[160, 170, 171], []]);
+});
+
+test('#212 TC-008 an issue waiting for a base bug that runs, is queued or waits for the usage limit goes on without the owner', () => {
+  const on = (state) => sorted(waitsForPerson([decision(160, waitingFor(170, 'base-bug')), decision(170, STATES[state])]));
+  assert.deepEqual([on('running'), on('queued'), on('usageLimit')], [[], [], []]);
+});
+
+test('#212 TC-008 while its only issue waits for a running base bug, #118 keeps the focus and #145 is listed "request #118 comes first"', () => {
+  const waits = waitsForPerson([decision(160, waitingFor(170, 'base-bug')), decision(170, STATES.running)]);
+  const p = focusPlan({ candidates: [uc(145)], parentOf: BUG_PARENT, inFactory: [160, 170], waits: [...waits] });
+  assert.deepEqual([p.focus, whyOf(p, 145)], [118, [HELD_BY_118]]);
+});
+
+test('#212 TC-009 a wait cycle, a self-reference or a waited-for issue not in the factory ends and goes on without the owner', () => {
+  const cycle = [decision(160, waitingFor(161)), decision(161, waitingFor(160))];
+  const self = [decision(160, waitingFor(160))];
+  const missing = [decision(160, waitingFor(999))];
+  assert.deepEqual([cycle, self, missing].map((d) => sorted(waitsForPerson(d))), [[], [], []]);
+});
+
+test('#212 TC-009 with only a wait cycle in the factory, #118 keeps the focus', () => {
+  const waits = waitsForPerson([decision(160, waitingFor(161)), decision(161, waitingFor(160))]);
+  assert.equal(focusPlan({ candidates: [uc(145)], inFactory: [160, 161], waits: [...waits] }).focus, 118);
+});
+
+test('#212 TC-010 a request with a ready use case keeps the focus while its other issue asks questions: #150 goes, #145 waits', () => {
+  const p = focusPlan({ candidates: [uc(150), uc(145)], inFactory: [196], waits: [196] });
+  assert.deepEqual([p.focus, numbers(p.candidates), whyOf(p, 145)], [118, [150], [HELD_BY_118]]);
+});
+
+test('#212 TC-010 a blocked or held use case is no candidate: the request waits for people and #122 takes the focus', () => {
+  const blocked = focusPlan({ candidates: [uc(150), uc(145)], inFactory: [196], waits: [196], blockers: { 150: [{ number: 9, state: 'OPEN' }] } });
+  const listed = launchCandidates([uc(150, { labels: [UC, HOLD_LABEL] }), uc(145)], ['owner'], queueRules({}));
+  const held = focusPlan({ candidates: listed.candidates, inFactory: [196], waits: [196] });
+  assert.deepEqual([blocked.focus, held.focus], [122, 122]);
+});
+
+test('#212 TC-012 a request with only a running issue keeps the focus: #145 is listed "request #118 comes first"', () => {
+  const waits = waitsForPerson([decision(129, STATES.running)]);
+  const p = focusPlan({ candidates: [uc(145)], inFactory: [129], waits: [...waits] });
+  assert.deepEqual([p.focus, whyOf(p, 145)], [118, [HELD_BY_118]]);
+});
+
+test('#212 TC-012 a queued run, a usage-limit wait, a crash retry, a relaunch, a repair and an owner comment go on without the owner', () => {
+  const kinds = ['running', 'queued', 'usageLimit', 'crashRetry', 'relaunchDue', 'repair', 'ownerComment'];
+  assert.deepEqual(sorted(waitsForPerson(kinds.map((k, n) => decision(n + 1, STATES[k])))), []);
+});
+
+test('#212 TC-013 one issue that goes on is enough: with #196 asking questions and #129 running, #118 keeps the focus', () => {
+  const waits = waitsForPerson([decision(196, STATES.questions), decision(129, STATES.running)]);
+  const p = focusPlan({ candidates: [uc(145)], inFactory: [196, 129], waits: [...waits] });
+  assert.deepEqual([sorted(waits), p.focus], [[196], 118]);
+});
+
+test('#212 TC-014 an issue waiting for a base bug that gave up waits for a person: #118 waits for people and #145 is launched', () => {
+  const waits = waitsForPerson([decision(160, waitingFor(170, 'base-bug')), decision(170, STATES.givenUp)]);
+  const p = focusPlan({ candidates: [uc(145)], parentOf: BUG_PARENT, inFactory: [160, 170], waits: [...waits] });
+  assert.deepEqual([p.focus, numbers(p.candidates)], [122, [145]]);
+});
+
+test('#212 TC-015 an issue whose state cannot be read goes on: its request keeps the focus and nothing of #122 is launched', () => {
+  // main() gives an issue whose comments, runs or blockers cannot be read a busy decision.
+  const unreadable = { issue: 129, labels: ['factory:implement'], action: 'none', busy: true, why: 'state unreadable: HTTP 502' };
+  const waits = waitsForPerson([unreadable, decision(196, STATES.questions)]);
+  const p = focusPlan({ candidates: [uc(145)], inFactory: [129, 196], waits: [...waits] });
+  assert.deepEqual([sorted(waits), p.focus, numbers(p.candidates)], [[196], 118, []]);
+});
+
+test('#212 TC-016 once #196 is resumed and #118 has ready #150, #118 ranks first (lower number) and #150 goes before #146', () => {
+  const p = focusPlan({ candidates: [uc(146), uc(150)], inFactory: [145, 196] });
+  assert.deepEqual([p.focus, numbers(p.candidates)], [118, [150]]);
+});
+
+test('#212 TC-016 in the other numbering, the request that waited (#130) does not take the focus from #122', () => {
+  const p = focusPlan({ candidates: [uc(146), uc(1301)], requests: { 122: prio('must'), 130: prio('must') },
+    parentOf: { 145: 122, 146: 122, 1301: 130, 1302: 130 }, inFactory: [145, 1302] });
+  assert.deepEqual([p.focus, numbers(p.candidates)], [122, [146]]);
+});
+
+test('#212 TC-017 a could request that waited does not take the focus back from a must request: #146 goes, #150 waits', () => {
+  const p = focusPlan({ candidates: [uc(146), uc(150)], requests: { 118: prio('could'), 122: prio('must') }, inFactory: [145, 196] });
+  assert.deepEqual([p.focus, numbers(p.candidates), whyOf(p, 150)], [122, [146], ['request #122 comes first (this is #118\'s)']]);
+});
+
+test('#212 TC-017 with #196 resumed but no candidate in the could request #118, the must request #122 keeps the focus', () => {
+  const p = focusPlan({ candidates: [uc(146)], requests: { 118: prio('could'), 122: prio('must') }, inFactory: [145, 196] });
+  assert.deepEqual([p.focus, numbers(p.candidates)], [122, [146]]);
+});
+
+test('#212 TC-018 a request that waited and now has a ready use case gets no precedence: #122, the lower number, launches #146', () => {
+  const p = focusPlan({ candidates: [uc(1301), uc(146)], requests: { 122: prio('must'), 130: prio('must') },
+    parentOf: { 145: 122, 146: 122, 1301: 130, 1302: 130 }, inFactory: [145, 1302], waits: [1302] });
+  assert.deepEqual([p.focus, numbers(p.candidates)], [122, [146]]);
+});
+
+test('#212 TC-018 at the same priority an owner request keeps the focus against an AI request that waited', () => {
+  const p = focusPlan({ candidates: [uc(1211), uc(146)], requests: { 121: aiReq('must'), 122: prio('must') },
+    parentOf: { 145: 122, 146: 122, 1211: 121, 1212: 121 }, inFactory: [145, 1212], waits: [1212] });
+  assert.deepEqual([p.focus, numbers(p.candidates)], [122, [146]]);
+});
+
+test('#212 TC-021 one summary line per request that waits for people, its issues highest number first, naming the request in focus', () => {
+  const p = focusPlan({ candidates: [uc(146)], requests: { ...FW, 119: prio('must') }, parentOf: { ...FW_PARENT, 1191: 119 },
+    inFactory: [134, 196, 145, 1191, 193], waits: [134, 196, 1191, 193] });
+  assert.deepEqual(waitLines(p.waitingRequests, p.focus), [
+    'request #118 waits for the owner (#196, #193, #134); next: request #122',
+    'request #119 waits for the owner (#1191); next: request #122',
+  ]);
+});
+
+test('#212 TC-021 an issue that waits through a chain is listed once, with the other issues of its request', () => {
+  const waits = waitsForPerson([decision(160, waitingFor(170)), decision(170, waitingFor(196)), decision(196, STATES.questions)]);
+  const p = focusPlan({ candidates: [uc(145)], inFactory: [160, 196, 170], waits: [...waits] });
+  assert.deepEqual(waitLines(p.waitingRequests, p.focus), ['request #118 waits for the owner (#196, #170, #160); next: request #122']);
+});
+
+test('#212 TC-021 a request with a single waiting issue lists it alone', () => {
+  assert.deepEqual(waitLines([{ request: 118, issues: [196] }], 122), ['request #118 waits for the owner (#196); next: request #122']);
+});
+
+test('#212 TC-024 when the other request\'s use cases are all held, the line ends "next: none"', () => {
+  const listed = launchCandidates([uc(145, { labels: [UC, HOLD_LABEL] }), uc(146, { labels: [UC, HOLD_LABEL] })], ['owner'], queueRules({}));
+  const p = focusPlan({ candidates: listed.candidates, inFactory: OWNER_WAITS, waits: OWNER_WAITS });
+  assert.deepEqual(waitLines(p.waitingRequests, p.focus), ['request #118 waits for the owner (#196, #193, #134); next: none']);
+});
+
+test('#212 TC-024 when the other request is priority:wont, the line ends "next: none"', () => {
+  const p = focusPlan({ candidates: [uc(145)], requests: { 118: prio('must'), 122: prio('wont') }, inFactory: OWNER_WAITS, waits: OWNER_WAITS });
+  assert.deepEqual(waitLines(p.waitingRequests, p.focus), ['request #118 waits for the owner (#196, #193, #134); next: none']);
+});
+
+test('#212 TC-027 with FACTORY_QUEUE_BY_REQUEST=off there is no focus, no request that waits, and the order is by priority only', () => {
+  const p = focusPlan({ candidates: [uc(1221), uc(1191)], byRequest: false, requests: { 118: prio('could'), 119: prio('must'), 122: prio('could') },
+    parentOf: { 1181: 118, 1191: 119, 1221: 122 }, inFactory: [1181], waits: [1181] });
+  assert.deepEqual([p.focus, p.waitingRequests, numbers(queueOf(p))], [null, [], [1191, 1221]]);
+});
+
+const FOCUS_ORDER = { requests: { 118: prio('could'), 119: prio('must') }, parentOf: { 1181: 118, 1182: 118, 1191: 119, 1192: 119 } };
+
+test('#212 TC-032 a could request with an issue that goes on keeps the focus against a must request with a candidate', () => {
+  assert.equal(focusPlan({ candidates: [uc(1191)], ...FOCUS_ORDER, inFactory: [1181] }).focus, 118);
+});
+
+test('#212 TC-032 of two requests with an issue that goes on, the higher priority is in focus', () => {
+  const p = focusPlan({ candidates: [uc(1182), uc(1192)], requests: { 118: prio('could'), 119: prio('should') },
+    parentOf: FOCUS_ORDER.parentOf, inFactory: [1181, 1191] });
+  assert.equal(p.focus, 119);
+});
+
+test('#212 TC-032 a request whose issues only wait for people is left out: the must request with a candidate takes the focus', () => {
+  assert.equal(focusPlan({ candidates: [uc(1191)], ...FOCUS_ORDER, inFactory: [1181], waits: [1181] }).focus, 119);
+});
+
+// #182: closing a finished request in the release that contains its work (docs/specifications/request-closing).
+const desc = (number, title, state, extra = {}) => ({ number, title, state, ...extra });
+
+test('#182 TC-007 descendants closed as completed are finished', () => {
+  assert.equal(descendantsDone([desc(11, 'A', 'CLOSED', { stateReason: 'COMPLETED' }), desc(13, 'T', 'CLOSED', { stateReason: 'COMPLETED' })]), true);
+});
+
+test('#182 TC-007 descendants closed as not planned are finished', () => {
+  assert.equal(descendantsDone([desc(11, 'A', 'CLOSED', { stateReason: 'COMPLETED' }), desc(12, 'B', 'CLOSED', { stateReason: 'NOT_PLANNED' })]), true);
+});
+
+test('#182 TC-007 descendants with one open are not finished, and no descendant is not finished', () => {
+  const oneOpen = [desc(11, 'A', 'CLOSED', { stateReason: 'COMPLETED' }), desc(12, 'B', 'CLOSED', { stateReason: 'NOT_PLANNED' }), desc(13, 'T', 'OPEN')];
+  assert.deepEqual([descendantsDone(oneOpen), descendantsDone([])], [false, false]);
+});
+
+const inTags = (map) => (tag, sha) => (map[tag] ?? []).includes(sha);
+
+test('#182 TC-011 work spread over two releases gives the release that contains all of it', () => {
+  const releases = [{ tag: 'v1.2.0', publishedAt: '2026-11-01T00:00:00Z' }, { tag: 'v1.3.0', publishedAt: '2026-12-01T00:00:00Z' }];
+  const contains = inTags({ 'v1.2.0': ['aaa'], 'v1.3.0': ['aaa', 'bbb'] });
+  assert.equal(releaseOf(['aaa', 'bbb'], releases, contains).tag, 'v1.3.0');
+});
+
+test('#182 TC-011 the earliest release by publication time wins, not by tag name', () => {
+  const releases = [{ tag: 'v1.9.0', publishedAt: '2026-12-10T00:00:00Z' }, { tag: 'v1.10.0', publishedAt: '2026-12-01T00:00:00Z' }];
+  const contains = inTags({ 'v1.9.0': ['aaa'], 'v1.10.0': ['aaa'] });
+  assert.equal(releaseOf(['aaa'], releases, contains).tag, 'v1.10.0');
+});
+
+test('#182 TC-011 no pull request at all gives no version and no wait', () => {
+  const releases = [{ tag: 'v1.3.0', publishedAt: '2026-12-01T00:00:00Z' }];
+  const r = releaseOf([], releases, inTags({ 'v1.3.0': ['aaa'] }));
+  assert.deepEqual({ tag: r.tag, waiting: Boolean(r.waiting) }, { tag: null, waiting: false });
+});
+
+test('#182 TC-011 work in no published release waits for a release', () => {
+  const releases = [{ tag: 'v1.3.0', publishedAt: '2026-12-01T00:00:00Z' }];
+  const r = releaseOf(['aaa', 'bbb'], releases, inTags({ 'v1.3.0': ['aaa'] }));
+  assert.deepEqual({ tag: r.tag, waiting: Boolean(r.waiting) }, { tag: null, waiting: true });
+});
+
+// The factory's closing comment for #11 and #12, then an owner comment and a forged closing comment by a stranger
+// that lists #14 as well.
+const closedComments = () => {
+  const listed = [desc(11, 'A', 'CLOSED', { prs: [21] }), desc(12, 'B', 'CLOSED', { prs: [22] })];
+  const forged = [...listed, desc(14, 'C', 'CLOSED', { prs: [24] })];
+  return [
+    { author: 'owner', createdAt: '2026-12-20T10:00:00Z', body: closingComment('v1.3.0', listed) },
+    { author: 'owner', createdAt: '2026-12-21T10:00:00Z', body: 'Reopening: I want to add something.' },
+    { author: 'stranger', createdAt: '2026-12-22T10:00:00Z', body: closingComment('v1.3.0', forged) },
+  ];
+};
+const request10 = { number: 10, labels: ['type:request'] };
+
+test('#182 TC-021 the latest closing comment counts only from a trusted author: it lists #11 and #12', () => {
+  assert.deepEqual(closingMarker(closedComments(), ['owner'])?.descendants, [11, 12]);
+});
+
+test('#182 TC-021 a reopened request whose descendants are all listed in its closing comment has no new descendant', () => {
+  const descendants = [desc(11, 'A', 'CLOSED'), desc(12, 'B', 'CLOSED')];
+  assert.equal(closePlan(request10, descendants, closedComments(), { tag: 'v1.3.0' }, ['owner'], true).action, 'skip');
+});
+
+test('#182 TC-021 a reopened request with a descendant missing from its closing comment is closed again', () => {
+  const descendants = [desc(11, 'A', 'CLOSED'), desc(12, 'B', 'CLOSED'), desc(14, 'C', 'CLOSED')];
+  assert.equal(closePlan(request10, descendants, closedComments(), { tag: 'v1.3.0' }, ['owner'], true).action, 'close');
+});
+
+test('#182 TC-018 a reopened request with no new descendant is skipped, not waiting, even while its work waits for a release', () => {
+  const descendants = [desc(11, 'A', 'CLOSED'), desc(12, 'B', 'CLOSED')];
+  assert.equal(closePlan(request10, descendants, closedComments(), { tag: null, waiting: true }, ['owner'], true).action, 'skip');
+});
+
+// ---- #232: an issue with a run in progress is busy; a run cancelled before any step never ran ----
+// (docs/specifications/run-in-progress). The real supervisor runs as a process, one pass per call, against a fake gh
+// that serves a GitHub state from a JSON file: open issues with their comments, the factory runs, the jobs of each run
+// (`gh run view <id> --json jobs`, with their steps) and the factory workflow (timeout-minutes: 240). It logs every call
+// and every write; an issue comment is also added to the state, so a later pass reads it. A fake claude passes the
+// probe and fails the ranking. Times are relative to the real clock, which the supervisor reads.
+const SUPERVISOR = join(dirname(fileURLToPath(import.meta.url)), '..', 'core', 'bin', 'supervisor.mjs');
+const FACTORY_CLI = join(dirname(fileURLToPath(import.meta.url)), '..', 'core', 'bin', 'factory');
+const FAKE_GH = String.raw`'use strict';
+const fs = require('fs');
+const file = process.env.FAKE_GH_STATE;
+const st = JSON.parse(fs.readFileSync(file, 'utf8'));
+const args = process.argv.slice(2);
+fs.appendFileSync(process.env.FAKE_GH_CALLS, JSON.stringify(args) + '\n');
+const out = (v) => { process.stdout.write(typeof v === 'string' ? v : JSON.stringify(v)); process.exit(0); };
+const fail = (m) => { process.stderr.write(m + '\n'); process.exit(1); };
+const issue = (n) => st.issues.find((i) => i.number === Number(n));
+const opt = (f) => { const i = args.indexOf(f); return i >= 0 ? args[i + 1] : undefined; };
+const wrote = (body) => fs.appendFileSync(process.env.FAKE_GH_WRITES, JSON.stringify({ args, body }) + '\n');
+const cmd = args[0] + ' ' + args[1];
+if (cmd === 'repo view') out({ nameWithOwner: 'o/r' });
+if (cmd === 'run list') out(st.runs);
+if (cmd === 'run view') {
+  const jobs = st.jobs[args[2]];
+  if (jobs === 'error') fail('gh: HTTP 502: Bad Gateway (fake failure)');
+  out(jobs === undefined ? { jobs: [] } : jobs);
+}
+if (cmd === 'issue list') {
+  const label = opt('--label');
+  out(st.issues.filter((i) => !label || i.labels.includes(label)).map((i) => ({ number: i.number, title: 'Issue ' + i.number,
+    body: '', labels: i.labels.map((name) => ({ name })), author: { login: 'owner' }, createdAt: '2026-11-01T00:00:00Z' })));
+}
+if (cmd === 'issue view') {
+  const i = issue(args[2]);
+  out({ number: Number(args[2]), state: i ? 'OPEN' : 'CLOSED', labels: (i ? i.labels : []).map((name) => ({ name })) });
+}
+if (cmd === 'issue comment') {
+  let body = '';
+  try { body = fs.readFileSync(0, 'utf8'); } catch (e) { body = ''; }
+  wrote(body);
+  const i = issue(args[2]);
+  if (i) {
+    i.comments.push({ author: 'owner', body, createdAt: new Date().toISOString() });
+    fs.writeFileSync(file, JSON.stringify(st));
+  }
+  out('https://github.com/o/r/issues/' + args[2] + '#issuecomment-1\n');
+}
+if (['issue edit', 'issue close', 'issue create', 'issue reopen', 'label create', 'workflow run'].includes(cmd)) { wrote(''); out(''); }
+if (args[0] === 'api') {
+  const path = args[1];
+  const p = path.split('?')[0];
+  const page = Number((/[?&]page=(\d+)/.exec(path) || [])[1] || 1);
+  if (p.includes('/contents/')) out(st.workflow);
+  let m;
+  if ((m = /^repos\/o\/r\/issues\/(\d+)\/comments$/.exec(p))) {
+    const i = issue(m[1]);
+    out(page > 1 || !i ? [] : i.comments.map((c) => ({ user: { login: c.author }, body: c.body, created_at: c.createdAt })));
+  }
+  if (/\/parent$/.test(p)) fail('gh: Not Found (HTTP 404)');
+  if (/\/dependencies\/blocked_by$/.test(p) || /\/sub_issues$/.test(p) || /\/releases$/.test(p) || /\/milestones$/.test(p)
+    || /\/events$/.test(p)) out([]);
+  if ((m = /^repos\/o\/r\/issues\/(\d+)$/.exec(p))) out({ number: Number(m[1]), state: issue(m[1]) ? 'open' : 'closed' });
+}
+fail('fake gh: unexpected call: ' + args.join(' '));
+`;
+// The probe agent must print the nonce of .factory-probe, in its working directory; the ranking agent runs elsewhere.
+const FAKE_CLAUDE = '#!/usr/bin/env bash\nif [ -f .factory-probe ]; then cat .factory-probe; exit 0; fi\necho "fake claude: no ranking" >&2\nexit 1\n';
+const WORKFLOW_240 = 'name: factory\non:\n  workflow_dispatch:\njobs:\n  factory:\n    runs-on: ubuntu-latest\n    timeout-minutes: 240\n    steps:\n      - run: echo\n';
+
+const HAND_232 = 'cancelled by hand, waiting for the owner';
+const BUSY = 'a run is queued or in progress';
+const SUCCESS = 'last run success, no stop';
+const NO_RUN = 'no run, and nobody trusted started one';
+const ZERO_TIME = '0001-01-01T00:00:00Z';
+const minutesAgo = (m) => new Date(Date.now() - m * 60_000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+// A factory run of an issue, created `created` minutes ago; a completed run ended `ended` minutes ago.
+const ghRun = (id, issue, created, status, conclusion = '', ended = created - 1) =>
+  ({ databaseId: id, displayTitle: `factory #${issue}`, status, conclusion, createdAt: minutesAgo(created), updatedAt: minutesAgo(Math.max(ended, 0)) });
+const steps = (ran, total = ran) => Array.from({ length: total }, (_, i) => ({ name: `step ${i + 1}`, number: i + 1, status: 'completed',
+  conclusion: i < ran ? 'success' : 'cancelled' }));
+// The jobs of a run whose job ran `minutes` minutes, ending `ended` minutes ago, with these steps.
+const jobsRan = (minutes, ended, stepList) => ({ jobs: [{ name: 'factory', status: 'completed', conclusion: 'cancelled',
+  startedAt: minutesAgo(ended + minutes), completedAt: minutesAgo(ended), steps: stepList }] });
+// The jobs of a run cancelled while it waited in the issue's concurrency group: one job, no step.
+const waitedOnly = () => ({ jobs: [{ name: 'factory', status: 'completed', conclusion: 'cancelled', startedAt: ZERO_TIME,
+  completedAt: ZERO_TIME, steps: [] }] });
+// An issue in the factory, at the implement stage.
+const atStage = (number, comments = []) => ({ number, labels: ['factory:implement'], comments });
+const ownerSays = (m, body = 'continue') => ({ author: 'owner', createdAt: minutesAgo(m), body });
+const stopSays = (m, marker) => ({ author: 'owner', createdAt: minutesAgo(m),
+  body: `${FACTORY_MARKER}\n<!-- factory-stop ${JSON.stringify(marker)} -->\nStopped.` });
+
+/** A fake GitHub with this state: { issues, runs, jobs: {run id: gh run view answer | 'error'} }. */
+function fakeGitHub(state) {
+  const dir = mkdtempSync(join(tmpdir(), 'supervisor-232-'));
+  mkdirSync(join(dir, 'bin'));
+  mkdirSync(join(dir, 'work'));
+  writeFileSync(join(dir, 'gh.cjs'), FAKE_GH);
+  writeFileSync(join(dir, 'bin', 'gh'), `#!/usr/bin/env bash\nexec "${process.execPath}" "${join(dir, 'gh.cjs')}" "$@"\n`, { mode: 0o755 });
+  writeFileSync(join(dir, 'bin', 'claude'), FAKE_CLAUDE, { mode: 0o755 });
+  const file = join(dir, 'state.json');
+  writeFileSync(file, JSON.stringify({ jobs: {}, workflow: WORKFLOW_240, ...state }));
+  const log = (name) => readFileSync(join(dir, name), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  return {
+    update(change) {
+      const s = JSON.parse(readFileSync(file, 'utf8'));
+      change(s);
+      writeFileSync(file, JSON.stringify(s));
+    },
+    /** One pass: node supervisor.mjs, or `factory supervise` with via: 'factory'. */
+    pass({ flags = [], maxActive = 1, via = 'node' } = {}) {
+      for (const name of ['calls', 'writes']) writeFileSync(join(dir, name), '');
+      const env = { ...process.env };
+      for (const k of Object.keys(env)) if (k.startsWith('FACTORY_') || k.startsWith('GITHUB_') || k === 'GH_TOKEN') delete env[k];
+      Object.assign(env, { PATH: `${join(dir, 'bin')}:${process.env.PATH}`, FAKE_GH_STATE: file, FAKE_GH_CALLS: join(dir, 'calls'),
+        FAKE_GH_WRITES: join(dir, 'writes'), GITHUB_REPOSITORY: 'o/r', FACTORY_TRUSTED_ACTORS: 'owner', FACTORY_MAX_ACTIVE: String(maxActive) });
+      const cmd = via === 'factory' ? ['bash', [FACTORY_CLI, 'supervise', ...flags]] : [process.execPath, [SUPERVISOR, ...flags]];
+      const r = spawnSync(cmd[0], cmd[1], { cwd: join(dir, 'work'), env, encoding: 'utf8', timeout: 60_000 });
+      const lines = (r.stdout ?? '').split('\n');
+      const writes = log('writes');
+      return {
+        status: r.status,
+        stderr: r.stderr,
+        lines,
+        writes,
+        // The decision and summary lines and the queue line, as printed.
+        decisions: lines.filter((l) => /^#\d+\t/.test(l) || l.startsWith('queue: ')),
+        queue: lines.find((l) => l.startsWith('queue: ')),
+        // The decision line of an issue: { action, busy, reason, why }.
+        of(n) {
+          const [, action, busy, reason, why] = (lines.find((l) => l.startsWith(`#${n}\t`)) ?? '').split('\t');
+          return { action, busy, reason, why };
+        },
+        launches: writes.filter((w) => w.args[0] === 'workflow' && w.args[1] === 'run').map((w) => w.args.at(-1)),
+        commentsOn: (n) => writes.filter((w) => w.args[0] === 'issue' && w.args[1] === 'comment' && w.args[2] === String(n)),
+      };
+    },
+    cleanup() { rmSync(dir, { recursive: true, force: true }); },
+  };
+}
+
+/** Runs fn(world) on a fake GitHub with this state, then removes it. */
+function withGitHub(state, fn) {
+  const world = fakeGitHub(state);
+  try { return fn(world); } finally { world.cleanup(); }
+}
+
+// TC-001: A in progress, B created 42 seconds later and cancelled while it waited (a job with no step).
+const tc001 = () => ({
+  issues: [atStage(212)],
+  runs: [ghRun(2, 212, 19.3, 'completed', 'cancelled', 19.2), ghRun(1, 212, 20, 'in_progress')],
+  jobs: { 2: waitedOnly() },
+});
+// TC-003: A completed success, B newer and cancelled while it waited.
+const tc003 = () => ({
+  issues: [atStage(212)],
+  runs: [ghRun(2, 212, 60, 'completed', 'cancelled', 59), ghRun(1, 212, 120, 'completed', 'success', 90)],
+  jobs: { 2: waitedOnly() },
+});
+// TC-010: an owner comment `commentAgo` minutes ago whose only run waited and was cancelled before any step.
+const tc010 = (commentAgo = 30) => ({
+  issues: [atStage(212, [ownerSays(commentAgo)])],
+  runs: [ghRun(1, 212, commentAgo - 0.1, 'completed', 'cancelled', commentAgo - 0.2)],
+  jobs: { 1: waitedOnly() },
+});
+// TC-011: #212 and #213 each with a run in progress, #212 with a newer run cancelled while it waited; #300 is ready.
+const tc011 = () => ({
+  issues: [atStage(212), atStage(213), { number: 300, labels: [], comments: [] }],
+  runs: [ghRun(3, 212, 10, 'completed', 'cancelled', 9.9), ghRun(2, 213, 25, 'in_progress'), ghRun(1, 212, 30, 'in_progress')],
+  jobs: { 3: waitedOnly() },
+});
+
+test('#232 TC-001 an issue with a run in progress and a newer run cancelled with 0 steps reads "a run is queued or in progress"', () => {
+  withGitHub(tc001(), (gh) => {
+    const r = gh.pass();
+    assert.deepEqual([r.of(212).why, r.of(212).busy], [BUSY, 'busy']);
+  });
+});
+
+test('#232 TC-001 that issue gets no launch, relaunch, repair, label or give-up call', () => {
+  withGitHub(tc001(), (gh) => {
+    assert.deepEqual(gh.pass().writes, []);
+  });
+});
+
+test('#232 TC-002 a queued or waiting run with a newer failed run reads "a run is queued or in progress" and nothing is done', () => {
+  const outcome = (status) => withGitHub({
+    issues: [atStage(212)],
+    runs: [ghRun(2, 212, 60, 'completed', 'failure', 30), ghRun(1, 212, 90, status)],
+  }, (gh) => {
+    const r = gh.pass();
+    return { why: r.of(212).why, action: r.of(212).action, writes: r.writes.length };
+  });
+  assert.deepEqual([outcome('queued'), outcome('waiting')],
+    [{ why: BUSY, action: 'none', writes: 0 }, { why: BUSY, action: 'none', writes: 0 }]);
+});
+
+test('#232 TC-003 a success followed by a run cancelled with an empty steps list reads "last run success, no stop"', () => {
+  withGitHub(tc003(), (gh) => {
+    assert.equal(gh.pass().of(212).why, SUCCESS);
+  });
+});
+
+test('#232 TC-004 a run cancelled with no job at all, alone, is handled as an issue with no run', () => {
+  withGitHub({ issues: [atStage(212)], runs: [ghRun(1, 212, 60, 'completed', 'cancelled', 59)], jobs: { 1: { jobs: [] } } }, (gh) => {
+    assert.equal(gh.pass().of(212).why, NO_RUN);
+  });
+});
+
+test('#232 TC-005 a success followed by two runs cancelled with 0 steps reads "last run success, no stop"', () => {
+  withGitHub({
+    issues: [atStage(212)],
+    runs: [ghRun(3, 212, 30, 'completed', 'cancelled', 29), ghRun(2, 212, 60, 'completed', 'cancelled', 59),
+      ghRun(1, 212, 120, 'completed', 'success', 90)],
+    jobs: { 2: waitedOnly(), 3: waitedOnly() },
+  }, (gh) => {
+    assert.equal(gh.pass().of(212).why, SUCCESS);
+  });
+});
+
+test('#232 TC-006 of an older failure and a newer success, the decision is made on the success', () => {
+  withGitHub({
+    issues: [atStage(212)],
+    runs: [ghRun(2, 212, 60, 'completed', 'success', 30), ghRun(1, 212, 200, 'completed', 'failure', 150)],
+  }, (gh) => {
+    assert.equal(gh.pass().of(212).why, SUCCESS);
+  });
+});
+
+test('#232 TC-007 a run cancelled after 5 of 7 steps and 12 minutes, limit 240, waits for the owner, free, not relaunched', () => {
+  withGitHub({
+    issues: [atStage(212)],
+    runs: [ghRun(1, 212, 33, 'completed', 'cancelled', 20)],
+    jobs: { 1: jobsRan(12, 20, steps(5, 7)) },
+  }, (gh) => {
+    const r = gh.pass();
+    assert.deepEqual([r.of(212).action, r.of(212).busy, r.of(212).why, r.writes.length], ['none', 'free', HAND_232, 0]);
+  });
+});
+
+test('#232 TC-008 a run whose job ran exactly its 240-minute limit is relaunched like a crash', () => {
+  withGitHub({
+    issues: [atStage(212)],
+    runs: [ghRun(1, 212, 262, 'completed', 'cancelled', 20)],
+    jobs: { 1: jobsRan(240, 20, steps(5, 7)) },
+  }, (gh) => {
+    const r = gh.pass();
+    const relaunch = r.commentsOn(212).filter((w) => w.body.includes('"action":"relaunch"') && w.body.includes('"reason":"crash"'));
+    assert.deepEqual([r.of(212).action, r.of(212).reason, relaunch.length], ['relaunch', 'crash', 1]);
+  });
+});
+
+test('#232 TC-009 a run cancelled by hand after steps, then an error stop marker, gets the stop marker\'s retry', () => {
+  withGitHub({
+    issues: [atStage(212, [stopSays(29, { reason: 'error', stage: 'implement', round: 1 })])],
+    runs: [ghRun(1, 212, 68, 'completed', 'cancelled', 30)],
+    jobs: { 1: jobsRan(37, 30, steps(4, 7)) },
+  }, (gh) => {
+    const r = gh.pass();
+    assert.deepEqual([r.of(212).action, r.of(212).reason, r.of(212).why], ['relaunch', 'error', 'stopped with error']);
+  });
+});
+
+test('#232 TC-010 an owner comment whose only run was cancelled with 0 steps is relaunched once, "the owner comment started no run"', () => {
+  withGitHub(tc010(), (gh) => {
+    const r = gh.pass();
+    assert.deepEqual([r.of(212).action, r.of(212).reason, r.of(212).why, r.commentsOn(212).length],
+      ['relaunch', 'owner-comment', 'the owner comment started no run', 1]);
+  });
+});
+
+test('#232 TC-010 once that relaunch shows as a new queued run, the next pass relaunches nothing', () => {
+  withGitHub(tc010(), (gh) => {
+    gh.pass();
+    gh.update((s) => { s.runs.unshift(ghRun(9, 212, 0, 'queued')); });
+    const second = gh.pass();
+    assert.deepEqual([second.of(212).why, second.commentsOn(212).length], [BUSY, 0]);
+  });
+});
+
+test('#232 TC-010 before the wait has elapsed, the owner comment is not relaunched yet', () => {
+  withGitHub(tc010(5), (gh) => {
+    const r = gh.pass();
+    assert.deepEqual([r.of(212).action, r.of(212).why, r.writes.length], ['none', 'owner comment, its run should start', 0]);
+  });
+});
+
+test('#232 TC-011 with FACTORY_MAX_ACTIVE=2 and two issues running, one with a newer run cancelled with 0 steps, nothing is launched', () => {
+  withGitHub(tc011(), (gh) => {
+    const r = gh.pass({ maxActive: 2 });
+    assert.deepEqual([r.queue, r.launches], ['queue: 2 of 2 in development', []]);
+  });
+});
+
+test('#232 TC-012 with FACTORY_MAX_ACTIVE=2, one busy issue and one ready issue, exactly that issue is launched', () => {
+  withGitHub({
+    issues: [atStage(213), { number: 300, labels: [], comments: [] }],
+    runs: [ghRun(1, 213, 25, 'in_progress')],
+  }, (gh) => {
+    const r = gh.pass({ maxActive: 2 });
+    assert.deepEqual([r.queue, r.launches], ['queue: 1 of 2 in development; order #300', ['issue=300']]);
+  });
+});
+
+test('#232 TC-013 a cancelled run whose jobs request fails counts as run: the pass ends and reads "cancelled by hand"', () => {
+  withGitHub({
+    issues: [atStage(212)],
+    runs: [ghRun(2, 212, 60, 'completed', 'cancelled', 40), ghRun(1, 212, 200, 'completed', 'success', 150)],
+    jobs: { 2: 'error' },
+  }, (gh) => {
+    const r = gh.pass();
+    assert.deepEqual([r.status, r.of(212).why], [0, HAND_232]);
+  });
+});
+
+test('#232 TC-013 a cancelled run whose answer has no steps field, or no jobs field, counts as run', () => {
+  const outcome = (answer) => withGitHub({
+    issues: [atStage(212)],
+    runs: [ghRun(2, 212, 60, 'completed', 'cancelled', 40), ghRun(1, 212, 200, 'completed', 'success', 150)],
+    jobs: { 2: answer },
+  }, (gh) => {
+    const r = gh.pass();
+    return `${r.status} ${r.of(212).why}`;
+  });
+  const noSteps = { jobs: [{ name: 'factory', status: 'completed', conclusion: 'cancelled', startedAt: minutesAgo(52), completedAt: minutesAgo(40) }] };
+  assert.deepEqual([outcome(noSteps), outcome({})], [`0 ${HAND_232}`, `0 ${HAND_232}`]);
+});
+
+// TC-014: `factory supervise --dry-run`, then a real pass on the same state.
+const dryThenReal = (state, maxActive, issue) => withGitHub(state, (gh) => {
+  const dry = gh.pass({ flags: ['--dry-run'], maxActive, via: 'factory' });
+  const real = gh.pass({ maxActive });
+  return { dry: { why: dry.of(issue).why, decisions: dry.decisions, writes: dry.writes }, real: real.decisions };
+});
+
+for (const [name, state, maxActive, why] of [
+  ['TC-001', tc001, 1, BUSY],
+  ['TC-003', tc003, 1, SUCCESS],
+  ['TC-010', tc010, 1, 'the owner comment started no run'],
+  ['TC-011', tc011, 2, BUSY],
+]) {
+  test(`#232 TC-014 factory supervise --dry-run on the ${name} runs prints "${why}" and the lines of a real pass, and writes nothing`, () => {
+    const { dry, real } = dryThenReal(state(), maxActive, 212);
+    assert.deepEqual(dry, { why, decisions: real, writes: [] });
+  });
+}
+
+test('#232 TC-014 factory supervise --dry-run on the TC-011 runs prints "queue: 2 of 2 in development"', () => {
+  withGitHub(tc011(), (gh) => {
+    assert.equal(gh.pass({ flags: ['--dry-run'], maxActive: 2, via: 'factory' }).queue, 'queue: 2 of 2 in development');
+  });
+});
+
+test('#232 TC-017 a run cancelled while queued (a job, 0 steps), alone, is handled as no run, never "cancelled by hand"', () => {
+  withGitHub({ issues: [atStage(212)], runs: [ghRun(1, 212, 60, 'completed', 'cancelled', 59)], jobs: { 1: waitedOnly() } }, (gh) => {
+    const why = String(gh.pass().of(212).why);
+    assert.deepEqual([why, why.includes('cancelled by hand')], [NO_RUN, false]);
+  });
 });

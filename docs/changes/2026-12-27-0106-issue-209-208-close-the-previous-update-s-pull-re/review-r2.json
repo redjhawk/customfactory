@@ -1,0 +1,26 @@
+[
+  {
+    "file": "templates/github/workflows/factory-update.yml",
+    "line": 129,
+    "category": "bug",
+    "body": "The R1-01 fix stops the closing when `pr` is empty, but it also hides a failed `gh pr create`. Technical spec step 4 says: 'A newly created pull request's number comes from the URL `gh pr create` prints ..., with `gh pr list --head` as the fallback.' It names no change to what happens when the create fails. The step sets no `shell:`, so it runs as `bash -e {0}` without pipefail, and a pipeline's status is the status of its last command. Before, `gh pr create` ran as a plain command, so a failed create (bad base, missing permission, rate limit) stopped the step and turned the run red. Now `gh pr create ... | grep -oE '[0-9]+$' || true` always succeeds: `grep` finds nothing, `|| true` hides that, and the fallback list returns empty. The step then writes `pr=` and ends green. The branch is pushed and the notice exists, but there is no pull request and no error. The new `::warning::` only prints when `close_prs` is non-empty. Suggested fix: keep the create's exit status, for example `out=$(gh pr create ...) || exit 1; pr=$(grep -oE '[0-9]+$' <<<\"$out\" || true)`, or fail the step with `::error::` when `pr` is still empty after the fallback.",
+    "axis": "spec",
+    "id": "R2-01"
+  },
+  {
+    "file": "docs/specifications/update-supersede/technical.md",
+    "line": 28,
+    "category": "spec",
+    "body": "The edit to step 5 adds the line 'For each `close_prs` entry `(n, oldtag)`:' but leaves the original in place, so the technical specification now has that line twice (lines 28 and 29). Suggested fix: delete one of the two lines.",
+    "axis": "spec",
+    "id": "R2-02"
+  },
+  {
+    "file": "docs/specifications/update-supersede/technical.md",
+    "line": 28,
+    "category": "nit",
+    "body": "The line `For each `close_prs` entry `(n, oldtag)`:` now appears twice (lines 28 and 29): the diff added one and left the existing one. Delete the added line.",
+    "axis": "standards",
+    "id": "R2-03"
+  }
+]

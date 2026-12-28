@@ -1,0 +1,42 @@
+[
+  {
+    "file": "core/bin/factory.sh",
+    "line": 1462,
+    "category": "bug",
+    "body": "FR-MERGEUPDATE-009 asks for exactly \"one review round on the updated branch\" after an agent-resolved update, and FR-MERGEUPDATE-010 counts it towards the round limit. When the suite fails after a conflicted update, suite_failed_after_update clears update_suite_pending but leaves update_review_pending at 1, and sends the change to implement. The change then goes implement → review → triage → merge, and that review already covers the merge commit (from round 2 it reviews the changes since reviewed_head). Back at merge, stage_merge still sees update_review_pending=1 and review_after_update runs a second review round on code that was just reviewed. That round counts against FACTORY_MAX_ROUNDS and can end the run as needs-input/max-rounds (FR-MERGEUPDATE-010) for no reason. The technical specification says to keep the flag 'as it is', but the result goes against the functional 'one review round'. Suggested fix: clear update_review_pending when the change goes back to implement (the implement round's own review covers the resolution), or clear it when a review round starts. Add a test for this: suite failure after an agent-resolved update, then green, gives one review round.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "core/bin/factory.sh",
+    "line": 1474,
+    "category": "spec",
+    "body": "In the technical specification, the max-rounds stop of review_after_update says 'the resolved conflict in <files> needs a review round' (the functional failure flow 'No round left' says the same). The file names come from AGENT_FILES, a global that only resolve_conflicts sets in the same process. If the run stops or crashes after the update is pushed (update_review_pending=1 is kept on purpose so that a later run does the round), the resumed run reaches review_after_update with AGENT_FILES empty, and the stop comment names no file. Suggested fix: save the agent-resolved files in state.json next to update_review_pending (or read them from the merge-resolution.md headings), and use them in the text.",
+    "axis": "spec",
+    "id": "R1-02"
+  },
+  {
+    "file": "core/bin/lib.sh",
+    "line": 642,
+    "category": "simplify",
+    "body": "The merge record path `merge-resolution.md` is hardcoded here, and factory.sh also defines MERGE_RECORD_FILE and writes `$CHANGE_DIR/merge-resolution.md` in resolve_conflicts. Duplicated knowledge: a rename would break the tool permission silently. Fix: define the name once in lib.sh and use it in both places.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "core/bin/factory.sh",
+    "line": 1449,
+    "category": "readability",
+    "body": "In post_resolution_comment the inner `while IFS= read -r f` reuses `f`, which is also the outer loop's file variable. It works only because `f` is not read again after the inner loop. Use a distinct name (`kept`) and declare it local.",
+    "axis": "standards",
+    "id": "R1-04"
+  },
+  {
+    "file": "core/bin/factory.sh",
+    "line": 1517,
+    "category": "readability",
+    "body": "stage_merge now has a long run of update-state branching: `local` declarations in mid-function, the update_suite_pending and update_review_pending flags, and a second update_branch call in the merge-failure path. Move the post-update checks (suite, review, wait) into one helper, for example `after_update_checks`, to keep stage_merge readable. Declare `updated` and `suite` with the other locals at the top.",
+    "axis": "standards",
+    "id": "R1-05"
+  }
+]
