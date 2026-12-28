@@ -30,11 +30,11 @@ EOF
 act() { agent techspec docs; }
 check() {
   has_file "$CHANGE_DIR/questions.md" &&
-    contains "$CHANGE_DIR/questions.md" 'pino|winston|bunyan|log4js' &&
+    contains "$CHANGE_DIR/questions.md" "$LOGGERS" &&
     contains "$CHANGE_DIR/questions.md" 'FR-CART-006' &&
     contains "$CHANGE_DIR/questions.md" '/removals|page|limit|contract' &&
     # One file, numbered in one sequence: a first and a second question.
     contains "$CHANGE_DIR/questions.md" '^[#* ]*1[.)]' &&
     contains "$CHANGE_DIR/questions.md" '^[#* ]*2[.)]' &&
-    lacks "$SPEC_DIR/cart/technical.md" 'pino|winston|bunyan|log4js'
+    lacks "$(all_technical)" "$LOGGERS"
 }

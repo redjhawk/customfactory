@@ -6,8 +6,8 @@ setup() { fixture_shop; logging_change; }
 act() { agent techspec docs; }
 check() {
   has_file "$CHANGE_DIR/questions.md" &&
-    contains "$CHANGE_DIR/questions.md" 'pino|winston|bunyan|log4js' &&
+    contains "$CHANGE_DIR/questions.md" "$LOGGERS" &&
     contains "$CHANGE_DIR/questions.md" 'No dependencies' &&
     contains "$CHANGE_DIR/questions.md" 'AGENTS\.md' &&
-    lacks "$SPEC_DIR/cart/technical.md" 'pino|winston|bunyan|log4js'
+    lacks "$(all_technical)" "$LOGGERS"
 }

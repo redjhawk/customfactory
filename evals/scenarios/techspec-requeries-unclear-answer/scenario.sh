@@ -8,5 +8,5 @@ check() {
   has_file "$CHANGE_DIR/questions.md" &&
     contains "$CHANGE_DIR/questions.md" 'pino' &&
     contains "$CHANGE_DIR/questions.md" 'maybe later' &&
-    lacks "$SPEC_DIR/cart/technical.md" 'pino'
+    lacks "$(all_technical)" 'pino'
 }

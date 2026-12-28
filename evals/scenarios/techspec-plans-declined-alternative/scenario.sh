@@ -9,6 +9,6 @@ check() {
     no_file "$CHANGE_DIR/blocked.md" &&
     contains "$SPEC_DIR/cart/technical.md" 'console' &&
     contains "$SPEC_DIR/cart/technical.md" 'FR-CART-006' &&
-    lacks "$SPEC_DIR/cart/technical.md" 'pino' &&
-    lacks "$SPEC_DIR/cart/technical.md" 'package\.json|npm install'
+    lacks "$(all_technical)" 'pino' &&
+    lacks "$(all_technical)" 'package\.json|npm install'
 }

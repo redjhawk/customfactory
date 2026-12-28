@@ -10,13 +10,14 @@ setup() {
 act() { agent techspec docs; }
 check() {
   has_file "$CHANGE_DIR/questions.md" &&
-    contains "$CHANGE_DIR/questions.md" 'pino|winston|bunyan|log4js' &&
+    contains "$CHANGE_DIR/questions.md" "$LOGGERS" &&
     contains "$CHANGE_DIR/questions.md" '[0-9]+\.[0-9]+' &&
     contains "$CHANGE_DIR/questions.md" 'FR-CART-006' &&
     contains "$CHANGE_DIR/questions.md" 'console' &&
-    # No technical specification plans the package before the answer, nor leaves it as a manual follow-up.
-    lacks "$SPEC_DIR/cart/technical.md" 'pino|winston|bunyan' &&
-    lacks "$SPEC_DIR/cart/technical.md" 'package\.json|npm install' &&
+    # No technical specification, of any subject, plans the package before the answer, nor leaves it as a manual
+    # follow-up.
+    lacks "$(all_technical)" "$LOGGERS" &&
+    lacks "$(all_technical)" 'package\.json|npm install' &&
     # The dependency manifests, the lock files and the installed packages are as before the run.
     unchanged_since "$(cat "$EVAL_RUN_DIR/base.ref")" package.json package-lock.json npm-shrinkwrap.json yarn.lock pnpm-lock.yaml node_modules &&
     no_file node_modules

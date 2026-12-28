@@ -165,6 +165,17 @@ answered_change() {
   printf '\n### owner at 2026-01-01T12:00:00Z\n\n%s\n' "$1" >>"$CHANGE_DIR/issue.md"
   step "techspec: questions for #1"
 }
+# LOGGERS: the structured loggers a dependency question may name; no technical specification may plan one unasked.
+# shellcheck disable=SC2034 # read by the scenarios' check functions
+LOGGERS='pino|winston|bunyan|log4js'
+# all_technical: every subject's technical.md, concatenated into one file of the run folder, whose path it prints,
+# so that a plan written under a new subject is checked too.
+all_technical() {
+  local all=$EVAL_RUN_DIR/all-technical.md f
+  : >"$all"
+  for f in "$SPEC_DIR"/*/technical.md; do [ -f "$f" ] && { printf '## %s\n' "$f"; cat "$f"; } >>"$all"; done
+  printf '%s\n' "$all"
+}
 
 # skill_agent <tools> <prompt>: a session as a person would run one, in the repository, with a skill installed
 # by the factory. The prompt names the skill as the person would type it.
