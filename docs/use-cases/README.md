@@ -34,6 +34,7 @@ Specification: `docs/specifications/changelog-checks/functional.md`
 - [UC-CLCHECK-002](changelog-checks/UC-CLCHECK-002-check-that-reads-the-topmost-section-is-refused.md): a check that reads the topmost section is refused, naming file and line (FR-CLCHECK-004, 005, 007)
 - [UC-CLCHECK-003](changelog-checks/UC-CLCHECK-003-check-passes-wherever-its-text-sits.md): a changelog check passes wherever its text sits, and the suite passes on `main` (FR-CLCHECK-009 to 011)
 - [UC-CLCHECK-004](changelog-checks/UC-CLCHECK-004-learn-the-changelog-work-from-the-technical-spec.md): learn the changelog work of the change (the `changelog.d/129.md` fragment) from the technical specification (FR-CLCHECK-008, 012)
+- [UC-CLCHECK-005](changelog-checks/UC-CLCHECK-005-released-fragment-is-not-recreated.md): a fragment that release v1.5.0 consumed is not recreated, and its check runs only while it exists (FR-CLCHECK-013, 008, 012)
 
 ## Test issues
 
