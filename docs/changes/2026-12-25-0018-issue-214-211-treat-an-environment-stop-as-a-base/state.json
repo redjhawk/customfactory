@@ -1,0 +1,11 @@
+{
+  "issue": 214,
+  "stage": "merge",
+  "round": 4,
+  "series_start": 3,
+  "pr": 227,
+  "reviewed_head": "cd084baedab419d82e0d9ad4a33b577dca44c9fc",
+  "conflict_resolutions": 2,
+  "update_suite_pending": 0,
+  "update_review_pending": 0
+}
