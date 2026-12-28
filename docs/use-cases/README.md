@@ -33,6 +33,7 @@ Specification: `docs/specifications/changelog-checks/functional.md`
 - [UC-CLCHECK-001](changelog-checks/UC-CLCHECK-001-new-release-section-breaks-no-changelog-check.md): a new release section on top breaks no changelog check (FR-CLCHECK-001 to 003, 006 to 008)
 - [UC-CLCHECK-002](changelog-checks/UC-CLCHECK-002-check-that-reads-the-topmost-section-is-refused.md): a check that reads the topmost section is refused, naming file and line (FR-CLCHECK-004, 005, 007)
 - [UC-CLCHECK-003](changelog-checks/UC-CLCHECK-003-check-passes-wherever-its-text-sits.md): a changelog check passes wherever its text sits, and the suite passes on `main` (FR-CLCHECK-009 to 011)
+- [UC-CLCHECK-004](changelog-checks/UC-CLCHECK-004-learn-the-changelog-work-from-the-technical-spec.md): learn the changelog work of the change (the `changelog.d/129.md` fragment) from the technical specification (FR-CLCHECK-008, 012)
 
 ## Test issues
 
@@ -52,7 +53,10 @@ Specification: `docs/specifications/pr-checks/functional.md`
 - [UC-CHECKS-004](pr-checks/UC-CHECKS-004-failed-check-with-unreadable-log.md): a failed check with an unreadable log stops for the owner (FR-CHECKS-008, 009, 012)
 - [UC-CHECKS-005](pr-checks/UC-CHECKS-005-log-fetch-is-retried-and-later-succeeds.md): a failed log fetch is retried and a later attempt gets the log (FR-CHECKS-015 to 017, 021)
 - [UC-CHECKS-006](pr-checks/UC-CHECKS-006-stop-comment-shows-the-fetch-error.md): the stop comment shows why a check's log could not be fetched (FR-CHECKS-018 to 021)
-- [UC-CHECKS-007](pr-checks/UC-CHECKS-007-learn-how-to-read-a-fetch-error-from-the-documentation.md): learn how to read a log fetch error from the documentation (FR-CHECKS-022)
+- [UC-CHECKS-007](pr-checks/UC-CHECKS-007-learn-how-to-read-a-fetch-error-from-the-documentation.md): learn how to read a log fetch error from the documentation (FR-CHECKS-022, 026)
+- [UC-CHECKS-008](pr-checks/UC-CHECKS-008-invalid-log-retry-setting-falls-back-to-its-default.md): an invalid log retry setting falls back to its default (FR-CHECKS-015, 023, 024)
+- [UC-CHECKS-009](pr-checks/UC-CHECKS-009-large-log-retry-values-stay-within-five-minutes.md): large log retry values stay within five minutes (FR-CHECKS-016, 025, 027)
+- [UC-CHECKS-010](pr-checks/UC-CHECKS-010-project-opts-out-of-log-retries.md): a project opts out of log retries on purpose (FR-CHECKS-015, 028)
 
 ## Supervisor queue priority
 
@@ -201,6 +205,16 @@ Specification: `docs/specifications/update-ref/functional.md`
 - [UC-UPDATEREF-005](update-ref/UC-UPDATEREF-005-offline-check-guards-the-workflow-file.md): the offline check guards the workflow file (FR-UPDATEREF-006, 007)
 - [UC-UPDATEREF-006](update-ref/UC-UPDATEREF-006-learn-the-ref-and-owner-rules-from-the-documentation.md): learn the ref and owner rules from the documentation (FR-UPDATEREF-009)
 
+## Focus waits for people
+
+Specification: `docs/specifications/focus-waits-for-people/functional.md`
+
+- [UC-FOCUSWAIT-001](focus-waits-for-people/UC-FOCUSWAIT-001-next-request-is-launched-while-the-focus-waits-for-people.md): the next request's work is launched while the request in focus waits for people (FR-FOCUSWAIT-001, 002, 006, 008)
+- [UC-FOCUSWAIT-002](focus-waits-for-people/UC-FOCUSWAIT-002-request-with-work-keeps-the-focus.md): a request with work keeps the focus (FR-FOCUSWAIT-002, 003)
+- [UC-FOCUSWAIT-003](focus-waits-for-people/UC-FOCUSWAIT-003-answered-request-takes-the-focus-back-by-rank.md): an answered request takes the focus back by its rank (FR-FOCUSWAIT-004, 006)
+- [UC-FOCUSWAIT-004](focus-waits-for-people/UC-FOCUSWAIT-004-see-why-the-focus-moved-and-preview-it.md): see why the focus moved, and preview it with `--dry-run` (FR-FOCUSWAIT-005, 007, 008)
+- [UC-FOCUSWAIT-005](focus-waits-for-people/UC-FOCUSWAIT-005-learn-the-focus-rules-from-the-documentation.md): learn the focus rules from the documentation (FR-FOCUSWAIT-009)
+
 ## Merge of the base branch
 
 Specification: `docs/specifications/base-merge/functional.md`
@@ -224,6 +238,15 @@ Specification: `docs/specifications/merge-update/functional.md`
 - [UC-MERGEUPDATE-008](merge-update/UC-MERGEUPDATE-008-other-merge-failures-stop-as-today.md): branch protection and other merge failures stop as today (FR-MERGEUPDATE-003, 016)
 - [UC-MERGEUPDATE-009](merge-update/UC-MERGEUPDATE-009-base-side-kept-is-flagged-for-review.md): a block resolved by keeping the base's side is flagged (FR-MERGEUPDATE-005, 015)
 - [UC-MERGEUPDATE-010](merge-update/UC-MERGEUPDATE-010-learn-the-merge-update-from-the-documentation.md): learn the merge update from the documentation (FR-MERGEUPDATE-017, 018)
+
+## Update supersede
+
+Specification: `docs/specifications/update-supersede/functional.md`
+
+- [UC-SUPERSEDE-001](update-supersede/UC-SUPERSEDE-001-newer-update-closes-the-outdated-one.md): a newer release's update closes the outdated update pull requests and their notices (FR-SUPERSEDE-001, 003, 004, 006, 008)
+- [UC-SUPERSEDE-002](update-supersede/UC-SUPERSEDE-002-outdated-update-with-owner-commits-stays-open.md): an outdated update that holds the owner's commits stays open and is named in the new notice (FR-SUPERSEDE-002 to 006)
+- [UC-SUPERSEDE-003](update-supersede/UC-SUPERSEDE-003-nothing-else-is-closed.md): a run that opens no update, or finds nothing outdated, closes nothing (FR-SUPERSEDE-006, 007, 009)
+- [UC-SUPERSEDE-004](update-supersede/UC-SUPERSEDE-004-learn-the-supersede-rules-from-the-documentation.md): learn the supersede rules from the documentation (FR-SUPERSEDE-010)
 
 ## Setup
 
