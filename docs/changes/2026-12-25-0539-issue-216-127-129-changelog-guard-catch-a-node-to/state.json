@@ -1,9 +1,10 @@
 {
   "issue": 216,
-  "stage": "merge",
+  "stage": "implement",
   "round": 2,
   "series_start": 0,
   "pr": 228,
   "reviewed_head": "6dc7eef76333714ee18196020d057c8686c890a5",
-  "update_suite_pending": 1
+  "update_suite_pending": 0,
+  "update_review_pending": 0
 }
