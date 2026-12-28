@@ -10,3 +10,7 @@ Part of #129. From review finding R1-02 on #215 (`docs/changes/2026-12-22-0230-i
 
 ## Comments by trusted authors
 
+### redjhawk at 2026-12-28T07:24:31Z
+
+The factory is now v1.6.0, which updates a ready branch from `main` before merging it. Continue with the merge.
+
