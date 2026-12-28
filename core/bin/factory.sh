@@ -1186,10 +1186,13 @@ check_record() {
 
 # fetch_check_log <name> <job> <file>: one attempt at the log of a check's job, cleaned into <file>. A failed fetch or
 # a log without a non-blank line fails the attempt: its error, on one line, goes to ${file%.log}.err and the run's log.
+# A recent gh refuses a log with terminal escape sequences (colours) unless told otherwise, and an older one does not
+# know the option: it is passed only when gh asks for it. The sequences are removed from the log.
 fetch_check_log() {
-  local name=$1 job=$2 file=$3 err=${3%.log}.err error
-  if gh api "repos/$REPO/actions/jobs/$job/logs" >"$file.raw" 2>"$err"; then
-    sed -E 's/^[0-9T:.-]+Z //' "$file.raw" | gate_log | { grep -vE '^##\[(group|endgroup)\]' || true; } >"$file"
+  local name=$1 file=$3 err=${3%.log}.err error path="repos/$REPO/actions/jobs/$2/logs"
+  if gh api "$path" >"$file.raw" 2>"$err" ||
+    { grep -qF -e '--allow-escape-sequences' "$err" && gh api "$path" --allow-escape-sequences >"$file.raw" 2>"$err"; }; then
+    sed -E 's/\x1b\[[0-9;?]*[[:alpha:]]//g; s/^[0-9T:.-]+Z //' "$file.raw" | gate_log | { grep -vE '^##\[(group|endgroup)\]' || true; } >"$file"
     if grep -q '[^[:space:]]' "$file"; then rm -f "$err"; return 0; fi
     error='the log was empty'
   else
