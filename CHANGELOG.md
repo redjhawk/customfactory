@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.6.0 — 2026-12-27
+
+### Upgrade notes
+
+- Optional: `FACTORY_LOG_ATTEMPTS` (default 4) and `FACTORY_LOG_PAUSE` (default 10 seconds, doubled after each attempt) tune the retries of a failed check's log fetch.
+- Update `.github/workflows/factory-supervisor.yml` from the template: its checkout now uses `fetch-depth: 0`, so the supervisor can tell which release tag contains a request's work. Until then, finished requests stay open and the summary shows `#<n> not checked`.
+- The first supervisor pass after the upgrade closes every request that is already finished and released, with one comment each. Reopen a request to keep it open.
+
+### Changes
+
+- At the merge stage, the log of a failed check that GitHub does not serve (a failed fetch, or an empty log) is fetched again a few times with a growing pause; a later success is handled like any readable check (a usage-limited check waits and is re-run, a real failure goes back to implementation).
+- When every attempt fails, the stop comment gives, besides the check's link, the error of the last fetch (for example `HTTP 403: Resource not accessible by personal access token`) or says that the log was empty, and the run's log has one line per failed attempt with its error. docs/OPERATING.md says how to read the common errors.
+- The supervisor closes a request once all its work is merged and published in a release, with a `Released in vX.Y.Z` comment and the milestone of that version.
+- The factory's changelog checks no longer fail when the text they look for sits near the top of a long changelog, so the whole test suite passes again on `main` and the release can be published.
+- The supervisor no longer takes an issue whose run is working for one cancelled by hand when a newer run of it was cancelled while waiting, so it never launches more issues than FACTORY_MAX_ACTIVE.
+
 ## 1.5.0 — 2026-12-25
 
 ### Changes

@@ -1,0 +1,23 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": false,
+    "reason": "Confirmed: line 4 of tests/retry-attempts.test.sh runs past the 120-column wrap of the surrounding comments. It is a cosmetic comment layout issue with no effect on behaviour or on what the tests prove.",
+    "followup": "note",
+    "todo": "**Problem**: the header comment of `tests/retry-attempts.test.sh:4` is longer than the 120-column wrap the other comments use (the sentence about the `sleep` stub was added to the line instead of wrapped).\n\n**Suggested work**: re-wrap lines 2-4 at 120 columns the next time the test file is edited."
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "TC-114 and TC-128 share their setup, but testcases.md defines them as separate cases tracing different requirements (TC-114: FR-CHECKS-027/016, the bound does nothing under the defaults; TC-128: FR-CHECKS-015, at least 3 calls with strictly increasing pauses). TC-128 also checks things TC-114 does not, so the overlap costs one extra fast offline run and keeps the traceability clear.",
+    "followup": "note",
+    "todo": "**Problem**: TC-128 (`tests/retry-attempts.test.sh:145-149`) and TC-114 (`tests/retry-attempts.test.sh:123-125`) run the same setup (defaults, an always failing command) and both assert the pauses `10 20 40`.\n\n**Suggested work**: you could run the setup once and make both TC-114's and TC-128's assertions on that result, keeping both TC IDs because they trace different requirements in `testcases.md`."
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "`for case in ...` (lines 80 and 106) is valid bash, because `case` is only a reserved word in command position, and the loops behave correctly. Renaming it would only make the code easier to read.",
+    "followup": "note",
+    "todo": "**Problem**: the loop variable `case` in `tests/retry-attempts.test.sh:80` and `:106` has the same name as a bash keyword, which surprises readers even though it works.\n\n**Suggested work**: rename it to `row`, along with its uses (`${case%%:*}`, `${case#*:}`)."
+  }
+]

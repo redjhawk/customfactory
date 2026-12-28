@@ -1179,13 +1179,27 @@ check_record() {
   job=$(grep -oE '/job/[0-9]+' <<<"$link" | grep -oE '[0-9]+' || true)
   if [ "$bucket" = fail ] && [ -n "$job" ]; then
     mkdir -p "$LOG_DIR/checks"; file="$LOG_DIR/checks/$job.log"
-    if gh api "repos/$REPO/actions/jobs/$job/logs" >"$file.raw" 2>/dev/null; then
-      sed -E 's/^[0-9T:.-]+Z //' "$file.raw" | gate_log | { grep -vE '^##\[(group|endgroup)\]' || true; } >"$file"
-    else
-      fetched=1
-    fi
+    retry_attempts fetch_check_log "$name" "$job" "$file" || fetched=1
   fi
   printf '%s\t%s\t%s\t%s\n' "$(classify_check "$bucket" "$file" "$fetched")" "$name" "$file" "$link"
+}
+
+# fetch_check_log <name> <job> <file>: one attempt at the log of a check's job, cleaned into <file>. A failed fetch or
+# a log without a non-blank line fails the attempt: its error, on one line, goes to ${file%.log}.err and the run's log.
+fetch_check_log() {
+  local name=$1 job=$2 file=$3 err=${3%.log}.err error
+  if gh api "repos/$REPO/actions/jobs/$job/logs" >"$file.raw" 2>"$err"; then
+    sed -E 's/^[0-9T:.-]+Z //' "$file.raw" | gate_log | { grep -vE '^##\[(group|endgroup)\]' || true; } >"$file"
+    if grep -q '[^[:space:]]' "$file"; then rm -f "$err"; return 0; fi
+    error='the log was empty'
+  else
+    error=$(cat "$err")
+    [ -n "$error" ] || error=$(cat "$file.raw")
+  fi
+  error=$(tr '\n' ' ' <<<"$error" | tr -s '[:space:]' ' ' | sed -E 's/^ +//; s/ +$//')
+  printf '%s\n' "$error" >"$err"
+  log "log of check $name: attempt $RETRY_ATTEMPT failed: $error"
+  return 1
 }
 
 # check_records <records> <kind>: the records of one kind.
@@ -1269,10 +1283,14 @@ ${resets:+The limit resets at $resets. }After the reset the run resumes at the m
 
 # checks_unreadable_stop <pr> <records>: failed checks whose log the factory cannot read; only the owner can tell.
 checks_unreadable_stop() {
-  local pr=$1 kind name file link lines="" runlink
+  local pr=$1 kind name file link lines="" runlink error
   while IFS=$'\t' read -r kind name file link; do
     [ "$kind" = unreadable ] || continue
-    if [ -n "$link" ]; then lines+="- \`$name\`: its log could not be read. Check: $link"$'\n'
+    if [ -n "$link" ] && [ "$file" = - ]; then lines+="- \`$name\`: its log could not be read. Check: $link"$'\n'
+    elif [ -n "$link" ]; then
+      error=$(cat "${file%.log}.err" 2>/dev/null || true)
+      [ -n "${error//[[:space:]]/}" ] || error='the log was empty'
+      lines+="- \`$name\`: its log could not be read ($error). Check: $link"$'\n'
     else lines+="- \`$name\`: its log could not be read, and it has no link."$'\n'; fi
   done <<<"$2"
   runlink=$(run_link)

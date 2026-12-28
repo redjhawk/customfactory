@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Changelog checks read the section of their own version (#129, FR-CLCHECK-001 to FR-CLCHECK-008): the topmost-section
 # guard (tests/changelog-guard.sh) on fixture test folders, the guard on the repository's own tests, #76's check on
-# changelogs with newer sections on top, and the offline suite (tests/run.sh) on copies of the repository. #216
-# (FR-CLCHECK-009, FR-CLCHECK-010): a Node check that reads CHANGELOG.md into a variable and splits it on a later line.
+# changelogs with newer sections on top, and the offline suite (tests/run.sh) on copies of the repository. Also #217
+# (FR-CLCHECK-008, FR-CLCHECK-012): the fragment changelog.d/129.md and what the technical specification says of it.
+# #216 (FR-CLCHECK-013, FR-CLCHECK-014): a Node check that reads CHANGELOG.md into a variable and splits it on a later line.
 # Every fixture that holds a topmost read is written with a heredoc, so that the guard does not flag this file. Offline.
 set -uo pipefail
 # The tests build their own repositories: a FACTORY_HOME exported by a factory run (its own config.sh) must not leak into them.
@@ -416,7 +417,7 @@ p=""
 [ -n "$entry" ] || p="no release section of CHANGELOG.md nor fragment of changelog.d/ mentions changelog checks with \"topmost\" and \"own version\""
 expect "TC-012 a release section of CHANGELOG.md or a fragment of changelog.d/ says changelog checks read their own version's section and the offline tests refuse a topmost read" "$p"
 
-echo "a Node topmost read split over two statements (#216, FR-CLCHECK-009)"
+echo "a Node topmost read split over two statements (#216, FR-CLCHECK-013)"
 # R: the changelog read into a variable, line 3 of most fixtures below.
 IFS= read -r R <<'EOF'
 const text = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8');
@@ -702,7 +703,7 @@ p=""
 [ -z "$OUT" ] || p+="it printed:"$'\n'"$OUT"
 expect "TC-028 the guard without an argument scans the repository's tests/, exits 0 and prints nothing" "$p"
 
-echo "the known limit and the changelog entry of #216 (FR-CLCHECK-010)"
+echo "the known limit and the changelog entry of #216 (FR-CLCHECK-014)"
 # not_seen (stdin: a text): its sentences that say what the guard does not see, one per line (not a requirement
 # saying the limit "no longer" lists something).
 not_seen() { tr '\n' ' ' | sed 's/\. /.\n/g' | grep -iE 'not seen|not see' | grep -viF 'no longer'; }
@@ -741,12 +742,102 @@ elif [ "$released" = no ]; then
 fi
 expect "TC-032 a well-formed changelog.d/ fragment (or a release section of CHANGELOG.md) says the guard now refuses a Node check reading CHANGELOG.md into a variable and taking its topmost section on a later line" "$p"
 
+echo "the fragment of #129 and the technical specification (#217, FR-CLCHECK-008, FR-CLCHECK-012)"
+# The TC numbers of this block are those of docs/changes/2026-12-25-0217-*/testcases.md, not the #129 ones above.
+FRAG=$ROOT/changelog.d/129.md
+TECH=$ROOT/docs/specifications/changelog-checks/technical.md
+FUNC=$ROOT/docs/specifications/changelog-checks/functional.md
+RELEASING=$ROOT/docs/RELEASING.md
+# The daily release turns the fragment into a release section of CHANGELOG.md and deletes it, so once it is gone the
+# entry is looked for in any release section (a whole-file search, never the topmost section).
+p=""
+if [ ! -f "$FRAG" ]; then
+  awk '/^## [0-9]+\.[0-9]+\.[0-9]+/ {on = 1; next} /^## / {on = 0} on && /^- /' "$ROOT/CHANGELOG.md" |
+    grep -F 'own version' | grep -qF 'topmost' ||
+    p="changelog.d/129.md does not exist and no '- ' entry of a release section of CHANGELOG.md names 'own version' and 'topmost'"
+else
+  [ "$(head -n 1 "$FRAG")" = "Step: patch" ] || p+="its first line is not 'Step: patch': $(head -n 1 "$FRAG")"$'\n'
+  grep -qx '### Changes' "$FRAG" || p+="it has no ### Changes heading"$'\n'
+  changes=$(awk '/^### / {on = ($0 == "### Changes"); next} on' "$FRAG")
+  grep -E '^- ' <<<"$changes" | grep -F 'own version' | grep -qF 'topmost' ||
+    p+="no '- ' entry under ### Changes names 'own version' and 'topmost'"$'\n'
+  out=$(bash "$ROOT/tools/release.sh" check "$FRAG" 2>&1) || p+="tools/release.sh check failed:"$'\n'"$out"$'\n'
+fi
+expect "TC-001 (#217) changelog.d/129.md starts with Step: patch, has a ### Changes entry naming own version and topmost, and passes tools/release.sh check, or the release entry made from it names own version and topmost" "$p"
+
+if git -C "$ROOT" rev-parse --verify -q main >/dev/null 2>&1; then
+  changed=$(git -C "$ROOT" diff --name-only main...HEAD 2>&1)
+  p=$(grep -xE 'CHANGELOG\.md|core/VERSION' <<<"$changed" | sed 's/^/the change edits /')
+  expect "TC-002 (#217) the change edits neither CHANGELOG.md nor core/VERSION (git diff main...HEAD)" "$p"
+else
+  ok "TC-002 (#217) skipped: the branch main is not available (shallow clone)"
+fi
+
+p=""
+grep -qF 'changelog.d/<issue>.md' "$RELEASING" || p+="docs/RELEASING.md does not name the fragments changelog.d/<issue>.md"$'\n'
+grep -qF 'never touches `core/VERSION` or `CHANGELOG.md`' "$RELEASING" ||
+  p+="docs/RELEASING.md does not say a change never touches core/VERSION or CHANGELOG.md"$'\n'
+grep -F 'tools/release.sh apply' "$RELEASING" | grep -F 'CHANGELOG.md' | grep -qF 'core/VERSION' ||
+  p+="docs/RELEASING.md does not say the daily release writes the CHANGELOG.md entry and sets core/VERSION"$'\n'
+[ ! -f "$FRAG" ] || [ "$(head -n 1 "$FRAG")" = "Step: patch" ] ||
+  p+="the step line of changelog.d/129.md is not 'Step: patch'"$'\n'
+n=0
+for f in "$ROOT"/changelog.d/*; do [ "$(basename -- "$f")" != 129.md ] || n=$((n + 1)); done
+[ "$n" -le 1 ] || p+="changelog.d/ holds $n files named 129.md, not at most 1"$'\n'
+expect "TC-003 (#217) docs/RELEASING.md leaves the entry and the version to the daily release, and the fragment's step, while it exists, is patch" "$p"
+
+p=$(grep -nF '1.3.2' "$TECH")
+expect "TC-004 (#217) technical.md of changelog-checks holds no 1.3.2" "$p"
+
+# The four places of technical.md that state the change's changelog work.
+tier_row=$(grep -E '^\| Documentation \|' "$TECH")
+doc_section=$(awk '/^### Documentation *$/ {on = 1; next} on && /^#/ {exit} on && NF' "$TECH")
+files_rows=$(awk '/^## Files to change *$/ {on = 1; next} on && /^#/ {exit} on && /^\|/' "$TECH" | grep -vE '^\| *(File|-+) *\|')
+ts_rows=$(grep -E '^\| TS-CLCHECK-[0-9]+ \|' "$TECH" | awk -F'|' '$3 ~ /FR-CLCHECK-008/')
+p=""
+for place in tier_row doc_section files_rows ts_rows; do
+  text=${!place}
+  [ -n "$text" ] || { p+="$place: nothing extracted"$'\n'; continue; }
+  grep -qF 'changelog.d/129.md' <<<"$text" || p+="$place does not name changelog.d/129.md:"$'\n'"$text"$'\n'
+done
+n=$(grep -c . <<<"$ts_rows")
+[ -z "$ts_rows" ] || [ "$n" = 1 ] || p+="$n TS- rows realise FR-CLCHECK-008, not 1"$'\n'
+expect "TC-005 (#217) the Documentation tier row and section, the Files to change rows and the FR-CLCHECK-008 TS row of technical.md name changelog.d/129.md" "$p"
+
+p=""
+lines=$(printf '%s\n' "$tier_row" "$doc_section" "$files_rows" "$ts_rows" | grep -E 'core/VERSION|CHANGELOG\.md')
+while IFS= read -r line; do
+  [ -n "$line" ] || continue
+  grep -qiE 'unchanged|leaves|does not' <<<"$line" || p+="a line names CHANGELOG.md or core/VERSION without saying it stays unchanged: $line"$'\n'
+  ! grep -qiE 'bump|new section|entry and version' <<<"$line" || p+="a line makes the change edit CHANGELOG.md or core/VERSION: $line"$'\n'
+done <<<"$lines"
+! awk -F'|' '{f = $2; gsub(/[ `]/, "", f)} f == "CHANGELOG.md" || f == "core/VERSION"' <<<"$files_rows" | grep -q . ||
+  p+="the Files to change table has a row for CHANGELOG.md or core/VERSION"$'\n'
+expect "TC-006 (#217) where technical.md names CHANGELOG.md or core/VERSION as changelog work, it says the change leaves them unchanged" "$p"
+
+p=""
+grep -qF 'changelog.d/129.md' "$TECH" || p+="technical.md does not name changelog.d/129.md"$'\n'
+grep -qF 'changelog.d/129.md' "$FUNC" || p+="functional.md does not name changelog.d/129.md"$'\n'
+for f in "$TECH" "$FUNC"; do
+  grep -nF 'core/VERSION' "$f" | grep -viE 'unchanged|neither|leaves|does not|no `core/VERSION`' |
+    sed "s|^|$(basename -- "$f"):|; s|$| (names core/VERSION without leaving it unchanged)|"
+  grep -nE '^## [0-9]' "$f" | sed "s|^|$(basename -- "$f"):|; s|$| (a release section written by hand)|"
+done >"$WORK/tc007-217.txt"
+[ ! -s "$WORK/tc007-217.txt" ] || p+=$(cat "$WORK/tc007-217.txt")$'\n'
+grep -qF 'never touches `core/VERSION` or `CHANGELOG.md`' "$RELEASING" ||
+  p+="docs/RELEASING.md does not tell that a change never touches core/VERSION or CHANGELOG.md"$'\n'
+expect "TC-007 (#217) technical.md and functional.md name changelog.d/129.md, and none of them nor RELEASING.md makes this change edit CHANGELOG.md or core/VERSION" "$p"
+
 echo "the offline suite on a copy of the repository (FR-CLCHECK-003, FR-CLCHECK-004)"
-# repo_copy <dir> [small]: the tracked and new files of the factory, as a release ships them (no .git, no evaluation
+# repo_copy <dir> [small|changelog]: the tracked and new files of the factory, as a release ships them (no .git, no evaluation
 # results, no placeholder device of a sandbox), committed on main of a new repository, since some tests list its files
 # with git. A small copy holds no test file of the repository but one placeholder that passes per step (shell and
-# node): its tests/run.sh takes seconds, and only its guard steps can fail it.
+# node): its tests/run.sh takes seconds, and only its guard steps can fail it. In a changelog copy the test files that
+# do not name the changelog are placeholders too, under their own names, since documents link to them: a new release
+# section can break none of them, and the outer suite runs them all already.
+# shellcheck disable=SC2059 # the placeholders are formats without arguments
 repo_copy() {
+  local f
   mkdir -p "$1"
   git -C "$ROOT" ls-files -z --cached --others --exclude-standard |
     while IFS= read -r -d '' f; do
@@ -755,9 +846,16 @@ repo_copy() {
       printf '%s\0' "$f"
     done |
     tar -C "$ROOT" --null -T - -cf - | tar -C "$1" -xf -
-  [ "${2:-}" = small ] || return 0
-  printf '#!/usr/bin/env bash\necho "  ok   a placeholder"\n' >"$1/tests/zz-ok.test.sh"
-  printf "import { test } from 'node:test';\ntest('a placeholder', () => {});\n" >"$1/tests/zz-ok.test.mjs"
+  local sh='#!/usr/bin/env bash\necho "  ok   a placeholder"\n'
+  local mjs="import { test } from 'node:test';\ntest('a placeholder', () => {});\n"
+  case ${2:-} in
+    small) printf "$sh" >"$1/tests/zz-ok.test.sh"; printf "$mjs" >"$1/tests/zz-ok.test.mjs" ;;
+    changelog)
+      for f in "$1"/tests/*.test.sh "$1"/tests/*.test.mjs; do
+        grep -qiF changelog "$f" && continue
+        case $f in *.sh) printf "$sh" >"$f" ;; *) printf "$mjs" >"$f" ;; esac
+      done ;;
+  esac
 }
 commit_copy() {
   git -C "$1" init -q -b main 2>/dev/null || { git -C "$1" init -q && git -C "$1" checkout -q -b main; }
@@ -776,27 +874,30 @@ failures() {
 # guard_section <log>: what the run printed under "== changelog guard", up to the next "== " line.
 guard_section() { awk '/^== / {on = ($0 == "== changelog guard"); next} on' "$1"; }
 
-C=$WORK/release
-repo_copy "$C"
-on_top "$C/CHANGELOG.md" '## 99.0.0 — 2099-01-01' 'Nothing else.' >"$WORK/cl.md" && mv "$WORK/cl.md" "$C/CHANGELOG.md"
-commit_copy "$C" "release 99.0.0"
-suite "$C" "$WORK/release-1.log"
-st=$?
-p=""
-[ "$st" -eq 0 ] || p=$(printf 'tests/run.sh exited %s:\n' "$st"; failures "$WORK/release-1.log")
-expect "TC-010 with a new section ## 99.0.0 on top of CHANGELOG.md and no test edited, tests/run.sh exits 0" "$p"
+# One copy per release state, their suites side by side: each copy is its own repository and shares nothing.
+C1=$WORK/release-1 C2=$WORK/release-2
+repo_copy "$C1" changelog
+on_top "$C1/CHANGELOG.md" '## 99.0.0 — 2099-01-01' 'Nothing else.' >"$WORK/cl.md" && mv "$WORK/cl.md" "$C1/CHANGELOG.md"
+commit_copy "$C1" "release 99.0.0"
+cp -R "$C1" "$C2"
+on_top "$C2/CHANGELOG.md" '## 99.1.0 — 2099-02-01' 'Nothing either.' >"$WORK/cl.md" && mv "$WORK/cl.md" "$C2/CHANGELOG.md"
+commit_copy "$C2" "release 99.1.0"
+suite "$C1" "$WORK/release-1.log" & pid1=$!
+suite "$C2" "$WORK/release-2.log" & pid2=$!
+wait "$pid1"; st1=$?
+wait "$pid2"; st2=$?
+# release_suite <status> <log>: nothing when the run passed and the changelog checks ran in it, else the problems.
+release_suite() {
+  [ "$1" -eq 0 ] || { printf 'tests/run.sh exited %s:\n' "$1"; failures "$2"; }
+  grep -qx '== tests/static.test.sh' "$2" || echo "the copy did not run tests/static.test.sh"
+}
+expect "TC-010 with a new section ## 99.0.0 on top of CHANGELOG.md and no test edited, tests/run.sh exits 0" "$(release_suite "$st1" "$WORK/release-1.log")"
+expect "TC-010 with a second section ## 99.1.0 on top as well, tests/run.sh still exits 0" "$(release_suite "$st2" "$WORK/release-2.log")"
 p=""
 grep -qx '== changelog guard' "$WORK/release-1.log" || p+="tests/run.sh did not run the guard (no == changelog guard line)"$'\n'
 [ -z "$(guard_section "$WORK/release-1.log")" ] || p+=$(printf 'the guard printed:\n'; guard_section "$WORK/release-1.log")$'\n'
-[ "$st" -eq 0 ] || p+="tests/run.sh exited $st"
+[ "$st1" -eq 0 ] || p+="tests/run.sh exited $st1"
 expect "TC-029 with ## 99.0.0 on top of CHANGELOG.md, tests/run.sh exits 0 and its == changelog guard step prints no offending line" "$p"
-on_top "$C/CHANGELOG.md" '## 99.1.0 — 2099-02-01' 'Nothing either.' >"$WORK/cl.md" && mv "$WORK/cl.md" "$C/CHANGELOG.md"
-commit_copy "$C" "release 99.1.0"
-suite "$C" "$WORK/release-2.log"
-st=$?
-p=""
-[ "$st" -eq 0 ] || p=$(printf 'tests/run.sh exited %s:\n' "$st"; failures "$WORK/release-2.log")
-expect "TC-010 with a second section ## 99.1.0 on top as well, tests/run.sh still exits 0" "$p"
 
 # A small copy: the guard step of tests/run.sh is what TC-011 proves, not the other test files.
 C=$WORK/topmost
@@ -874,6 +975,160 @@ grep -qx '== changelog guard' "$WORK/two-statement-2.log" || p+="tests/run.sh di
 [ -z "$(guard_section "$WORK/two-statement-2.log")" ] || p+=$(printf 'the guard printed:\n'; guard_section "$WORK/two-statement-2.log")$'\n'
 [ "$st" -eq 0 ] || p+=$(printf 'tests/run.sh exited %s:\n' "$st"; failures "$WORK/two-statement-2.log")
 expect "TC-030 once line 4 selects ## 0.11.2 by its heading, the guard prints nothing and tests/run.sh exits 0" "$p"
+
+echo "#230: a changelog check passes wherever its text sits (FR-CLCHECK-009 to FR-CLCHECK-011)"
+# The sentences the checks look for and the names of the checks, as literals.
+S24='A ready pull request whose base branch moved is updated from it, its conflicts resolved, and checked again before it is merged, instead of stopping as `merge-failed`.'
+S29='After a conflicted update of a ready pull request whose suite fails, the change gets one review round, not two.'
+SB='A conflict in a locked test file where the change and the base branch only added lines is resolved by keeping both sides, instead of stopping the run.'
+SR="The supervisor retries a factory run cut by its job's time limit like a crash, instead of leaving the queue stuck; a run cancelled by hand says so in the summary."
+N24='TC-024 the changelog entry says that a ready pull request whose base moved is updated, resolved and checked again'
+N29='TC-029 the changelog entry says that a conflicted update whose suite fails gets one review round, not two'
+NB='TC-024 the changelog entry says that a conflict of additions in a locked test file keeps both sides instead of stopping the run'
+NR='TC-020 the changelog entry says the supervisor retries a run cut by its time limit like a crash'
+NEITHER='neither CHANGELOG.md nor a changelog.d/ fragment holds'
+
+# One full copy of the repository; each case copies it again and replaces its CHANGELOG.md and changelog.d/.
+BASE230=$WORK/cl230-base
+repo_copy "$BASE230"
+# filler <n> (stdout): n list items of a long changelog, none of them a sentence a check looks for.
+filler() { awk -v n="$1" 'BEGIN {for (i = 1; i <= n; i++) printf "- Filler entry %d of a long changelog, about nothing in particular.\n", i}'; }
+# head13 (stdout): 13 lines of a changelog's start, so that the next line printed is line 14.
+head13() { printf '# Changelog\n\n## 9.9.9 — 2099-01-01\n\n'; filler 9; }
+# case230 <name> (stdin: its CHANGELOG.md): a new copy $WORK/cl230-<name>, CHANGELOG.md from stdin, changelog.d/ with
+# only its README; prints the copy's path.
+case230() {
+  local c=$WORK/cl230-$1
+  cp -R "$BASE230" "$c"
+  cat >"$c/CHANGELOG.md"
+  rm -rf "$c/changelog.d"
+  mkdir -p "$c/changelog.d"
+  cp "$BASE230/changelog.d/README.md" "$c/changelog.d/README.md"
+  printf '%s\n' "$c"
+}
+# run230 <copy> <test file>: the real test file run in the copy; OUT is its output, ST its exit status.
+run230() { OUT=$(bash "$1/tests/$2" </dev/null 2>&1); ST=$?; }
+# passed <name> / failed <name>: nothing when OUT reports that check as passed / failed, else the problem and OUT.
+passed() { grep -qxF -- "  ok   $1" <<<"$OUT" || printf 'the output does not report "%s" as passed:\n%s\n' "$1" "$OUT"; }
+failed() { grep -qxF -- "  FAIL $1" <<<"$OUT" || printf 'the output does not report "%s" as failed:\n%s\n' "$1" "$OUT"; }
+
+C=$(case230 tc001 < <(head13; printf -- '- %s\n' "$S29"; filler 20000))
+run230 "$C" merge-update-docs.test.sh
+p=$(passed "$N29")
+! grep -qF -- "$NEITHER, as a line of its own" <<<"$OUT" || p+=$'\n'"a failure line says the sentence is missing:"$'\n'"$OUT"
+expect "#230 TC-001 with the TC-029 sentence on line 14 of a CHANGELOG.md of 20000 more lines, TC-029 passes" "$p"
+
+C=$(case230 tc002-last < <(head13; filler 20000; printf -- '- %s\n' "$S29"))
+run230 "$C" merge-update-docs.test.sh
+expect "#230 TC-002 with the TC-029 sentence on the last line of a long CHANGELOG.md, TC-029 passes" "$(passed "$N29")"
+
+C=$(case230 tc002-no-newline < <(head13; filler 20000; printf -- '- %s' "$S29"))
+run230 "$C" merge-update-docs.test.sh
+expect "#230 TC-002 with the TC-029 sentence on a last line without a final newline, followed by changelog.d/README.md, TC-029 passes" \
+  "$(passed "$N29")"
+
+C=$(case230 tc002-fragment < <(head13; filler 20000))
+printf 'Step: patch\n\n### Changes\n\n- Another change.\n' >"$C/changelog.d/aa.md"
+printf 'Step: patch\n\n### Changes\n\n- One more change.\n' >"$C/changelog.d/mm.md"
+printf '%s\n' "$S29" >"$C/changelog.d/zz.md"
+run230 "$C" merge-update-docs.test.sh
+expect "#230 TC-002 with the TC-029 sentence only as a bare line of changelog.d/zz.md, after other fragments, TC-029 passes" \
+  "$(passed "$N29")"
+
+C=$(case230 tc002-no-fragment < <(head13; filler 20000; printf -- '- %s\n' "$S29"))
+rm -f "$C/changelog.d/README.md"
+run230 "$C" merge-update-docs.test.sh
+expect "#230 TC-002 with no changelog.d/*.md at all and the TC-029 sentence in CHANGELOG.md, TC-029 passes" "$(passed "$N29")"
+
+C=$(case230 tc003-top < <(printf '# Changelog\n\n- %s\n' "$S24"; filler 20000))
+run230 "$C" merge-update-docs.test.sh
+expect "#230 TC-003 with the TC-024 sentence on line 3 of a CHANGELOG.md of 20000 more lines, TC-024 passes" "$(passed "$N24")"
+
+C=$(case230 tc003-last < <(head13; filler 20000; printf -- '- %s\n' "$S24"))
+run230 "$C" merge-update-docs.test.sh
+expect "#230 TC-003 with the TC-024 sentence on the last line of a long CHANGELOG.md, TC-024 passes" "$(passed "$N24")"
+
+C=$(case230 tc004 < <(
+  head13
+  printf -- '- After a conflicted update of a ready pull request whose suite fails, the change gets two review rounds, not two.\n'
+  printf -- '- Note: %s And more.\n' "$S29"
+  filler 20000
+))
+run230 "$C" merge-update-docs.test.sh
+p=""
+[ "$ST" -ne 0 ] || p="the test file exited 0:"$'\n'"$OUT"
+expect "#230 TC-004 with neither the TC-024 nor the TC-029 sentence in a long CHANGELOG.md, tests/merge-update-docs.test.sh exits non-zero" "$p"
+p=$(failed "$N24")
+grep -qF -- "$NEITHER: $S24" <<<"$OUT" || p+=$'\n'"no line says \"$NEITHER: $S24\""
+expect "#230 TC-004 without the TC-024 sentence, TC-024 fails, naming the sentence" "$p"
+p=$(failed "$N29")
+grep -qF -- "$NEITHER, as a line of its own: $S29" <<<"$OUT" || p+=$'\n'"no line says \"$NEITHER, as a line of its own: $S29\""
+expect "#230 TC-004 with only a near miss and the sentence inside a longer line, TC-029 fails, naming the sentence" "$p"
+
+C=$(case230 tc004-empty </dev/null)
+run230 "$C" merge-update-docs.test.sh
+p=$(failed "$N24")
+p+=$(failed "$N29")
+expect "#230 TC-004 with an empty CHANGELOG.md and no fragment, TC-024 and TC-029 fail" "$p"
+
+C=$(case230 tc005 < <(printf '# Changelog\n\n- %s\n- %s\n' "$SB" "$SR"; filler 20000))
+run230 "$C" base-merge-docs.test.sh
+expect "#230 TC-005 with its sentence on line 3 of a long CHANGELOG.md, the changelog check of tests/base-merge-docs.test.sh passes" \
+  "$(passed "$NB")"
+run230 "$C" run-time-limit.test.sh
+expect "#230 TC-005 with its sentence on line 4 of a long CHANGELOG.md, the changelog check of tests/run-time-limit.test.sh passes" \
+  "$(passed "$NR")"
+
+C=$(case230 tc005-absent < <(head13; filler 20000))
+run230 "$C" base-merge-docs.test.sh
+p=$(failed "$NB")
+grep -qF -- "$NEITHER: $SB" <<<"$OUT" || p+=$'\n'"no line says \"$NEITHER: $SB\""
+expect "#230 TC-005 without its sentence, the changelog check of tests/base-merge-docs.test.sh fails, naming it" "$p"
+run230 "$C" run-time-limit.test.sh
+p=$(failed "$NR")
+grep -qF -- "neither CHANGELOG.md nor a changelog.d/ fragment says: $SR" <<<"$OUT" ||
+  p+=$'\n'"no line says \"neither CHANGELOG.md nor a changelog.d/ fragment says: $SR\""
+expect "#230 TC-005 without its sentence, the changelog check of tests/run-time-limit.test.sh fails, naming it" "$p"
+
+p=""
+for pair in "merge-update-docs.test.sh:$S24" "merge-update-docs.test.sh:$N24" "merge-update-docs.test.sh:$S29" \
+  "merge-update-docs.test.sh:$N29" "base-merge-docs.test.sh:$SB" "base-merge-docs.test.sh:$NB" \
+  "run-time-limit.test.sh:$SR" "run-time-limit.test.sh:$NR"; do
+  grep -qF -- "${pair#*:}" "$ROOT/tests/${pair%%:*}" || p+="tests/${pair%%:*} no longer holds: ${pair#*:}"$'\n'
+done
+expect "#230 TC-007 the three changelog checks still hold the sentences they assert and their test names" "$p"
+
+p=$(OUT=$(cat "$WORK/release-1.log") && passed "$N29")
+expect "#230 TC-006 in the whole suite on a copy of the repository, tests/merge-update-docs.test.sh reports TC-029 as passed" "$p"
+
+# The entry is changelog.d/230.md until the daily release moves it into CHANGELOG.md: both are read together.
+# entry230 <file>... (stdout): the lines of those files that say it (one list item each, in a fragment as in CHANGELOG.md).
+entry230() { cat -- "$@" | grep -iF 'changelog check' | grep -iF 'top of' | grep -iwF 'long'; }
+files=("$ROOT/CHANGELOG.md")
+for f in "$ROOT"/changelog.d/*.md; do [ ! -f "$f" ] || [ "$(basename -- "$f")" = README.md ] || files+=("$f"); done
+entry=$(entry230 "${files[@]}")
+p=""
+[ -n "$entry" ] ||
+  p="no release section of CHANGELOG.md nor fragment of changelog.d/ says that changelog checks no longer fail when their text sits near the top of a long changelog"
+expect "#230 TC-008 CHANGELOG.md or a changelog.d/ fragment says changelog checks no longer fail when their text sits near the top of a long changelog" "$p"
+
+F230=$ROOT/changelog.d/230.md
+p=""
+if [ -f "$F230" ]; then
+  first=""
+  IFS= read -r first <"$F230" || true
+  [ "$first" = 'Step: patch' ] || p+="changelog.d/230.md starts with '$first', not 'Step: patch'"$'\n'
+  msg=$(bash "$ROOT/tools/release.sh" check "$F230" 2>&1) || p+="tools/release.sh check refuses changelog.d/230.md: $msg"$'\n'
+  awk '/^### Changes$/ {on = 1; next} /^### / {on = 0} on && /^- /' "$F230" | grep -iF 'changelog check' >/dev/null ||
+    p+="the Changes section of changelog.d/230.md has no item about changelog checks"$'\n'
+  [ -z "$(entry230 "$ROOT/CHANGELOG.md")" ] ||
+    p+="CHANGELOG.md already holds the entry while changelog.d/230.md is pending"$'\n'
+else
+  [ -n "$entry" ] || p+="changelog.d/230.md does not exist and CHANGELOG.md holds no release of its entry"$'\n'
+fi
+others=$(compgen -G "$ROOT/changelog.d/230?*.md" || true)
+[ -z "$others" ] || p+="a second fragment of #230 exists: $others"$'\n'
+expect "#230 TC-008 changelog.d/230.md, while pending, is the one patch fragment of #230 that tools/release.sh check accepts" "$p"
 
 printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
 [ "$FAILS" -eq 0 ]

@@ -1,6 +1,6 @@
-# UC-CLCHECK-003: A Node check that reads the topmost section over two statements is refused
+# UC-CLCHECK-005: A Node check that reads the topmost section over two statements is refused
 
-**Covers:** FR-CLCHECK-009, FR-CLCHECK-010, FR-CLCHECK-005, FR-CLCHECK-007
+**Covers:** FR-CLCHECK-013, FR-CLCHECK-014, FR-CLCHECK-005, FR-CLCHECK-007
 
 ## Actor
 

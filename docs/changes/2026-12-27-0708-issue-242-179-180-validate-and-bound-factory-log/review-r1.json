@@ -1,0 +1,26 @@
+[
+  {
+    "file": "tests/retry-attempts.test.sh",
+    "line": 4,
+    "category": "nit",
+    "body": "The header comment runs past the 120-column wrap the neighbouring comments keep (the sleep-stub sentence was appended to the line instead of wrapped). Re-wrap it.",
+    "axis": "standards",
+    "id": "R1-01"
+  },
+  {
+    "file": "tests/retry-attempts.test.sh",
+    "line": 144,
+    "category": "simplify",
+    "body": "TC-128 (defaults: 4 calls, pauses 10 20 40) repeats TC-114 (same setup, same assertions) a few lines above. Merge the two or drop one.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "tests/retry-attempts.test.sh",
+    "line": 79,
+    "category": "readability",
+    "body": "The loop variable `case` has the name of a bash keyword (`for case in ...`, also in the TC-110 loop). Rename it, e.g. `row`, so the code reads without surprise.",
+    "axis": "standards",
+    "id": "R1-03"
+  }
+]

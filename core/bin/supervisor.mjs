@@ -23,13 +23,20 @@
 // for the owner frees its place. The owner sets the priority of a request with one label, priority:must, :should,
 // :could or :wont; use cases of a request without a launchable priority are not launched. The queue goes by the
 // request's priority, then the request's sub-issue order, then a Claude agent that orders the candidates (bugs that
-// block, dependencies, size, age). One request at a time: use cases of another request wait until the request in
-// focus has no issue left in the factory (FACTORY_QUEUE_BY_REQUEST=off: no). The factory's own work belongs to an AI
+// block, dependencies, size, age). One request at a time: use cases of another request wait while the request in
+// focus has an issue in the factory (FACTORY_QUEUE_BY_REQUEST=off: no). When every open issue of the request in focus
+// waits for a person and it has no ready use case, the focus passes to the next request; it comes back once the
+// request has work again and ranks first. The factory's own work belongs to an AI
 // request (type:ai-request), a request with the priority the factory gave it at creation, which the owner may change:
 // a base bug goes ahead of everything, and at the same priority owner requests go before AI requests.
 // Before it relaunches anything, a probe agent checks that the runner can run agents with Bash. When it
 // cannot, one factory-infra issue says so and nothing is relaunched; the issue is closed once the probe
 // passes. The supervisor itself never edits code: it comments, dispatches, labels, and opens or closes the infra issue.
+//
+// It closes finished requests (docs/specifications/request-closing): an open request whose descendants (sub-issues at
+// any depth) are all closed is closed once the merge commits of their pull requests are all in one published release
+// (by git ancestry in the checkout), with a `Released in vX.Y.Z` comment and the milestone of that version; with no
+// release at all it closes with a comment that says so. Its summary lists the requests closed and those waiting.
 //
 // A relaunch is a comment by the owner's token without the <!-- agent-factory --> marker, so the factory workflow
 // starts on it as on an owner comment; the factory does not pass it to the agents (lib.sh).
@@ -59,7 +66,7 @@ const SUPERVISOR_RE = /<!-- factory-supervisor (\{.*?\}) -->/;
 const RETRIED = new Set(['error', 'crash', 'merge-failed', 'not-started']);
 // Stops repaired at once: relaunching them unchanged would stop again the same way.
 export const REPAIRED = new Set(['gate', 'blocked-env']);
-// Open issues with one of these labels, or with a factory:* label (it has been in the factory), are not launched.
+// Open issues with one of these labels, or with a stage label (it has been in the factory) or factory:tickets (it is split), are not launched.
 // type:request is the owner's request, a parent: the factory develops its use cases (its sub-issues), not it.
 export const REQUEST_LABEL = 'type:request';
 // type:ai-request is a request the factory opened for its own work (a base bug, a follow-up of no open request): the
@@ -188,7 +195,7 @@ export function decide(s) {
     return relaunch(reason, progress, false, 'the usage limit has reset');
   }
   if (reason === 'base-bug' || reason === 'waiting-issue') {
-    if (s.blockers?.[m.waiting_on] !== 'CLOSED') return none(`waiting for #${m.waiting_on}`, true);
+    if (s.blockers?.[m.waiting_on] !== 'CLOSED') return none(`waiting for #${m.waiting_on}`, true, { waitingOn: Number(m.waiting_on) });
     return counted(since, `#${m.waiting_on} is closed`);
   }
   if (REPAIRED.has(reason)) return repair(`stopped with ${reason}`);
@@ -308,8 +315,8 @@ export function freeSlots(decisions, maxActive) {
 }
 
 /**
- * Open issues the supervisor may launch: by a trusted author, never in the factory (no `factory:*` label: that prefix
- * is the factory's), not excluded by a label, and carrying the required label when there is one.
+ * Open issues the supervisor may launch: by a trusted author, never in the factory (no stage label; the owner's
+ * factory:small does not count, factory:tickets waits to be split), not excluded by a label, and carrying the required label when there is one.
  * Returns { candidates, skipped: [{number, why}] }; issues by untrusted authors, issues in the factory, requests and
  * the other excluding labels are not even listed; an issue set aside with factory-hold is.
  */
@@ -318,7 +325,7 @@ export function launchCandidates(issues, trusted, rules = queueRules()) {
   const skipped = [];
   for (const i of issues) {
     if (!trusted.includes(i.author)) continue;
-    if (i.labels.some((l) => (EXCLUDED_LABELS.includes(l) && l !== HOLD_LABEL) || l.startsWith('factory:'))) continue;
+    if (i.labels.some((l) => (EXCLUDED_LABELS.includes(l) && l !== HOLD_LABEL) || isStageLabel(l) || l === TICKETS_LABEL)) continue;
     if (i.labels.includes(HOLD_LABEL)) { skipped.push({ number: i.number, why: WHY.hold }); continue; }
     const skip = i.labels.find((l) => rules.skip.includes(l));
     if (skip) { skipped.push({ number: i.number, why: `label ${skip}` }); continue; }
@@ -410,9 +417,10 @@ export function gateByPriority(candidates, requestOf, requestLabels) {
 /**
  * The candidates of a pass: gated by priority, then by their blockers, then (byRequest) by the request in focus. Each
  * step takes only the survivors of the one before, so an issue gets one reason, a priority reason first.
- * Returns { candidates, left: [{number, why}], notes, ranks, focus }.
+ * waits: the issues in the factory that wait for a person (waitsForPerson).
+ * Returns { candidates, left: [{number, why}], notes, ranks, focus, kinds, waitingRequests }.
  */
-export function planQueue({ candidates, requestOf, requestLabels, inFactory, blockers, byRequest }) {
+export function planQueue({ candidates, requestOf, requestLabels, inFactory, blockers, byRequest, waits = new Set() }) {
   const gate = gateByPriority(candidates, requestOf, requestLabels);
   const deps = unblocked(gate.candidates, blockers);
   const isAi = (r) => r != null && requestLabels(r).includes(AI_REQUEST_LABEL);
@@ -422,14 +430,16 @@ export function planQueue({ candidates, requestOf, requestLabels, inFactory, blo
   let ready = deps.ready;
   let held = [];
   let focus = null;
+  let waitingRequests = [];
   if (byRequest) {
     const rankOfRequest = (r) => priorityOf(requestLabels(r)).rank;
-    ({ ready, held, focus } = requestFocus(ready, inFactory, requestOf, rankOfRequest, isAi, isBaseBug));
+    ({ focus, waitingRequests } = chooseFocus(ready, inFactory, requestOf, rankOfRequest, isAi, isBaseBug, waits));
+    ({ ready, held } = holdOthers(ready, focus, requestOf, isBaseBug));
   }
   const kinds = new Map(ready.map((i) => [i.number,
     isBaseBug(i.number) ? 'base-bug' : isAi(requestOf(i.number)) ? 'ai-request' : 'owner']));
   const left = [...gate.excluded, ...deps.blocked, ...held].sort((a, b) => a.number - b.number);
-  return { candidates: ready, left, notes: gate.notes, ranks: gate.ranks, focus, kinds };
+  return { candidates: ready, left, notes: gate.notes, ranks: gate.ranks, focus, kinds, waitingRequests };
 }
 
 /**
@@ -489,16 +499,39 @@ export function aiRequestLines(open) {
  * candidates that belong to no request (loose issues) and base bugs (isBaseBug(number)) are never held, and a base bug
  * never puts its AI request in focus. requestOf(number) gives the request an issue belongs to (its parent, or its
  * parent's parent for a technical task), or null; rankOfRequest(r) its rank (0 must, 1 should, 2 could) or null.
- * inFactory: numbers of the open issues in the factory. Returns { ready, held: [{number, why}], focus }.
+ * inFactory: numbers of the open issues in the factory; waits: those of them that wait for a person (waitsForPerson).
+ * A request that waits for people (every one of its issues in the factory waits for a person, and no candidate) does
+ * not hold the focus: the focus passes to the next request, and comes back once it has work again. Nothing is
+ * remembered between passes. Returns { ready, held: [{number, why}], focus }.
  */
-export function requestFocus(candidates, inFactory, requestOf, rankOfRequest, isAi = () => false, isBaseBug = () => false) {
+export function requestFocus(candidates, inFactory, requestOf, rankOfRequest, isAi = () => false, isBaseBug = () => false,
+  waits = new Set()) {
+  const { focus } = chooseFocus(candidates, inFactory, requestOf, rankOfRequest, isAi, isBaseBug, waits);
+  return { ...holdOthers(candidates, focus, requestOf, isBaseBug), focus };
+}
+
+/**
+ * The request in focus (requestFocus) and the requests that wait for people: [{ request, issues }], by request number,
+ * each with its open issues in the factory, highest number first.
+ */
+function chooseFocus(candidates, inFactory, requestOf, rankOfRequest, isAi, isBaseBug, waits) {
   const ranked = (ns) => ns.filter((n) => !isBaseBug(n)).map(requestOf).filter((r) => r != null && rankOfRequest(r) != null);
   const key = (r) => [rankOfRequest(r), isAi(r) ? 1 : 0, r];
   const before = (a, b) => { const [x, y] = [key(a), key(b)]; return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; };
   const first = (rs) => rs.reduce((best, r) => (best == null || before(r, best) < 0 ? r : best), null);
-  const started = ranked(inFactory);
-  const waiting = ranked(candidates.map((i) => i.number));
-  const focus = started.length ? first(started) : first(waiting);
+  const withCandidate = new Set(ranked(candidates.map((i) => i.number)));
+  const inFactoryRequests = new Set(ranked(inFactory));
+  const goesOn = new Set(ranked(inFactory.filter((n) => !waits.has(n))));
+  const started = [...inFactoryRequests].filter((r) => goesOn.has(r) || withCandidate.has(r));
+  const focus = started.length ? first(started) : first([...withCandidate]);
+  const waitingRequests = [...inFactoryRequests].filter((r) => !started.includes(r)).sort((a, b) => a - b)
+    .map((request) => ({ request,
+      issues: [...new Set(inFactory.filter((n) => !isBaseBug(n) && requestOf(n) === request))].sort((a, b) => b - a) }));
+  return { focus, waitingRequests };
+}
+
+/** Candidates of the request in focus, of no request and base bugs are ready; the others are held. */
+function holdOthers(candidates, focus, requestOf, isBaseBug) {
   const ready = [];
   const held = [];
   for (const i of candidates) {
@@ -506,7 +539,31 @@ export function requestFocus(candidates, inFactory, requestOf, rankOfRequest, is
     if (r == null || r === focus || isBaseBug(i.number)) ready.push(i);
     else held.push({ number: i.number, why: `request #${focus} comes first (this is #${r}'s)` });
   }
-  return { ready, held, focus };
+  return { ready, held };
+}
+
+/**
+ * The issues in the factory that wait for a person, as a Set of numbers. decisions: [{ issue, busy, waitingOn? }] of
+ * the pass. An issue waits for a person when the factory does not go on with it without the owner (busy false); one
+ * waiting for another issue (waitingOn) waits for a person exactly when that issue, in the factory, does. A waited-for
+ * issue not in the factory, a cycle or a self-reference goes on: its request keeps the focus.
+ */
+export function waitsForPerson(decisions) {
+  const byIssue = new Map(decisions.map((d) => [d.issue, d]));
+  const waits = (d, seen) => {
+    if (d.waitingOn == null) return !d.busy;
+    if (seen.has(d.issue)) return false;
+    seen.add(d.issue);
+    const next = byIssue.get(d.waitingOn);
+    return next != null && waits(next, seen);
+  };
+  return new Set(decisions.filter((d) => waits(d, new Set())).map((d) => d.issue));
+}
+
+/** The summary lines of the requests that wait for people: `request #A waits for the owner (#X, #Y); next: request #B|none`. */
+export function waitLines(waitingRequests, focus) {
+  const next = focus == null ? 'none' : `request #${focus}`;
+  return waitingRequests.map((w) => `request #${w.request} waits for the owner (${w.issues.map((n) => `#${n}`).join(', ')}); next: ${next}`);
 }
 
 const BODY_CHARS = 2000;
@@ -553,6 +610,87 @@ export function parseRanking(stdout) {
   }
 }
 
+// ---- closing finished requests (#182, docs/specifications/request-closing) ----
+// A finished request (every descendant closed) is closed once all its work is in a published release, with a closing
+// comment and the milestone of that version. The closing comment carries the marker that later passes read.
+const CLOSED_RE = /<!-- factory-closed (\{.*?\}) -->/;
+
+/** descendants: [{ number, title, state: 'OPEN'|'CLOSED' }]. True when not empty and every one is closed (any reason). */
+export function descendantsDone(descendants) {
+  return descendants.length > 0 && descendants.every((d) => d.state === 'CLOSED');
+}
+
+/**
+ * prs: merge commit SHAs of the descendants' merged pull requests; releases: [{ tag, publishedAt }] published;
+ * contains(tag, sha): boolean. Returns { tag } (earliest by publishedAt containing every SHA), { tag: null, waiting: true }
+ * or { tag: null } (no release).
+ */
+export function releaseOf(prs, releases, contains) {
+  if (prs.length === 0 || releases.length === 0) return { tag: null };
+  const byTime = [...releases].sort((a, b) => Date.parse(a.publishedAt) - Date.parse(b.publishedAt) || a.tag.localeCompare(b.tag));
+  const found = byTime.find((r) => prs.every((sha) => contains(r.tag, sha)));
+  return found ? { tag: found.tag } : { tag: null, waiting: true };
+}
+
+/** The body of the closing comment; descendants: [{ number, title, prs: [pull request numbers] }]; version null: no release. */
+export function closingComment(version, descendants) {
+  const sorted = [...descendants].sort((a, b) => a.number - b.number);
+  const lines = sorted.map((d) => `- #${d.number} ${d.title}: ${d.prs?.length ? d.prs.map((p) => `#${p}`).join(', ') : 'closed without a pull request'}`);
+  const meta = { version, descendants: sorted.map((d) => d.number) };
+  return `${version ? `Released in ${version}` : 'Closed: no release names this request.'}\n\n${lines.join('\n')}${runLink()}\n\n` +
+    `<!-- factory-closed ${JSON.stringify(meta)} -->\n${FACTORY_MARKER}\n`;
+}
+
+/** The markers { version, descendants, at } of the closing comments of trusted authors, oldest first. */
+function closingMarkers(comments, trusted) {
+  return comments.filter((c) => trusted.includes(c.author))
+    .map((c) => ({ m: marker(c.body ?? '', CLOSED_RE), at: Date.parse(c.createdAt) }))
+    .filter((x) => x.m && Array.isArray(x.m.descendants))
+    .map((x) => ({ version: x.m.version ?? null, descendants: x.m.descendants, at: x.at }))
+    .sort((a, b) => a.at - b.at);
+}
+
+/** The marker { version, descendants, at } of the latest closing comment of a trusted author, or null. */
+export function closingMarker(comments, trusted) {
+  return closingMarkers(comments, trusted).at(-1) ?? null;
+}
+
+/** True when the marker lists every descendant. */
+export function covers(m, descendants) {
+  return Boolean(m) && descendants.every((d) => m.descendants.includes(d.number));
+}
+
+/**
+ * The decision for one finished request: { action: 'wait'|'skip'|'close', version, comment: boolean }.
+ * closedAfter: the request was closed after its latest closing comment (so an open request with that comment was
+ * reopened by the owner, not left open by an interrupted closing).
+ */
+export function closePlan(request, descendants, comments, release, trusted, closedAfter) {
+  const version = release.tag ?? null;
+  // A request the owner reopened stays open, without a waiting line, until it has a new descendant.
+  if (closedAfter && covers(closingMarker(comments, trusted), descendants)) return { action: 'skip', version, comment: false };
+  if (release.waiting) return { action: 'wait', version, comment: false };
+  // Never two closing comments naming the same version (or two saying no release names it).
+  return { action: 'close', version, comment: !closingMarkers(comments, trusted).some((m) => m.version === version) };
+}
+
+/**
+ * The summary lines of the requests' closing, by request number. results: [{ number, action: 'close'|'wait'|
+ * 'unreadable'|'failed', version, reason }]; other actions give no line.
+ */
+export function closeLines(results) {
+  const line = (r) => {
+    switch (r.action) {
+      case 'close': return `#${r.number} closed, ${r.version ? `released in ${r.version}` : 'no release'}`;
+      case 'wait': return `#${r.number} finished, waiting for a release`;
+      case 'unreadable': return `#${r.number} not checked, ${r.reason}`;
+      case 'failed': return `#${r.number} not closed, ${r.reason}`;
+      default: return null;
+    }
+  };
+  return [...results].sort((a, b) => a.number - b.number).map(line).filter(Boolean);
+}
+
 // ---- side effects ----
 
 function gh(args, input) {
@@ -584,20 +722,41 @@ function factoryRuns(repo) {
   return { byIssue, since };
 }
 
-// The runs decide() needs: those not finished and the latest one that ran its job. A run cancelled while
-// queued (its concurrency group moved on) never ran it. A cancelled run that ran its job gets how long the job ran and
-// the job time limit (timeLimit(), called only then), so that decide() tells a run cut by its time limit from one
+/**
+ * Whether a run's jobs ran a step: true when one ran a step, false when there is no job or every job has an empty
+ * steps list (cancelled while it waited in its concurrency group), undefined when the steps cannot be read.
+ */
+function ranSteps(jobs) {
+  if (!Array.isArray(jobs)) return undefined;
+  if (jobs.some((j) => Array.isArray(j?.steps) && j.steps.length > 0)) return true;
+  return jobs.every((j) => Array.isArray(j?.steps)) ? false : undefined;
+}
+
+/** The jobs of a run, or undefined when the request fails or the answer has no jobs list. */
+function runJobs(repo, id) {
+  try {
+    const { jobs } = ghJson(['run', 'view', String(id), '-R', repo, '--json', 'jobs']);
+    return Array.isArray(jobs) ? jobs : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+// The runs decide() needs: every run not finished, whatever runs came after it, and the latest completed run that
+// ran. A cancelled run ran only when its job ran a step: one cancelled while it waited in the concurrency group never
+// ran and is skipped; one whose steps cannot be read counts as run. A cancelled run that ran gets how long its job ran
+// and the job time limit (timeLimit(), called only then), so that decide() tells a run cut by its time limit from one
 // cancelled by hand.
 function relevantRuns(repo, runs, timeLimit) {
-  const out = [];
-  for (const r of [...runs].sort((a, b) => b.createdAt.localeCompare(a.createdAt))) {
-    if (r.status !== 'completed') { out.push(r); continue; }
+  const newestFirst = [...runs].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const out = newestFirst.filter((r) => r.status !== 'completed');
+  for (const r of newestFirst) {
+    if (r.status !== 'completed') continue;
     if (r.conclusion !== 'cancelled') { out.push(r); break; }
-    const { jobs } = ghJson(['run', 'view', String(r.databaseId), '-R', repo, '--json', 'jobs']);
-    if (jobs.length > 0) {
-      out.push({ ...r, jobMinutes: jobMinutes(jobs), jobLimitMinutes: timeLimit() ?? undefined });
-      break;
-    }
+    const jobs = runJobs(repo, r.databaseId);
+    if (ranSteps(jobs) === false) continue;
+    out.push({ ...r, jobMinutes: jobMinutes(jobs), jobLimitMinutes: timeLimit() ?? undefined });
+    break;
   }
   return out;
 }
@@ -686,9 +845,9 @@ function giveUp(repo, issue, d) {
   gh(['issue', 'comment', String(issue), '-R', repo, '--body-file', '-'],
     `${FACTORY_MARKER}\n<!-- factory-supervisor ${JSON.stringify(meta)} -->\n` +
     `The supervisor stops retrying: ${d.why}. Look at the last stop above and answer in a comment to resume the factory.${runLink()}\n`);
-  // One factory:* label at a time, as set_stage_label in lib.sh does.
+  // One stage label at a time, as set_stage_label in lib.sh does; the owner's factory:small stays.
   gh(['label', 'create', 'factory:needs-human', '--color', 'BFD4F2', '--force', '-R', repo]);
-  const old = d.labels.filter((l) => l.startsWith('factory:') && l !== 'factory:needs-human');
+  const old = d.labels.filter((l) => isStageLabel(l) && l !== 'factory:needs-human');
   gh(['issue', 'edit', String(issue), '-R', repo, '--add-label', 'factory:needs-human', ...old.flatMap((l) => ['--remove-label', l])]);
 }
 
@@ -798,6 +957,132 @@ export function subIssueOrder(repo, request) {
   } catch { return new Map(); }
 }
 
+// ---- closing finished requests: reads and writes ----
+
+// Every item of a paginated REST list (100 per page).
+function allPages(path) {
+  const all = [];
+  const sep = path.includes('?') ? '&' : '?';
+  for (let page = 1; ; page++) {
+    const batch = ghJson(['api', `${path}${sep}per_page=100&page=${page}`]);
+    all.push(...batch);
+    if (batch.length < 100) return all;
+  }
+}
+
+// Every sub-issue of the request, and theirs, at any depth; closed ones are walked too (a closed use case may have an
+// open task).
+function descendantsOf(repo, request) {
+  const seen = new Set([request]);
+  const out = [];
+  const walk = (n) => {
+    for (const s of allPages(`repos/${repo}/issues/${n}/sub_issues`)) {
+      if (seen.has(s.number)) continue;
+      seen.add(s.number);
+      out.push({ number: s.number, title: s.title, state: String(s.state).toUpperCase() });
+      walk(s.number);
+    }
+  };
+  walk(request);
+  return out;
+}
+
+const PRS_QUERY = 'query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { issue(number: $number) { ' +
+  'closedByPullRequestsReferences(includeClosedPrs: true, first: 50) { nodes { number merged mergeCommit { oid } } } } } }';
+
+// The merged pull requests linked as closing the issue: [{ number, oid }].
+function pullRequestsOf(repo, number) {
+  const [owner, name] = repo.split('/');
+  const res = ghJson(['api', 'graphql', '-f', `query=${PRS_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `number=${number}`]);
+  const nodes = res?.data?.repository?.issue?.closedByPullRequestsReferences?.nodes;
+  if (!Array.isArray(nodes)) throw new Error(`no pull requests of #${number} in the answer`);
+  return nodes.filter((p) => p.merged).map((p) => {
+    if (!p.mergeCommit?.oid) throw new Error(`pull request #${p.number} has no merge commit`);
+    return { number: p.number, oid: p.mergeCommit.oid };
+  });
+}
+
+// The published releases (not drafts; a prerelease counts): [{ tag, publishedAt }].
+function publishedReleases(repo) {
+  return allPages(`repos/${repo}/releases`).filter((r) => !r.draft).map((r) => ({ tag: r.tag_name, publishedAt: r.published_at }));
+}
+
+// Whether the tag contains the commit, by git ancestry in the checkout; throws when git cannot tell.
+function tagContains(tag, sha) {
+  const r = spawnSync('git', ['merge-base', '--is-ancestor', sha, `refs/tags/${tag}`], { stdio: 'ignore' });
+  if (r.status === 0) return true;
+  if (r.status === 1) return false;
+  throw new Error(`git cannot tell whether ${tag} contains ${sha}`);
+}
+
+// Whether the issue was closed at or after the time `at` (ms). GitHub times go down to the second, so the close that
+// follows the closing comment can share its second; a close before the comment cannot, the comment needs an open issue.
+function closedAfter(repo, number, at) {
+  return allPages(`repos/${repo}/issues/${number}/events`).some((e) => e.event === 'closed' && Date.parse(e.created_at) >= at);
+}
+
+function ensureMilestone(repo, title) {
+  const found = allPages(`repos/${repo}/milestones?state=all`).find((m) => m.title === title);
+  return found ? found.number : ghJson(['api', `repos/${repo}/milestones`, '-f', `title=${title}`]).number;
+}
+
+const firstLine = (e) => String(e?.message ?? e).trim().split('\n')[0];
+
+/**
+ * Checks every open request (type:request or type:ai-request, held or not) and closes the finished ones whose work is
+ * released: comment, milestone, close, in that order (a later pass completes an interrupted closing). Writes nothing
+ * under dryRun. A failure stops only the request it concerns. Returns the summary lines.
+ */
+function closeFinishedRequests(repo, open, trusted, dryRun) {
+  let releases;
+  const releasesOnce = () => {
+    if (releases === undefined) {
+      try { releases = { list: publishedReleases(repo) }; } catch (e) { releases = { error: e }; }
+    }
+    if (releases.error) throw releases.error;
+    return releases.list;
+  };
+  const results = [];
+  const requests = open.filter((i) => i.labels.includes(REQUEST_LABEL) || i.labels.includes(AI_REQUEST_LABEL));
+  for (const { number } of requests) {
+    let plan;
+    let listed;
+    try {
+      const descendants = descendantsOf(repo, number);
+      if (!descendantsDone(descendants)) continue;
+      listed = descendants.map((d) => ({ ...d, pulls: pullRequestsOf(repo, d.number) }));
+      const shas = listed.flatMap((d) => d.pulls.map((p) => p.oid));
+      const release = releaseOf(shas, shas.length ? releasesOnce() : [], tagContains);
+      const all = comments(repo, number);
+      const latest = closingMarker(all, trusted);
+      const after = covers(latest, descendants) ? closedAfter(repo, number, latest.at) : false;
+      plan = closePlan({ number }, descendants, all, release, trusted, after);
+    } catch (e) {
+      results.push({ number, action: 'unreadable', reason: firstLine(e) });
+      continue;
+    }
+    if (plan.action === 'skip') continue;
+    if (plan.action === 'close' && !dryRun) {
+      try {
+        if (plan.comment) {
+          gh(['issue', 'comment', String(number), '-R', repo, '--body-file', '-'],
+            closingComment(plan.version, listed.map((d) => ({ number: d.number, title: d.title, prs: d.pulls.map((p) => p.number) }))));
+        }
+        if (plan.version) {
+          const m = ensureMilestone(repo, plan.version);
+          gh(['api', `repos/${repo}/issues/${number}`, '-X', 'PATCH', '-F', `milestone=${m}`]);
+        }
+        gh(['issue', 'close', String(number), '-R', repo]);
+      } catch (e) {
+        results.push({ number, action: 'failed', reason: firstLine(e) });
+        continue;
+      }
+    }
+    results.push({ number, action: plan.action, version: plan.version });
+  }
+  return closeLines(results);
+}
+
 function maxActive() {
   const n = Number(process.env.FACTORY_MAX_ACTIVE || DEFAULTS.maxActive);
   return Number.isInteger(n) && n >= 0 ? n : DEFAULTS.maxActive;
@@ -831,16 +1116,22 @@ function main() {
   const issues = inFactoryIssues(open);
   const timeLimit = jobTimeLimit(repo);
 
+  // An issue whose state cannot be read goes on without the owner: it keeps its place and its request's focus.
   let decisions = issues.map(({ number, labels }) => {
-    const all = comments(repo, number);
-    const lastStop = all.map((c) => classify(c, trusted)).filter((e) => e.kind === 'stop').sort((a, b) => a.at - b.at).at(-1);
-    const blockers = {};
-    const waitingOn = lastStop?.marker.waiting_on;
-    if (waitingOn) blockers[waitingOn] = ghJson(['issue', 'view', String(waitingOn), '-R', repo, '--json', 'state']).state;
-    const runs = relevantRuns(repo, byIssue.get(number) ?? [], timeLimit);
-    return { issue: number, labels, ...decide({ now, labels, comments: all, runs, runsSince: since, trusted, blockers }) };
+    try {
+      const all = comments(repo, number);
+      const lastStop = all.map((c) => classify(c, trusted)).filter((e) => e.kind === 'stop').sort((a, b) => a.at - b.at).at(-1);
+      const blockers = {};
+      const waitingOn = lastStop?.marker.waiting_on;
+      if (waitingOn) blockers[waitingOn] = ghJson(['issue', 'view', String(waitingOn), '-R', repo, '--json', 'state']).state;
+      const runs = relevantRuns(repo, byIssue.get(number) ?? [], timeLimit);
+      return { issue: number, labels, ...decide({ now, labels, comments: all, runs, runsSince: since, trusted, blockers }) };
+    } catch (e) {
+      return { issue: number, labels, action: 'none', busy: true, why: `state unreadable: ${firstLine(e)}` };
+    }
   });
   decisions = applyGlobalLimit(decisions, now);
+  const waits = waitsForPerson(decisions);
 
   // A launched issue has no stage label until its run starts: its run keeps it from being launched again, and it
   // holds a place in development like the issues in the factory.
@@ -859,13 +1150,15 @@ function main() {
   let ranks = new Map();
   let kinds = new Map();
   let aiLines = [];
+  let focusLines = [];
   const requestOrder = new Map();
   if (free > 0) {
     aiLines = aiRequestLines(open);
     const requestOf = requestLookup(repo, open);
     const inFactory = issues.map((i) => i.number);
     const plan = planQueue({ candidates: fresh.candidates, requestOf, requestLabels: requestOf.labels, inFactory,
-      blockers: blockersOf(repo, open), byRequest: (process.env.FACTORY_QUEUE_BY_REQUEST ?? '').trim() !== 'off' });
+      blockers: blockersOf(repo, open), byRequest: (process.env.FACTORY_QUEUE_BY_REQUEST ?? '').trim() !== 'off', waits });
+    focusLines = waitLines(plan.waitingRequests, plan.focus);
     candidates = plan.candidates;
     ranks = plan.ranks;
     kinds = plan.kinds;
@@ -912,11 +1205,15 @@ function main() {
   // A refused dispatch is reported and the pass goes on: the issue stays a candidate for the next pass.
   for (const l of launches) if (!dryRun) l.failed = launchIssue(repo, l);
 
+  // Closing finished requests needs no free place, probe or agent: it runs on every pass.
+  let requestLines;
+  try { requestLines = closeFinishedRequests(repo, open, trusted, dryRun); } catch (e) { requestLines = [`requests: not checked, ${firstLine(e)}`]; }
+
   const lines = [`supervisor ${now}${dryRun ? ' (dry run)' : ''}, ${probeLine}`,
     ...decisions.map((d) => `#${d.issue}\t${d.action}\t${d.busy ? 'busy' : 'free'}\t${d.reason ?? ''}\t${d.why}`),
-    queueLine, ...aiLines,
+    queueLine, ...aiLines, ...focusLines,
     ...launches.map((l) => (l.failed ? `#${l.issue}\tlaunch failed\tlaunch of #${l.issue} failed: ${l.failed}` : `#${l.issue}\tlaunch\t${l.why}`)),
-    ...left.map((l) => `#${l.number}\tnot launched\t${l.why}`), ...notes.map((l) => `#${l.number}\tnote\t${l.why}`)];
+    ...left.map((l) => `#${l.number}\tnot launched\t${l.why}`), ...notes.map((l) => `#${l.number}\tnote\t${l.why}`), ...requestLines];
   console.log(lines.join('\n'));
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\`\`\`\n${lines.join('\n')}\n\`\`\`\n`);
 }
