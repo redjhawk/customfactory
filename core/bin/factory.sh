@@ -454,11 +454,12 @@ EOF
 #   anything else, environment included: a blocked-env stop, which the supervisor repairs.
 # Returns only when the stage should run again, with the feedback for its agent in BLOCKED_FEEDBACK.
 BLOCKED_FEEDBACK=""
-# restore_specifications: the specification files the agent changed or deleted since the test reference commit, put
-# back as they were there; files it added are kept. Only the owner removes or changes a requirement.
+# restore_specifications: the specification files the agent changed or deleted since the implement stage started
+# (implement_start in gates.sh), put back as they were then; files it added are kept. Only the owner removes or
+# changes a requirement.
 restore_specifications() {
   local ref f
-  ref=$(test_ref)
+  ref=$(implement_start)
   [ -n "$ref" ] || return 0
   for f in $(git diff --name-only "$ref" -- "$SPEC_DIR"); do
     ! git cat-file -e "$ref:$f" 2>/dev/null || git checkout -q "$ref" -- "$f"
@@ -759,6 +760,9 @@ stage_implement() {
   local attempt feedback="" out blocked rc returns refused
   discard_test_edits
   sync_base
+  # The specifications as the stage starts, owner's commits after the TDD red commit included: the green gate keeps
+  # their requirements (requirements_kept) and a conflict stop puts them back (restore_specifications).
+  IMPLEMENT_START=$(git rev-parse HEAD)
   [ ! -s "$CHANGE_DIR/blocking.md" ] || feedback="Fix the blocking findings in $CHANGE_DIR/blocking.md."
   # The tests stage reset the code (new tests after a test problem or review findings): point at what was built.
   local earlier

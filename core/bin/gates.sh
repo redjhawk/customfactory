@@ -59,6 +59,12 @@ test_ref() {
     --grep="^chore(factory): merge $FACTORY_BASE_BRANCH into #$ISSUE (tests relocked)" HEAD
 }
 
+# implement_start: the commit the implement stage started from (IMPLEMENT_START, set by stage_implement in
+# factory.sh), so an owner's commit made after the TDD red commit counts; the test reference when it is not set.
+implement_start() {
+  if [ -n "${IMPLEMENT_START:-}" ]; then printf '%s\n' "$IMPLEMENT_START"; else test_ref; fi
+}
+
 # run_gate <gate>: the core gate, then the project's stricter local_<gate> when it exists.
 run_gate() {
   "$1" || return 1
@@ -193,11 +199,11 @@ requirement_entries() {
   done
 }
 
-# start_specifications: the specifications of this change when the implement stage started (test_ref): the
+# start_specifications: the specifications of this change when the implement stage started (implement_start): the
 # functional specifications it adds or modifies, and the technical specification next to each.
 start_specifications() {
   local ref base f
-  ref=$(test_ref)
+  ref=$(implement_start)
   base=$(git merge-base "origin/$FACTORY_BASE_BRANCH" "$ref")
   for f in $(git diff --name-only --diff-filter=AM "$base" "$ref" -- "$SPEC_DIR/*/functional.md"); do
     printf '%s\n' "$f"
@@ -209,7 +215,7 @@ start_specifications() {
 # is now on no requirement line of the specifications (deleted) or only on emptied ones. A requirement may move.
 requirements_kept() {
   local ref files f current id state found out="" seen=" "
-  ref=$(test_ref)
+  ref=$(implement_start)
   [ -n "$ref" ] || return 0
   files=$(start_specifications)
   [ -n "$files" ] || return 0
