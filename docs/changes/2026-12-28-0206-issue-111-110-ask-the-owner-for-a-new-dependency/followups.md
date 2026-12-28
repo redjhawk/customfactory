@@ -25,3 +25,7 @@ Non-blocking review findings. Issues were opened only for those with a named con
 ## R1-07 Silent failures in `check`.** `tests/dependency-question.test.sh:18` discards output. For
 
 **Silent failures in `check`.** `tests/dependency-question.test.sh:18` discards output. For TC-003 (line 110) and the changelog guard (line 140), report the reason through `expect` or print the command's output on failure.
+
+## R2-01 Optional simplification: in `evals/scenarios/techspec-asks-for-dependency/scenario.sh` che
+
+Optional simplification: in `evals/scenarios/techspec-asks-for-dependency/scenario.sh` check() (lines 19-20), and in the declined-alternative scenario, call `all_technical` once (`all=$(all_technical)`) and reuse the result in both `lacks` checks.

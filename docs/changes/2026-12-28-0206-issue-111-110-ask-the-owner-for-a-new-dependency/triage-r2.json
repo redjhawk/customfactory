@@ -1,0 +1,9 @@
+[
+  {
+    "id": "R2-01",
+    "blocking": false,
+    "reason": "Confirmed: scenario.sh lines 19-20 call all_technical twice, and each call rewrites the same file from the same inputs, so the result is identical. Correctness is not affected; this is only style.",
+    "followup": "note",
+    "todo": "Optional simplification: in `evals/scenarios/techspec-asks-for-dependency/scenario.sh` check() (lines 19-20), and in the declined-alternative scenario, call `all_technical` once (`all=$(all_technical)`) and reuse the result in both `lacks` checks."
+  }
+]
