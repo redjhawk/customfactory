@@ -48,7 +48,7 @@ Read in full in this change, none rewritten (TC-014): `static.test.sh` (0.10.0 v
 
 ### Documentation
 
-- `changelog.d/129.md`: first line `Step: patch`, then a `### Changes` entry: changelog checks read the section of their own version, and the offline tests (`tests/changelog-guard.sh`, run by `tests/run.sh`) refuse a check that reads the topmost section, naming file and line. The entry contains the words `topmost` and `own version`. `bash tools/release.sh check changelog.d/129.md` passes.
+- `changelog.d/129.md`: first line `Step: patch`, then a `### Changes` entry: changelog checks read the section of their own version, and the offline tests (`tests/changelog-guard.sh`, run by `tests/run.sh`) refuse a check that reads the topmost section, naming file and line. The entry contains the words `topmost` and `own version`. Release v1.5.0 consumed the fragment into the `## 1.5.0` section of `CHANGELOG.md`, so the file is gone and is not recreated; `bash tools/release.sh check changelog.d/129.md` runs only while the fragment exists.
 - `CHANGELOG.md` and `core/VERSION` are unchanged by this change: the daily release turns the fragment into the changelog entry and sets the version (`docs/RELEASING.md`).
 - No other document changes. Manual follow-ups: none.
 
@@ -89,7 +89,7 @@ This specification described a release entry written by hand; the change ships t
 
 | TC (#217) | How |
 |---|---|
-| TC-001, TC-003 | read `changelog.d/129.md` and `docs/RELEASING.md`; run `bash tools/release.sh check changelog.d/129.md` |
+| TC-001, TC-003 | read `changelog.d/129.md` and `docs/RELEASING.md`; run `bash tools/release.sh check changelog.d/129.md` only while the fragment exists, else read its entry in `CHANGELOG.md` |
 | TC-002 | `git diff --name-only main...HEAD` lists neither `CHANGELOG.md` nor `core/VERSION`; skipped when `main` is unavailable |
 | TC-004, TC-005, TC-006, TC-007 | `grep`/`awk` extracts of this file (tier row, Documentation section, Files to change, TS row) and of `functional.md` |
 
@@ -100,6 +100,24 @@ This specification described a release entry written by hand; the change ships t
 Files to change for #217: this file only (plus the fragment and the test above, already covered). Tiers: bash tests and documentation only; supervisor, prompts, persistence not affected. Refactoring: none.
 
 Refactoring: none.
+
+## Documentation fix of #235 (FR-CLCHECK-013)
+
+Reason: the wording of #217 spoke of the fragment as present; the release removed it. Scope: this file (the Documentation section and the #217 table row above) and `functional.md` (FR-CLCHECK-008 and its acceptance criterion, already reworded). Test cases: `docs/changes/2026-12-27-0859-issue-235-129-217-changelog-checks-specs-say-rele/testcases.md`, all in `tests/changelog-checks.test.sh` as cases named `#235 TC-nnn …` (offline, whole-file `grep`/`awk` extracts, `CHANGELOG.md`, `changelog.d/`, one `git diff --name-only main...HEAD`). Their TC numbers are those of that file.
+
+| TC (#235) | How |
+|---|---|
+| TC-001 | extract the FR-CLCHECK-008 line and the `changelog.d/129.md` acceptance line of `functional.md`; literal phrases |
+| TC-002 | list lines naming the check or the fragment in both files; fixture copies with a pre-change line restored must fail |
+| TC-003, TC-004, TC-005, TC-006 | extracts of this file between literal headings (Documentation section, #217 table row, tier row, Files to change, TS row); `grep -c` for the version literal that must be absent |
+| TC-007, TC-008 | `CHANGELOG.md` has the `## 1.5.0` entry once and `changelog.d/` has no fragment 129; the whole #217 test file passes |
+| TC-009 | `git diff --name-only main...HEAD` lists neither `CHANGELOG.md`, `core/VERSION` nor the fragment; skipped when `main` is unavailable |
+
+| ID | Requirement | Realised by |
+|---|---|---|
+| TS-CLCHECK-010 | FR-CLCHECK-013 | one sentence in the Documentation section and a reworded #217 table row; no number of the first release in this file; `CHANGELOG.md`, `core/VERSION` and the fragment untouched |
+
+Files to change: `docs/specifications/changelog-checks/technical.md` (this file), `docs/specifications/changelog-checks/functional.md` (done by the specification stage), `tests/changelog-checks.test.sh` (the new cases; its #217 cases already take the consumed-fragment branch, so no rewrite). Tiers: bash tests and documentation only; supervisor, prompts, persistence, API not affected. Compatibility, concurrency, migrations: none; nothing hard to undo. Manual follow-ups: none. Refactoring: none.
 
 ## #230: checks that pipe the changelog into `grep -q`
 
