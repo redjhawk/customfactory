@@ -1,16 +1,16 @@
 # Test cases: changelog work in the technical specification and the fragment (#217)
 
-Scope: FR-CLCHECK-008 and FR-CLCHECK-009 (the guard and the checks of FR-CLCHECK-001 to 007 keep their cases from #129). Offline, bash; every check reads files with whole-file searches (never the topmost section of `CHANGELOG.md`, so the guard stays green). Proposed home: `tests/changelog-checks.test.sh`.
+Scope: FR-CLCHECK-008 and FR-CLCHECK-012 (the guard and the checks of FR-CLCHECK-001 to 007 keep their cases from #129). Offline, bash; every check reads files with whole-file searches (never the topmost section of `CHANGELOG.md`, so the guard stays green). Proposed home: `tests/changelog-checks.test.sh`.
 
 | TC | Covers | Level |
 |---|---|---|
 | TC-001 | FR-CLCHECK-008, UC-CLCHECK-001 | integration |
 | TC-002 | FR-CLCHECK-008, UC-CLCHECK-001 | integration |
-| TC-003 | FR-CLCHECK-008, UC-CLCHECK-003 | integration |
-| TC-004 | FR-CLCHECK-009, UC-CLCHECK-003 | integration |
-| TC-005 | FR-CLCHECK-009, UC-CLCHECK-003 | integration |
-| TC-006 | FR-CLCHECK-009, FR-CLCHECK-008, UC-CLCHECK-003 | integration |
-| TC-007 | FR-CLCHECK-009, UC-CLCHECK-003 | integration |
+| TC-003 | FR-CLCHECK-008, UC-CLCHECK-004 | integration |
+| TC-004 | FR-CLCHECK-012, UC-CLCHECK-004 | integration |
+| TC-005 | FR-CLCHECK-012, UC-CLCHECK-004 | integration |
+| TC-006 | FR-CLCHECK-012, FR-CLCHECK-008, UC-CLCHECK-004 | integration |
+| TC-007 | FR-CLCHECK-012, UC-CLCHECK-004 | integration |
 
 ## TC-001: the fragment exists, is valid and says what the change does
 - **Covers:** FR-CLCHECK-008, UC-CLCHECK-001
@@ -29,7 +29,7 @@ Scope: FR-CLCHECK-008 and FR-CLCHECK-009 (the guard and the checks of FR-CLCHECK
 - **Corner cases:** skipped with a message when `main` is unavailable (shallow clone); a whole-file search of `CHANGELOG.md` for the heading `## 1.3.2` is not used as proof, since the daily release may add it later.
 
 ## TC-003: the fragment fits the release procedure
-- **Covers:** FR-CLCHECK-008, UC-CLCHECK-003 (postconditions)
+- **Covers:** FR-CLCHECK-008, UC-CLCHECK-004 (postconditions)
 - **Level:** integration
 - **Given** `docs/RELEASING.md` and `changelog.d/129.md`
 - **When** `docs/RELEASING.md` is searched for `changelog.d` and the fragment's first line is read
@@ -37,7 +37,7 @@ Scope: FR-CLCHECK-008 and FR-CLCHECK-009 (the guard and the checks of FR-CLCHECK
 - **Corner cases:** at most one file of its name (`changelog.d/129.md` listed once, or not at all after the daily release consumed it).
 
 ## TC-004: no 1.3.2 in the technical specification
-- **Covers:** FR-CLCHECK-009, UC-CLCHECK-003 (4, 3a)
+- **Covers:** FR-CLCHECK-012, UC-CLCHECK-004 (4, 3a)
 - **Level:** integration
 - **Given** `docs/specifications/changelog-checks/technical.md`
 - **When** it is searched for the literal `1.3.2`
@@ -45,7 +45,7 @@ Scope: FR-CLCHECK-008 and FR-CLCHECK-009 (the guard and the checks of FR-CLCHECK
 - **Corner cases:** `## 1.3.2` and `1.3.2 entry` forms are both covered by the plain literal search.
 
 ## TC-005: the four places name the fragment
-- **Covers:** FR-CLCHECK-009, UC-CLCHECK-003 (2, 3)
+- **Covers:** FR-CLCHECK-012, UC-CLCHECK-004 (2, 3)
 - **Level:** integration
 - **Given** `technical.md`
 - **When** these are extracted: the `| Documentation |` row of the tier table; the lines under `### Documentation` up to the next heading; the rows of the `## Files to change` table; the row of the `TS-CLCHECK-` line whose requirement column contains `FR-CLCHECK-008`
@@ -53,7 +53,7 @@ Scope: FR-CLCHECK-008 and FR-CLCHECK-009 (the guard and the checks of FR-CLCHECK
 - **Corner cases:** an extract that is empty fails the case (a renamed heading is not a pass); exactly one `TS-` row realises FR-CLCHECK-008.
 
 ## TC-006: the specification does not make the change edit CHANGELOG.md or core/VERSION
-- **Covers:** FR-CLCHECK-009, FR-CLCHECK-008, UC-CLCHECK-003 (5, 6)
+- **Covers:** FR-CLCHECK-012, FR-CLCHECK-008, UC-CLCHECK-004 (5, 6)
 - **Level:** integration
 - **Given** `technical.md`
 - **When** every line that names `core/VERSION` or `CHANGELOG.md` is listed, excluding lines naming only the guard's reads (`reads CHANGELOG.md`, `names the changelog`, the guard behaviour and existing checks sections), i.e. those in the Documentation tier row, Documentation section, Files to change and FR-CLCHECK-008 row
@@ -61,7 +61,7 @@ Scope: FR-CLCHECK-008 and FR-CLCHECK-009 (the guard and the checks of FR-CLCHECK
 - **Corner cases:** the Files to change table has no row whose file column is `CHANGELOG.md` or `core/VERSION` with an edit as its change; a line saying the change leaves them unchanged passes.
 
 ## TC-007: the specification and the use case agree
-- **Covers:** FR-CLCHECK-009, UC-CLCHECK-003 (postconditions)
+- **Covers:** FR-CLCHECK-012, UC-CLCHECK-004 (postconditions)
 - **Level:** integration
 - **Given** `technical.md`, `docs/specifications/changelog-checks/functional.md` and `docs/RELEASING.md`
 - **When** each is searched for `changelog.d/129.md`

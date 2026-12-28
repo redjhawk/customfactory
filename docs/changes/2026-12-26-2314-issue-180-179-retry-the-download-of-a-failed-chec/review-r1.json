@@ -1,0 +1,34 @@
+[
+  {
+    "file": "core/bin/lib.sh",
+    "line": 453,
+    "category": "bug",
+    "body": "FR-CHECKS-015 requires 'up to at least three attempts in total', FR-CHECKS-016 requires that 'the pauses between the log fetch attempts for one check add up to at most five minutes', and decision rule 1 of the issue says 'the number of attempts and the pauses are bounded, so a run never waits more than a few minutes for one log'. `retry_attempts` takes `FACTORY_LOG_ATTEMPTS` and `FACTORY_LOG_PAUSE` from the environment as they are, and the changelog fragment tells projects they can set them. Nothing enforces those bounds. Evidence: `FACTORY_LOG_ATTEMPTS=1` (the technical specification even calls it 'the behaviour of before') makes one attempt, which breaks FR-CHECKS-015. `FACTORY_LOG_PAUSE=60` with the default 4 attempts pauses 60+120+240 = 420 s, which breaks FR-CHECKS-016. `FACTORY_LOG_ATTEMPTS=10` pauses 10*(2^9-1) = 5110 s. A non-numeric value makes `[ \"$RETRY_ATTEMPT\" -lt \"$attempts\" ]` fail, so the log is never fetched. The check is then classified unreadable with no `.err` file, and the stop comment wrongly says 'the log was empty'. The tests only cover the defaults (TC-006/008/009 unset both variables), so they cannot catch this. Suggested fix: clamp the settings in `retry_attempts`. Treat a non-integer as the default, take attempts as at least 3, and stop pausing (or cap the last pause) once the total would go over 300 s. Alternatively, drop the variables from the changelog's upgrade notes and the WORKFLOW row so they stay test-only knobs, and still guard against invalid values.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "core/bin/lib.sh",
+    "line": 454,
+    "category": "readability",
+    "body": "Smell (hidden coupling): retry_attempts communicates the attempt number to the callback through the global RETRY_ATTEMPT, and fetch_check_log (factory.sh) reads it for its log line. The contract is only in a comment. Suggested fix: pass the attempt number as an argument to the callback, or let retry_attempts do the per-attempt logging, so the callback no longer depends on a global.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "core/bin/factory.sh",
+    "line": 1190,
+    "category": "simplify",
+    "body": "Smell (duplicated knowledge / data clump): the error-file path `${file%.log}.err` is derived in fetch_check_log and again in checks_unreadable_stop, so the two must agree on a naming convention. Suggested fix: a small helper (e.g. check_err_file <log file>) used by both, or store the error file in the record.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "core/bin/factory.sh",
+    "line": 1291,
+    "category": "readability",
+    "body": "Smell (primitive obsession): checks_unreadable_stop uses `$file = -` as a sentinel for 'no fetch was attempted' next to the `.err` convention, and falls back to 'the log was empty' when the .err file is missing or blank. A missing .err could also mean a different failure, and the stop comment would then claim an empty log. Suggested fix: give the record an explicit error field, or name the sentinel.",
+    "axis": "standards",
+    "id": "R1-04"
+  }
+]

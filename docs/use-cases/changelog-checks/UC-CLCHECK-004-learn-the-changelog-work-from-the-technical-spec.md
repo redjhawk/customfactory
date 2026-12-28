@@ -1,6 +1,6 @@
-# UC-CLCHECK-003: Learn the changelog work of the change from the technical specification
+# UC-CLCHECK-004: Learn the changelog work of the change from the technical specification
 
-**Covers:** FR-CLCHECK-009, FR-CLCHECK-008
+**Covers:** FR-CLCHECK-012, FR-CLCHECK-008
 
 ## Actor
 
