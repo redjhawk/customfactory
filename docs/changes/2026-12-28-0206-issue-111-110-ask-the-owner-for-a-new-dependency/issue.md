@@ -39,3 +39,7 @@ The owner decides every new package before any test or code is written for it.
 
 ## Comments by trusted authors
 
+### redjhawk at 2026-12-28T11:12:32Z
+
+The factory is now v1.7.0, which can read the log of the failed check. Continue: the evaluations `techspec-asks-for-dependency`, `techspec-asks-for-dependency-rule` and `techspec-plans-declined-alternative` are below their bar.
+
