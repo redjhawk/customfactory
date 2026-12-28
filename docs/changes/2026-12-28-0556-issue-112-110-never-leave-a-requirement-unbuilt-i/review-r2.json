@@ -1,0 +1,10 @@
+[
+  {
+    "file": "core/bin/gates.sh",
+    "line": 65,
+    "category": "test",
+    "body": "FR-REQKEEP-017 and UC-REQKEEP-005 A1 cover a requirement 'already deleted or emptied on the branch when the implement stage started'. The round-1 fix (R1-01) records IMPLEMENT_START in stage_implement and reads it through implement_start in requirements_kept, start_specifications and restore_specifications. No test covers it: tests/ never mentions IMPLEMENT_START or implement_start, and TC-025/TC-026 still put the owner's change before the TDD red commit only. If someone puts `ref=$(test_ref)` back, or sets IMPLEMENT_START before sync_base, every test still passes. Triage R1-01 asked for such a test. Suggested fix, for the test author: add a gates test, or an e2e test through stage_implement, in which the owner empties or deletes a requirement in a commit after the TDD red commit (base branch not moved, so sync_base makes no commit). requirements_kept must pass with IMPLEMENT_START at that commit and fail with it unset. Add a matching case where restore_specifications puts back the owner's version, not the version at test_ref.",
+    "axis": "spec",
+    "id": "R2-01"
+  }
+]
