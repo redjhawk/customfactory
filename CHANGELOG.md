@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.7.0 — 2026-12-28
+
+### Upgrade notes
+
+- `FACTORY_LOG_ATTEMPTS` and `FACTORY_LOG_PAUSE` are now checked: an invalid value, including 0 or a negative number
+  of attempts, falls back to its default (4 attempts, a first pause of 10 seconds). 1 or 2 attempts stay allowed, for
+  a project that wants fewer retries. The pauses for one check never pass five minutes: the last pause is shortened to
+  what is left, one attempt follows it, then no further attempt.
+
+### Changes
+
+- The factory reads the log of a failed check again when it holds colours: recent versions of `gh` refuse to print such a log unless asked to, and the run stopped for the owner instead of going back to implementation.
+- The supervisor's queue launches issues labelled `factory:small`. It took the label for a stage label and passed over them without a word in its log.
+- An issue the supervisor gives up on keeps its `factory:small` label.
+- The factory-update workflow closes the outdated update pull requests and their notices when it opens a newer release's, unless they hold your changes.
+- The queue no longer stands still while the request in focus only waits for the owner: the supervisor launches the next request's work, and the first request takes the focus back once it has work again.
+- The supervisor's summary says why the focus moved: `request #118 waits for the owner (#196, #193, #134); next: request #122`. An issue whose state the supervisor cannot read no longer ends the pass: it keeps its place and its request's focus.
+- An environment stop whose cause also fails on the base branch opens a base bug instead of going to repair, so every issue of that component waits for one fix. A `blocked.md` with `Category: environment` (not about a download) now runs the base check, the suite on the base branch in a separate worktree: in a monorepo the suite of the change's component, or every component's when none is bound yet. Failing there, the issue stops `factory:waiting` for the open base bug or a new one, with no repair; passing, or when the check cannot run, it stops `blocked-env` for the supervisor's repair, as before. A `base-branch` report in a monorepo before the change is bound to a component now runs every component's suite, instead of failing as if the base branch were red.
+- The changelog-checks technical specification now names the `changelog.d/129.md` fragment as that change's changelog work and no longer tells readers to write a `## 1.3.2` section or raise `core/VERSION` by hand.
+- A non-integer `FACTORY_LOG_ATTEMPTS` or `FACTORY_LOG_PAUSE` no longer skips the log fetch of a failed check (which
+  reported "the log was empty"), and large values no longer make one run wait far beyond five minutes per check.
+
 ## 1.6.0 — 2026-12-27
 
 ### Upgrade notes
