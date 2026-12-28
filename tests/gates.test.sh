@@ -261,5 +261,136 @@ check "--apply retitles" grep -qF 'gh issue edit 15 --title [#10 › #11] Round 
 check "and links the follow-up" grep -qF 'issues/11/sub_issues -F sub_issue_id=9916' "$GHMIG"
 check "an unknown migration is refused" nope env PATH="$WORK/migbin:$PATH" "$ROOT/core/bin/migrate.sh" labels
 
+echo "the implement gate keeps every requirement of the change (#112)"
+# A template repository: the factory installed on main, a specification the change never touches (other), and a suite
+# that fails, with a message, while a file FAIL exists. Each case copies it and builds its own change branch.
+RT=$WORK/req-template; mkdir -p "$RT/src" "$RT/docs/specifications/other"
+git init -q --bare "$WORK/req-origin.git"
+(
+  cd "$RT"
+  G init -q -b main
+  printf -- '# Other\n\n- FR-OTHER-001: Untouched by the change.\n' >docs/specifications/other/functional.md
+  echo 'export const a = 1' >src/a.ts
+  G add -A; G commit -q -m init; G remote add origin "$WORK/req-origin.git"; G push -q origin main
+  "$ROOT/install.sh" --from "$ROOT" --target "$RT" >/dev/null
+  cat >.factory/config.sh <<'EOF'
+FACTORY_BASE_BRANCH=main
+FACTORY_CODE_PATHS=("src/**")
+project_tests() { if [ -f FAIL ]; then echo "suite: 1 test failed (src/a.test.ts)"; return 1; fi; }
+EOF
+  G add -A; G commit -q -m factory; G push -q origin main
+)
+REQ_CHANGE=docs/changes/2026-12-28-0600-issue-7-cart
+REQ_FUNCTIONAL=$'# Cart\n\n- FR-CART-001: Add an item.\n- FR-CART-002: Remove an item.\n'
+REQ_TECHNICAL=$'# Cart: technical specification\n\nFiles: src/store.ts.\n\n- TS-CART-005: Store items in memory.\n- TS-CART-006: Log with pino.\n'
+FUN=docs/specifications/cart/functional.md TECH=docs/specifications/cart/technical.md
+# req_case <name> [functional] [technical] [owner edit]: a copy of the template on ai-dev/issue-7 with the change's
+# specifications committed (functional "-": the change writes a use case and no specification), the owner's edit
+# committed when given, then the TDD red commit, i.e. the state when the implement stage starts. Prints its folder.
+req_case() {
+  local d=$WORK/req-$1
+  cp -a "$RT" "$d"
+  (
+    cd "$d"
+    G switch -q -c ai-dev/issue-7
+    if [ "${2-}" = - ]; then
+      mkdir -p docs/use-cases/cart; echo "UC-CART-001 covers FR-CART-001" >docs/use-cases/cart/UC-CART-001-add.md
+    else
+      mkdir -p docs/specifications/cart
+      printf '%s' "${2:-$REQ_FUNCTIONAL}" >"$FUN"; printf '%s' "${3:-$REQ_TECHNICAL}" >"$TECH"
+    fi
+    G add -A; G commit -q -m "docs(spec): functional specification for #7"
+    if [ -n "${4:-}" ]; then "$4"; G add -A; G commit -q -m "the owner edits the specifications of #7"; fi
+    mkdir -p "$REQ_CHANGE"; echo "Specifications only in this fixture." >"$REQ_CHANGE/no-tests.md"
+    G add -A; G commit -q -m "test: failing tests for #7 (TDD red)"
+  )
+  echo "$d"
+}
+# in_case <folder> <command>...: what the developer does in that case's working tree.
+in_case() { local d=$1; shift; (cd "$d" && "$@"); }
+drop_line() { sed -i "/$2/d" "$1"; }                  # drop_line <file> <ID>: the requirement line is deleted
+set_line() { NEW=$3 awk -v id="$2" 'index($0, id) {print ENVIRON["NEW"]; next} {print}' "$1" >"$1.new" && mv "$1.new" "$1"; } # set_line <file> <ID> <new line>
+# req_gate <folder>: the implement gate there, as the implement stage runs it (run_gate gate_green), in a fresh shell
+# under set -euo pipefail like factory.sh; prints its output, then rc=<status>.
+req_gate() {
+  (cd "$1" && env -u FACTORY_HOME bash -c 'set -euo pipefail
+    FACTORY_BIN=$PWD/.factory/core/bin; source "$FACTORY_BIN/lib.sh"; load_config; source "$FACTORY_BIN/gates.sh"
+    ISSUE=7 CHANGE_DIR=$1; rc=0; run_gate gate_green 2>&1 || rc=$?; echo "rc=$rc"' _ "$REQ_CHANGE")
+}
+req_lines() { grep '^requirement ' <<<"$1" | sort || true; }   # the gate's per-requirement lines, sorted
+failed() { ! grep -qx 'rc=0' <<<"$1"; }
+fails_with() { failed "$1" && grep -qxF -- "$2" <<<"$1"; }                    # fails_with <output> <exact line>
+fails_naming_only() { failed "$1" && [ "$(req_lines "$1")" = "$2" ]; }       # fails_naming_only <output> <sorted lines>
+passes_clean() { grep -qx 'rc=0' <<<"$1" && [ -z "$(req_lines "$1")" ]; }
+
+d=$(req_case tc014); in_case "$d" drop_line "$TECH" TS-CART-006; out=$(req_gate "$d")
+check "TC-014 a deleted requirement fails the gate though the suite passes, naming it" \
+  fails_with "$out" "requirement TS-CART-006 was deleted from docs/specifications/cart/technical.md"
+check "TC-014 and says that only the owner removes or changes a requirement" grep -qiF 'only the owner removes or changes a requirement' <<<"$out"
+
+k=0
+for v in '- TS-CART-006:' '- **TS-CART-006**:' '| TS-CART-006 | |' '# TS-CART-006' '* TS-CART-006: ``' '- TS-CART-006   '; do
+  k=$((k + 1)); d=$(req_case "tc015-$k"); in_case "$d" set_line "$TECH" TS-CART-006 "$v"; out=$(req_gate "$d")
+  check "TC-015 the line rewritten to '$v' fails the gate as emptied" \
+    fails_with "$out" "requirement TS-CART-006 was emptied in docs/specifications/cart/technical.md"
+done
+
+d=$(req_case tc016); in_case "$d" drop_line "$FUN" FR-CART-002; in_case "$d" drop_line "$TECH" TS-CART-006; out=$(req_gate "$d")
+check "TC-016 two deleted requirements give one line each, naming each one's file" fails_naming_only "$out" \
+  "requirement FR-CART-002 was deleted from docs/specifications/cart/functional.md
+requirement TS-CART-006 was deleted from docs/specifications/cart/technical.md"
+d=$(req_case tc016-mixed); in_case "$d" drop_line "$FUN" FR-CART-002; in_case "$d" set_line "$TECH" TS-CART-006 '- TS-CART-006:'; out=$(req_gate "$d")
+check "TC-016 a deleted and an emptied requirement give a was-deleted and a was-emptied line" fails_naming_only "$out" \
+  "requirement FR-CART-002 was deleted from docs/specifications/cart/functional.md
+requirement TS-CART-006 was emptied in docs/specifications/cart/technical.md"
+
+d=$(req_case tc017); in_case "$d" drop_line "$TECH" TS-CART-006; in_case "$d" touch FAIL; out=$(req_gate "$d")
+check "TC-017 with the suite failing too, the output has both the suite failure and the requirement line" bash -c '
+  ! grep -qx "rc=0" <<<"$1" && grep -qF "suite: 1 test failed" <<<"$1" &&
+  grep -qxF "requirement TS-CART-006 was deleted from docs/specifications/cart/technical.md" <<<"$1"' _ "$out"
+
+d=$(req_case tc018); in_case "$d" rm "$TECH"; out=$(req_gate "$d")
+check "TC-018 a deleted technical specification names each of its requirements as deleted from it" fails_naming_only "$out" \
+  "requirement TS-CART-005 was deleted from docs/specifications/cart/technical.md
+requirement TS-CART-006 was deleted from docs/specifications/cart/technical.md"
+
+for form in '| FR-CART-001 | Add an item. |' '* FR-CART-001: Add an item.' '- **FR-CART-001**: Add an item.' '### FR-CART-001: Add an item.'; do
+  k=$((k + 1)); d=$(req_case "tc019-$k" "$(printf '# Cart\n\n%s\n- FR-CART-002: Remove an item.\n' "$form")")
+  in_case "$d" drop_line "$FUN" FR-CART-001; out=$(req_gate "$d")
+  check "TC-019 deleting the requirement line '$form' fails the gate, naming it" \
+    fails_with "$out" "requirement FR-CART-001 was deleted from docs/specifications/cart/functional.md"
+done
+
+d=$(req_case tc022)
+in_case "$d" set_line "$TECH" TS-CART-005 '- TS-CART-005: Store items in a Map.'; in_case "$d" set_line "$TECH" 'Files:' 'Files: src/map-store.ts.'
+out=$(req_gate "$d")
+check "TC-022 a requirement whose text changed, and renamed files, pass the requirement check" passes_clean "$out"
+
+d=$(req_case tc023); in_case "$d" drop_line "$TECH" TS-CART-006
+in_case "$d" mkdir -p docs/specifications/logging; printf -- '- TS-CART-006: Log with pino.\n' >"$d/docs/specifications/logging/technical.md"
+out=$(req_gate "$d")
+check "TC-023 a requirement moved to another technical specification passes" passes_clean "$out"
+d=$(req_case tc023-line); in_case "$d" drop_line "$TECH" TS-CART-006; in_case "$d" set_line "$TECH" 'Files:' $'- TS-CART-006: Log with pino.\nFiles: src/store.ts.'
+out=$(req_gate "$d")
+check "TC-023 a requirement moved to another line of the same file passes" passes_clean "$out"
+
+d=$(req_case tc024)
+printf -- '- TS-CART-007: New.\n' >>"$d/$TECH"; printf -- '- FR-CART-003: Clear the cart.\n' >>"$d/$FUN"
+out=$(req_gate "$d")
+check "TC-024 new requirement lines pass" passes_clean "$out"
+
+owner_removes() { drop_line "$TECH" TS-CART-006; set_line "$TECH" TS-CART-005 '- TS-CART-005:'; }
+d=$(req_case tc025 "" "" owner_removes); echo 'export const cart = []' >"$d/src/cart.ts"; out=$(req_gate "$d")
+check "TC-025 requirements already deleted or emptied when the stage started are not reported" passes_clean "$out"
+d=$(req_case tc026 "" "" owner_removes); in_case "$d" drop_line "$FUN" FR-CART-001; out=$(req_gate "$d")
+check "TC-026 an earlier removal does not mask a new one: only the new one is named" fails_naming_only "$out" \
+  "requirement FR-CART-001 was deleted from docs/specifications/cart/functional.md"
+
+d=$(req_case tc027 -); echo 'export const cart = []' >"$d/src/cart.ts"; out=$(req_gate "$d")
+check "TC-027 a change without a specification passes and prints nothing about requirements" \
+  bash -c 'grep -qx "rc=0" <<<"$1" && ! grep -qi requirement <<<"$1"' _ "$out"
+d=$(req_case tc027-other); in_case "$d" drop_line docs/specifications/other/functional.md FR-OTHER-001; out=$(req_gate "$d")
+check "TC-027 a requirement of a specification the change did not touch is not checked" passes_clean "$out"
+
 printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
 [ "$FAILS" -eq 0 ]

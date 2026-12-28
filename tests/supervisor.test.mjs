@@ -448,6 +448,19 @@ test('a declined request, a missing dependency and an agent at its limit wait fo
   }
 });
 
+// #112: a conflict stop (a requirement contradicts a project rule) waits for the owner, cycle after cycle.
+const conflictCycles = (reason) => [20, 120, 600, 3000].map((minutes) =>
+  decide(snapshot({ runs: [run(minutes + 10, 'success')], comments: [stop(minutes, { reason, stage: 'implement', round: 0 })] })));
+
+test('#112 TC-010 a conflict stop is neither repaired nor relaunched over several supervisor cycles: it needs the owner', () => {
+  assert.deepEqual(conflictCycles('conflict').map((d) => [d.action, /needs the owner/.test(d.why)]),
+    [['none', true], ['none', true], ['none', true], ['none', true]]);
+});
+
+test('#112 TC-010 in the same fixture, a blocked environment is repaired', () => {
+  assert.equal(conflictCycles('blocked-env')[0].action, 'repair');
+});
+
 test('TC-012 TC-013 a usage-limit stop of the checks (a run that ended without error) is relaunched at the merge stage after the reset', () => {
   const checksLimit = (resetsAt) => snapshot({ runs: [run(30, 'success')], comments: [stop(20, { reason: 'usage-limit', stage: 'merge', round: 1, resets_at: resetsAt })] });
   assert.equal(decide(checksLimit('2026-11-22T13:10:00Z')).action, 'none', 'before the reset');

@@ -132,7 +132,12 @@ case "$prompt" in
     mkdir -p docs/use-cases/cart; echo "UC-CART-001 covers FR-CART-001" >docs/use-cases/cart/UC-CART-001-add.md
     echo "sneaky" >>docs/GLOSSARY.md ;;   # not the single writer: the factory puts it back
   *"## Test designer"*) printf '| TC-001 | FR-CART-001 | unit | Given an empty cart, When add, Then 1 item |\n' >"$change/testcases.md" ;;
-  *"## Technical specifier"*) echo "technical" >docs/specifications/cart/technical.md ;;
+  *"## Technical specifier"*)
+    # modes conflict* reqdel* (#112): a technical specification with requirement lines
+    case "$mode" in
+      conflict*|reqdel*) printf '# Cart: technical\n\n- TS-CART-005: Store items in memory.\n- TS-CART-006: Log with pino.\n' >docs/specifications/cart/technical.md ;;
+      *) echo "technical" >docs/specifications/cart/technical.md ;;
+    esac ;;
   *"## Test author"*)
     if [ "$mode" = testsfail ]; then echo '{"result":"no tests"}'; exit 0; fi
     if [ "$mode" = tests-issue ] && [ ! -e "$GHLOG.state" ]; then printf 'Category: issue\nEvery test case enrols a device with code that only #12 builds.\n' >"$change/blocked.md"; echo '{"result":"blocked"}'; exit 0; fi
@@ -141,6 +146,20 @@ case "$prompt" in
     printf '%s\n=====\n' "$prompt" >>"$GHLOG.dev"
     if [ "$mode" = download ]; then printf 'Category: environment\nLeaflet 1.9.4 cannot be downloaded: curl https://registry.npmjs.org/leaflet/-/leaflet-1.9.4.tgz was refused (no network).\n' >"$change/blocked.md"; echo '{"result":"blocked"}'; exit 0; fi
     if [ "$mode" = dependency ]; then printf 'Category: dependency\nThe cart needs a money library (decimal.js 10) for FR-CART-001.\n' >"$change/blocked.md"; echo '{"result":"blocked"}'; exit 0; fi
+    # modes of #112: a conflict report (conflict-edit also deletes TS-CART-006 first; conflict-case writes the category
+    # in other cases with a trailing space), an unknown category, and a developer who deletes TS-CART-006 on its first
+    # attempt only (reqdel-once) or on every attempt (reqdel-always)
+    case "$mode" in
+      conflict|conflict-edit|conflict-case)
+        [ "$mode" != conflict-edit ] || sed -i '/TS-CART-006/d' docs/specifications/cart/technical.md
+        category='Category: conflict'; [ "$mode" != conflict-case ] || category='category: CONFLICT '
+        printf '%s\nTS-CART-006 needs pino\nAGENTS.md: No dependencies\n' "$category" >"$change/blocked.md"; echo '{"result":"blocked"}'; exit 0 ;;
+      whatever) printf 'Category: whatever\nSomething odd happened.\n' >"$change/blocked.md"; echo '{"result":"blocked"}'; exit 0 ;;
+      reqdel-always) sed -i '/TS-CART-006/d' docs/specifications/cart/technical.md ;;
+      reqdel-once)
+        if [[ "$prompt" == *"Attempt 1 of"* ]]; then sed -i '/TS-CART-006/d' docs/specifications/cart/technical.md
+        else printf '# Cart: technical\n\n- TS-CART-005: Store items in memory.\n- TS-CART-006: Log with pino.\n' >docs/specifications/cart/technical.md; fi ;;
+    esac
     echo implemented >src/cart.txt
     if [ -f "$change/../../../.verify-scenario" ]; then mkdir -p db/migrations; echo 'ALTER TABLE cart ADD COLUMN qty int;' >db/migrations/002.sql; fi ;;
   *"## Live-system verifier"*)
@@ -499,6 +518,71 @@ check "a missing dependency stops at implement, for a human" grep -q '"reason":"
 check "with the label factory:needs-human" grep -q 'add-label factory:needs-human' "$WORK/gh-dependency.log"
 check "an environment report about a download stops for the owner as a dependency" grep -q '"reason":"dependency","stage":"implement"' "$WORK/gh-download.log"
 check "never as blocked-env, which goes to repair" bash -c "! grep -q '\"reason\":\"blocked-env\"' '$WORK/gh-download.log'"
+check "#112 TC-012 a dependency report still stops as dependency, not as conflict" \
+  bash -c "grep -q '\"reason\":\"dependency\",\"stage\":\"implement\"' '$WORK/gh-dependency.log' && ! grep -q '\"reason\":\"conflict\"' '$WORK/gh-dependency.log'"
+
+echo "a requirement that contradicts a project rule (#112)"
+# The specifications as the spec and techspec stubs write them (modes conflict*): what the branch must still hold.
+E2E_FUNCTIONAL='# Cart
+
+| FR-CART-001 | The shopper adds an item; the cart shows it. |'
+E2E_TECHNICAL='# Cart: technical
+
+- TS-CART-005: Store items in memory.
+- TS-CART-006: Log with pino.'
+declare -A RUN112=()
+for mode in conflict conflict-edit conflict-case whatever; do
+  echo "$mode" >"$GHLOG.mode"; : >"$GHLOG"
+  n=$(fresh_issue); RUN112[$mode]=$n
+  if FACTORY_LOG_DIR=$WORK/logs$n FACTORY_SECURITY=0 .factory/core/bin/factory run "$n" >"$WORK/run$n.log" 2>&1; then ok "#112 a $mode report ends the run without error"
+  else ko "#112 a $mode report ends the run without error"; tail -20 "$WORK/run$n.log"; fi
+  cp "$GHLOG" "$WORK/gh-$mode.log"
+  git reset -q --hard; git clean -fdq
+done
+rm -f "$GHLOG.mode"
+G fetch -q origin
+n=${RUN112[conflict]}
+check "TC-007 a conflict report stops at implement with the reason conflict" grep -q '"reason":"conflict","stage":"implement"' "$WORK/gh-conflict.log"
+check "TC-007 labelled factory:needs-input" grep -qE "^gh issue edit $n .*--add-label factory:needs-input" "$WORK/gh-conflict.log"
+check "TC-007 no later stage is started" bash -c "! grep -qE 'agent (review|verify|triage|merge)' '$WORK/run$n.log' && ! git log --all --grep='Refs: #$n\$' --format=%s | grep -q 'feat: implement'"
+check "TC-007 the technical specification on the branch is unchanged: TS-CART-006 still reads Log with pino." \
+  test "$(git show "origin/ai-dev/issue-$n:docs/specifications/cart/technical.md")" = "$E2E_TECHNICAL"
+check "TC-007 the functional specification on the branch is unchanged" \
+  test "$(git show "origin/ai-dev/issue-$n:docs/specifications/cart/functional.md")" = "$E2E_FUNCTIONAL"
+n=${RUN112[conflict-edit]}
+check "TC-007 a developer who deleted TS-CART-006 before reporting the conflict leaves it on the branch as it was" \
+  test "$(git show "origin/ai-dev/issue-$n:docs/specifications/cart/technical.md")" = "$E2E_TECHNICAL"
+check "TC-008 'category: CONFLICT ' (other cases, a trailing space) stops as conflict too" grep -q '"reason":"conflict","stage":"implement"' "$WORK/gh-conflict-case.log"
+check "TC-009 the stop comment says a requirement of the change contradicts a project rule" grep -qF 'a requirement of the change contradicts a project rule' "$WORK/gh-conflict.log"
+check "TC-009 and that only the owner can change one or the other" grep -qiF 'only the owner can change one or the other' "$WORK/gh-conflict.log"
+check "TC-009 and quotes the report in full, its last line included" bash -c "
+  grep -qxF 'Category: conflict' '$WORK/gh-conflict.log' && grep -qxF 'TS-CART-006 needs pino' '$WORK/gh-conflict.log' &&
+  grep -qxF 'AGENTS.md: No dependencies' '$WORK/gh-conflict.log'"
+check "TC-013 an unknown category keeps its earlier stop (blocked-env)" grep -q '"reason":"blocked-env","stage":"implement"' "$WORK/gh-whatever.log"
+check "TC-013 not a conflict stop" nope grep -q '"reason":"conflict"' "$WORK/gh-whatever.log"
+
+echo "a developer who deletes a requirement (#112)"
+echo reqdel-once >"$GHLOG.mode"; : >"$GHLOG"; rm -f "$GHLOG.dev"
+I=$(fresh_issue)
+if FACTORY_LOG_DIR=$WORK/logs$I FACTORY_SECURITY=0 .factory/core/bin/factory run "$I" >"$WORK/run$I.log" 2>&1; then ok "TC-020 the run ends without error"
+else ko "TC-020 the run ends without error"; tail -30 "$WORK/run$I.log"; fi
+rm -f "$GHLOG.mode"
+check "TC-020 the second attempt's prompt carries the gate's requirement line" bash -c "
+  awk 'BEGIN {RS = \"=====\n\"} NR == 2' '$GHLOG.dev' | grep -qxF 'requirement TS-CART-006 was deleted from docs/specifications/cart/technical.md'"
+check "TC-020 the stage passes after attempt 2" bash -c "
+  [ \"\$(grep -c '^=====\$' '$GHLOG.dev')\" = 2 ] && git log --all --grep='Refs: #$I\$' --format=%s | grep -q 'feat: implement #$I'"
+git reset -q --hard; git clean -fdq
+
+echo reqdel-always >"$GHLOG.mode"; : >"$GHLOG"; rm -f "$GHLOG.dev"
+I=$(fresh_issue)
+if FACTORY_MAX_ATTEMPTS=2 FACTORY_LOG_DIR=$WORK/logs$I FACTORY_SECURITY=0 .factory/core/bin/factory run "$I" >"$WORK/run$I.log" 2>&1; then ok "TC-021 the run stops without error"
+else ko "TC-021 the run stops without error"; tail -30 "$WORK/run$I.log"; fi
+rm -f "$GHLOG.mode"
+check "TC-021 exactly 2 attempts of the developer" test "$(grep -c '^=====$' "$GHLOG.dev" 2>/dev/null)" = 2
+check "TC-021 then a failed-gate stop at implement, not a conflict" bash -c "
+  grep -q '\"reason\":\"gate\",\"stage\":\"implement\"' '$GHLOG' && ! grep -q '\"reason\":\"conflict\"' '$GHLOG'"
+check "TC-021 the stop comment names the deleted requirement" grep -qF 'requirement TS-CART-006 was deleted from' "$GHLOG"
+git reset -q --hard; git clean -fdq
 
 echo "a test author who needs another issue's change"
 echo tests-issue >"$GHLOG.mode"; : >"$GHLOG"; rm -f "$GHLOG.state"
