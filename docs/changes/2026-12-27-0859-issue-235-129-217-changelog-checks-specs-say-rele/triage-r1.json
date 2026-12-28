@@ -1,0 +1,34 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": false,
+    "reason": "testcases.md TC-002 corner cases require fixture copies with the pre-change lines restored, so the check is not vacuous. The OLD_* strings are fixed historical lines and later rewording of the current specs does not affect them. Only restore()'s line prefixes depend on the current files, and the grep -qxF guards at lines 559-561 report it if they stop matching.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "TC-008's Then clause in testcases.md says the #217 cases 'do not run release.sh check on the missing file', so the release-calls spy checks a stated requirement. The reviewer allows keeping it in that case.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "The comment above stale() (lines 529-531) already says which phrasings are forbidden and why the FR-CLCHECK-013 line is excluded. The filters follow TC-002's Then clause word for word ('to be created', 'must exist', 'exists with', 'only while'/'consumed', 'passes.', 'is run').",
+    "followup": "none"
+  },
+  {
+    "id": "R1-04",
+    "blocking": false,
+    "reason": "Confirmed: the #235 TC-006 block (lines 598-601) repeats the four extractions of tier_row, doc_section, files_rows and ts_rows from cases217 (lines 460-463). It works as written; the cost is only maintenance.",
+    "followup": "note",
+    "todo": "**Problem:** `tests/changelog-checks.test.sh` extracts the four FR-CLCHECK-012 places of technical.md twice: in `cases217` (lines 460-463) and in #235 TC-006 (lines 598-601).\n\n**Suggested work:** add one helper, such as `places <technical.md>`, that sets or prints `tier_row`, `doc_section`, `files_rows` and `ts_rows`, and call it from both blocks."
+  },
+  {
+    "id": "R1-05",
+    "blocking": false,
+    "reason": "FAILS_217 (lines 501-503) counts failures by taking the difference of the global FAILS counter around the cases217 call. The count is correct, because cases217 runs in the main shell at that point. It is implicit coupling, not a defect.",
+    "followup": "note",
+    "todo": "**Problem:** `tests/changelog-checks.test.sh:501-503` works out whether `cases217` failed by diffing the global `FAILS` counter, and #235 TC-008 (line 631) asserts on that diff.\n\n**Suggested work:** have `cases217` return a non-zero status when one of its cases fails, and test that status instead of the global counter."
+  }
+]
