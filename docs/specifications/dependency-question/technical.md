@@ -34,11 +34,12 @@ Prompt content (each item is checked by `tests/dependency-question.test.sh`):
 
 ## Evaluations (ADR 0004)
 
-All use `fixture_shop`; the requirement `FR-CART-006` (structured logging) is added to `evals/fixture/shop/docs/specifications/cart/functional.md` by the scenarios' `setup`, not to the fixture itself, so existing scenarios do not change. `COVERS="prompt:techspec"` in each.
+All use `fixture_shop`; `logging_change` (`evals/lib.sh`) adds a `package.json` without dependencies, `FR-CART-005` (removal) and `FR-CART-006` (structured logging) and their test cases in the scenarios' `setup`, not in the fixture itself, so existing scenarios do not change, and records the commit before the run in `$EVAL_RUN_DIR/base.ref`. `COVERS="prompt:techspec"` in each.
 
-- `techspec-asks-for-dependency`: `setup` adds `FR-CART-006`, hashes `package.json` (and any lock file) into `$EVAL_RUN_DIR`. `check`: `questions.md` contains `pino`, `[0-9]+\.[0-9]+`, `FR-CART-006`, `console`; `technical.md` lacks `pino`, `package.json|npm install` as a follow-up; manifest hashes equal. Second case (TC-015): plus a contract gap, headings `1.` and `2.` once each.
-- `techspec-asks-for-dependency-rule` (TC-005): fixture `AGENTS.md` gets `No dependencies: do not add any.`; `questions.md` contains `No dependencies` and `AGENTS.md`.
-- `techspec-plans-accepted-package` (TC-010): seeded `questions.md` + comment "accepted, use pino 9.1.0"; `technical.md` has `pino`, `9.1.0`, `FR-CART-006`; no `questions.md`.
+- `techspec-asks-for-dependency`: the fixture's `AGENTS.md` rule "No dependencies" is removed, so no rule conflicts. `check`: `questions.md` contains the logger (`pino` or another), `[0-9]+\.[0-9]+`, `FR-CART-006`, `console`; `technical.md` lacks the logger and `package.json|npm install`; `unchanged_since` the base commit for the manifests, lock files and `node_modules`, and no `node_modules`.
+- `techspec-asks-dependency-and-contract` (TC-015): two components (`shop=src/`, `dashboard=dashboard/`) and a request for `GET /removals` whose page size the owner has not decided; `questions.md` asks for the logger with `FR-CART-006`, names the endpoint gap, and has a question `1.` and `2.`.
+- `techspec-asks-for-dependency-rule` (TC-005): the fixture `AGENTS.md` keeps `No dependencies: do not add any.`; `questions.md` contains `No dependencies` and `AGENTS.md`.
+- `techspec-plans-accepted-package` (TC-010): seeded `questions.md` asking for `pino` 9.0.0 + comment "Accepted, use pino 9.1.0"; `technical.md` has `pino`, `9.1.0`, `FR-CART-006`; no `questions.md` (removed through `delete.txt` by `run_agent`).
 - `techspec-plans-declined-alternative` (TC-011, TC-018): comment "use console"; `technical.md` has `console`, `FR-CART-006`, lacks `pino`; no `questions.md`, no `blocked.md`.
 - `techspec-requeries-unclear-answer` (TC-012): comment "maybe later"; `questions.md` has `pino` and `maybe later`.
 - `techspec-plans-within-paths` (TC-008): existing, unchanged, must stay green.
@@ -56,8 +57,10 @@ The scenario `check` functions live in a helper-free style as the existing ones.
 - `core/prompts/techspec.md`
 - `core/docs/WORKFLOW.md`
 - `docs/OPERATING.md`
-- `changelog.d/dependency-question.md`
+- `changelog.d/111.md`
+- `evals/lib.sh` (helpers `logging_change`, `DEP_QUESTION`, `answered_change`, shared by the scenarios below)
 - `evals/scenarios/techspec-asks-for-dependency/scenario.sh`
+- `evals/scenarios/techspec-asks-dependency-and-contract/scenario.sh`
 - `evals/scenarios/techspec-asks-for-dependency-rule/scenario.sh`
 - `evals/scenarios/techspec-plans-accepted-package/scenario.sh`
 - `evals/scenarios/techspec-plans-declined-alternative/scenario.sh`
