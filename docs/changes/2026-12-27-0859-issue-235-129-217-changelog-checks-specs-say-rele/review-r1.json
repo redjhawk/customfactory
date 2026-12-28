@@ -1,0 +1,42 @@
+[
+  {
+    "file": "tests/changelog-checks.test.sh",
+    "line": 552,
+    "category": "test",
+    "body": "factory-testing-rules: the mutation check pastes the full pre-change prose of three spec lines (OLD_CRIT, OLD_DOC, OLD_ROW) as fixtures. The test is coupled to exact wording and breaks on any later rewording of those lines, although the behaviour (stale() flags 'exists now' phrasing) is unchanged. Use short synthetic lines that carry only the stale phrases ('exists with', 'passes.', 'is run') and feed them to stale().",
+    "axis": "standards",
+    "id": "R1-01"
+  },
+  {
+    "file": "tests/changelog-checks.test.sh",
+    "line": 633,
+    "category": "test",
+    "body": "copy217 replaces tools/release.sh with a wrapper that logs calls to a release-calls file, and TC-008 asserts through that side channel (whether release.sh ran) instead of the observable result. It also depends on cases217's internal choice to call tools/release.sh. Check the outcome (the cases pass in both states) and drop the spy, or keep it only if the 'does not run check' rule is a stated requirement.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "tests/changelog-checks.test.sh",
+    "line": 532,
+    "category": "readability",
+    "body": "stale() chains four grep pipelines whose filters ('only while|consumed', 'passes\\.$', 'is run') are tuned to the exact phrasing of the new sentences, with a FR-CLCHECK-013 exclusion bolted on. It is hard to read and brittle. Split it into named per-rule helpers, or state in one comment which phrases are forbidden.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "tests/changelog-checks.test.sh",
+    "line": 413,
+    "category": "simplify",
+    "body": "cases217 declares a long list of locals (changes out changed n f place text line lines, plus tier_row, doc_section and others) and the 100-line body is one function. The #235 block below then repeats tier_row, doc_section, files_rows and ts_rows extraction (TC-006), which duplicates the extraction inside cases217. Extract one helper that returns these four places and use it in both.",
+    "axis": "standards",
+    "id": "R1-04"
+  },
+  {
+    "file": "tests/changelog-checks.test.sh",
+    "line": 501,
+    "category": "nit",
+    "body": "FAILS_BEFORE_217/FAILS_217 read the global FAILS counter to find out whether cases217 failed, and TC-008 then asserts on that counter. The counting is implicit. Have cases217 return a status or print its results so the caller does not depend on global state.",
+    "axis": "standards",
+    "id": "R1-05"
+  }
+]
