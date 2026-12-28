@@ -147,11 +147,12 @@ case "$prompt" in
     if [ "$mode" = download ]; then printf 'Category: environment\nLeaflet 1.9.4 cannot be downloaded: curl https://registry.npmjs.org/leaflet/-/leaflet-1.9.4.tgz was refused (no network).\n' >"$change/blocked.md"; echo '{"result":"blocked"}'; exit 0; fi
     if [ "$mode" = dependency ]; then printf 'Category: dependency\nThe cart needs a money library (decimal.js 10) for FR-CART-001.\n' >"$change/blocked.md"; echo '{"result":"blocked"}'; exit 0; fi
     # modes of #112: a conflict report (conflict-edit also deletes TS-CART-006 first; conflict-case writes the category
-    # in other cases with a trailing space), an unknown category, and a developer who deletes TS-CART-006 on its first
-    # attempt only (reqdel-once) or on every attempt (reqdel-always)
+    # in other cases with a trailing space; conflict-edit5 deletes the TS-CART-005 line first), an unknown category, and a
+    # developer who deletes TS-CART-006 on its first attempt only (reqdel-once) or on every attempt (reqdel-always)
     case "$mode" in
-      conflict|conflict-edit|conflict-case)
+      conflict|conflict-edit|conflict-case|conflict-edit5)
         [ "$mode" != conflict-edit ] || sed -i '/TS-CART-006/d' docs/specifications/cart/technical.md
+        [ "$mode" != conflict-edit5 ] || sed -i '/TS-CART-005/d' docs/specifications/cart/technical.md
         category='Category: conflict'; [ "$mode" != conflict-case ] || category='category: CONFLICT '
         printf '%s\nTS-CART-006 needs pino\nAGENTS.md: No dependencies\n' "$category" >"$change/blocked.md"; echo '{"result":"blocked"}'; exit 0 ;;
       whatever) printf 'Category: whatever\nSomething odd happened.\n' >"$change/blocked.md"; echo '{"result":"blocked"}'; exit 0 ;;
@@ -583,6 +584,44 @@ check "TC-021 then a failed-gate stop at implement, not a conflict" bash -c "
   grep -q '\"reason\":\"gate\",\"stage\":\"implement\"' '$GHLOG' && ! grep -q '\"reason\":\"conflict\"' '$GHLOG'"
 check "TC-021 the stop comment names the deleted requirement" grep -qF 'requirement TS-CART-006 was deleted from' "$GHLOG"
 git reset -q --hard; git clean -fdq
+
+echo "the owner edits the specifications after a stop at implement (#112)"
+# owner_edits_112 <issue>: after the stop, the owner deletes TS-CART-006 and empties TS-CART-005 in a commit of their
+# own on the branch, after the TDD red commit; the base branch does not move, so the resumed stage merges nothing.
+E2E_OWNER_TECHNICAL='# Cart: technical
+
+- TS-CART-005:'
+owner_edits_112() {
+  G fetch -q origin
+  G switch -q -C "ai-dev/issue-$1" "origin/ai-dev/issue-$1"
+  printf '%s\n' "$E2E_OWNER_TECHNICAL" >docs/specifications/cart/technical.md
+  G commit -q -am "the owner drops TS-CART-006 and empties TS-CART-005"
+  G push -q origin "ai-dev/issue-$1"
+  G switch -q main; G branch -q -D "ai-dev/issue-$1"
+}
+# run_112 <issue> <mode> <name>: one factory run of the issue with that stub mode ("" for none).
+run_112() {
+  if [ -n "$2" ]; then echo "$2" >"$GHLOG.mode"; else rm -f "$GHLOG.mode"; fi
+  : >"$GHLOG"
+  if FACTORY_LOG_DIR=$WORK/logs$1$3 FACTORY_SECURITY=0 .factory/core/bin/factory run "$1" >"$WORK/run$1$3.log" 2>&1; then ok "#112 the $3 run of #$1 ends without error"
+  else ko "#112 the $3 run of #$1 ends without error"; tail -20 "$WORK/run$1$3.log"; fi
+  rm -f "$GHLOG.mode"; git reset -q --hard; git clean -fdq
+}
+I=$(fresh_issue)
+run_112 "$I" conflict first
+owner_edits_112 "$I"
+run_112 "$I" "" resumed
+check "TC-025 the resumed implement stage passes its gate: the owner's removals after the TDD red commit are not reported" \
+  bash -c "git log --all --grep='Refs: #$I\$' --format=%s | grep -q 'feat: implement #$I' && ! grep -q '\"reason\":\"gate\"' '$GHLOG'"
+check "TC-025 no requirement line reaches the owner" nope grep -qE '^requirement TS-CART-00[56] ' "$GHLOG"
+I=$(fresh_issue)
+run_112 "$I" conflict-edit5 first
+owner_edits_112 "$I"
+run_112 "$I" conflict-edit5 resumed
+check "TC-007 the resumed run stops again as conflict" grep -q '"reason":"conflict","stage":"implement"' "$GHLOG"
+G fetch -q origin
+check "TC-007 a conflict stop after the owner's edit puts back the owner's technical specification, not the one of the TDD red commit" \
+  test "$(git show "origin/ai-dev/issue-$I:docs/specifications/cart/technical.md")" = "$E2E_OWNER_TECHNICAL"
 
 echo "a test author who needs another issue's change"
 echo tests-issue >"$GHLOG.mode"; : >"$GHLOG"; rm -f "$GHLOG.state"

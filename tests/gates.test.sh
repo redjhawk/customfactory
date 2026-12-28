@@ -310,10 +310,10 @@ req_case() {
 in_case() { local d=$1; shift; (cd "$d" && "$@"); }
 drop_line() { sed -i "/$2/d" "$1"; }                  # drop_line <file> <ID>: the requirement line is deleted
 set_line() { NEW=$3 awk -v id="$2" 'index($0, id) {print ENVIRON["NEW"]; next} {print}' "$1" >"$1.new" && mv "$1.new" "$1"; } # set_line <file> <ID> <new line>
-# req_gate <folder>: the implement gate there, as the implement stage runs it (run_gate gate_green), in a fresh shell
-# under set -euo pipefail like factory.sh; prints its output, then rc=<status>.
+# req_gate <folder> [NAME=value]...: the implement gate there, as the implement stage runs it (run_gate gate_green), in
+# a fresh shell under set -euo pipefail like factory.sh, with those variables set; prints its output, then rc=<status>.
 req_gate() {
-  (cd "$1" && env -u FACTORY_HOME bash -c 'set -euo pipefail
+  (cd "$1" && env -u FACTORY_HOME "${@:2}" bash -c 'set -euo pipefail
     FACTORY_BIN=$PWD/.factory/core/bin; source "$FACTORY_BIN/lib.sh"; load_config; source "$FACTORY_BIN/gates.sh"
     ISSUE=7 CHANGE_DIR=$1; rc=0; run_gate gate_green 2>&1 || rc=$?; echo "rc=$rc"' _ "$REQ_CHANGE")
 }
@@ -384,6 +384,23 @@ d=$(req_case tc025 "" "" owner_removes); echo 'export const cart = []' >"$d/src/
 check "TC-025 requirements already deleted or emptied when the stage started are not reported" passes_clean "$out"
 d=$(req_case tc026 "" "" owner_removes); in_case "$d" drop_line "$FUN" FR-CART-001; out=$(req_gate "$d")
 check "TC-026 an earlier removal does not mask a new one: only the new one is named" fails_naming_only "$out" \
+  "requirement FR-CART-001 was deleted from docs/specifications/cart/functional.md"
+
+# The owner's edit committed after the TDD red commit (after a stop, with the base branch unmoved): the implement stage
+# starts from that commit (IMPLEMENT_START), so the gate compares with it, and with the test reference when unset.
+unset -v IMPLEMENT_START
+owner_commits_after_red() { owner_removes; G commit -q -am "the owner edits the specifications of #7 after the TDD red commit"; }
+d=$(req_case tc025-after); in_case "$d" owner_commits_after_red; start=$(in_case "$d" git rev-parse HEAD)
+echo 'export const cart = []' >"$d/src/cart.ts"
+out=$(req_gate "$d" IMPLEMENT_START="$start")
+check "TC-025 requirements the owner deleted or emptied after the TDD red commit, before the stage started, are not reported" passes_clean "$out"
+out=$(req_gate "$d")
+check "TC-025 without IMPLEMENT_START the gate compares with the TDD red commit, so the owner's edit counts as removals" fails_naming_only "$out" \
+  "requirement TS-CART-005 was emptied in docs/specifications/cart/technical.md
+requirement TS-CART-006 was deleted from docs/specifications/cart/technical.md"
+d=$(req_case tc026-after); in_case "$d" owner_commits_after_red; start=$(in_case "$d" git rev-parse HEAD)
+in_case "$d" drop_line "$FUN" FR-CART-001; out=$(req_gate "$d" IMPLEMENT_START="$start")
+check "TC-026 the owner's removal after the TDD red commit does not mask a new one: only the new one is named" fails_naming_only "$out" \
   "requirement FR-CART-001 was deleted from docs/specifications/cart/functional.md"
 
 d=$(req_case tc027 -); echo 'export const cart = []' >"$d/src/cart.ts"; out=$(req_gate "$d")
