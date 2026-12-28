@@ -47,3 +47,7 @@ The owner stops receiving fix recipes for technical stops in a monorepo: the rep
 
 ## Comments by trusted authors
 
+### redjhawk at 2026-12-28T09:41:58Z
+
+`main` is merged into the branch by hand: both sides' tests and documents are kept and the lock is recomputed. Continue with the merge.
+
