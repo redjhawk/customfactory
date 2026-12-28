@@ -10,3 +10,7 @@ Part of #129. From review finding R1-01 on #215 (`docs/changes/2026-12-22-0230-i
 
 ## Comments by trusted authors
 
+### redjhawk at 2026-12-28T08:27:11Z
+
+`main` is merged into the branch by hand: both sides' tests and documents are kept, with #216's identifiers renumbered where #230 and #217 had taken them (FR-CLCHECK-013 and 014, UC-CLCHECK-005), and the lock is recomputed. Continue with the implementation: fix the blocking finding R1-01.
+
