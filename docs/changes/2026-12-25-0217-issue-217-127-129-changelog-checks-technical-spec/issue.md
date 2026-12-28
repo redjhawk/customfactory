@@ -14,3 +14,7 @@ Part of #129. From review finding R1-02 on #215 (`docs/changes/2026-12-22-0230-i
 
 The factory is now v1.6.0, which updates a ready branch from `main` before merging it. Continue with the merge.
 
+### redjhawk at 2026-12-28T07:28:11Z
+
+`main` is merged into the branch by hand. `tests/merge-update-docs.test.sh` keeps `main`'s version, which holds the same fix (#230); the documents keep both sides, with #217's identifiers renumbered where #230 had taken them (FR-CLCHECK-012, UC-CLCHECK-004, TS-CLCHECK-009). Continue with the merge.
+
