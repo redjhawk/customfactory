@@ -33,6 +33,7 @@ Specification: `docs/specifications/changelog-checks/functional.md`
 - [UC-CLCHECK-001](changelog-checks/UC-CLCHECK-001-new-release-section-breaks-no-changelog-check.md): a new release section on top breaks no changelog check (FR-CLCHECK-001 to 003, 006 to 008)
 - [UC-CLCHECK-002](changelog-checks/UC-CLCHECK-002-check-that-reads-the-topmost-section-is-refused.md): a check that reads the topmost section is refused, naming file and line (FR-CLCHECK-004, 005, 007)
 - [UC-CLCHECK-003](changelog-checks/UC-CLCHECK-003-check-passes-wherever-its-text-sits.md): a changelog check passes wherever its text sits, and the suite passes on `main` (FR-CLCHECK-009 to 011)
+- [UC-CLCHECK-004](changelog-checks/UC-CLCHECK-004-learn-the-changelog-work-from-the-technical-spec.md): learn the changelog work of the change (the `changelog.d/129.md` fragment) from the technical specification (FR-CLCHECK-008, 012)
 
 ## Test issues
 
@@ -237,6 +238,16 @@ Specification: `docs/specifications/merge-update/functional.md`
 - [UC-MERGEUPDATE-008](merge-update/UC-MERGEUPDATE-008-other-merge-failures-stop-as-today.md): branch protection and other merge failures stop as today (FR-MERGEUPDATE-003, 016)
 - [UC-MERGEUPDATE-009](merge-update/UC-MERGEUPDATE-009-base-side-kept-is-flagged-for-review.md): a block resolved by keeping the base's side is flagged (FR-MERGEUPDATE-005, 015)
 - [UC-MERGEUPDATE-010](merge-update/UC-MERGEUPDATE-010-learn-the-merge-update-from-the-documentation.md): learn the merge update from the documentation (FR-MERGEUPDATE-017, 018)
+
+## Environment base check
+
+Specification: `docs/specifications/environment-base-check/functional.md`
+
+- [UC-ENVBASE-001](environment-base-check/UC-ENVBASE-001-environment-stop-failing-on-base-opens-a-base-bug.md): an environment stop that also fails on the base branch opens a base bug (FR-ENVBASE-001 to 003, 007)
+- [UC-ENVBASE-002](environment-base-check/UC-ENVBASE-002-second-issue-waits-for-the-same-base-bug.md): a second issue waits for the same base bug and resumes when it is closed (FR-ENVBASE-004, 010)
+- [UC-ENVBASE-003](environment-base-check/UC-ENVBASE-003-environment-stop-passing-on-base-goes-to-repair.md): an environment stop that passes on the base branch goes to repair (FR-ENVBASE-005 to 007)
+- [UC-ENVBASE-004](environment-base-check/UC-ENVBASE-004-download-and-other-reports-are-not-checked.md): download reports and other categories behave as before (FR-ENVBASE-008, 009)
+- [UC-ENVBASE-005](environment-base-check/UC-ENVBASE-005-learn-the-rule-from-the-documentation.md): learn the environment base check from the documentation (FR-ENVBASE-011, 012)
 
 ## Update supersede
 
