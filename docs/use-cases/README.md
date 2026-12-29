@@ -284,6 +284,19 @@ Specification: `docs/specifications/keep-requirements/functional.md`
 - [UC-REQKEEP-006](keep-requirements/UC-REQKEEP-006-learn-the-conflict-stop-from-the-documentation.md): learn the `conflict` stop and the requirement check from the documentation (FR-REQKEEP-018, 019, 022)
 - [UC-REQKEEP-007](keep-requirements/UC-REQKEEP-007-evaluations-check-dependency-and-conflict.md): evaluations check the `dependency` and `conflict` stops (FR-REQKEEP-020, 021)
 
+## Upgrade notes and optional notes
+
+Specification: `docs/specifications/upgrade-notes/functional.md`
+
+- [UC-UPNOTES-001](upgrade-notes/UC-UPNOTES-001-maintainer-writes-optional-notes-in-a-fragment.md): a maintainer writes optional notes in a fragment (FR-UPNOTES-001)
+- [UC-UPNOTES-002](upgrade-notes/UC-UPNOTES-002-malformed-notes-section-is-refused.md): a malformed or empty notes section is refused, naming the file (FR-UPNOTES-002 to 004)
+- [UC-UPNOTES-003](upgrade-notes/UC-UPNOTES-003-changelog-entry-shows-upgrade-notes-then-optional-notes.md): the changelog entry shows upgrade notes, then optional notes, then changes (FR-UPNOTES-005)
+- [UC-UPNOTES-004](upgrade-notes/UC-UPNOTES-004-update-with-only-optional-notes-merges-itself.md): an update with only optional notes merges itself (FR-UPNOTES-006, 008)
+- [UC-UPNOTES-005](upgrade-notes/UC-UPNOTES-005-update-with-upgrade-notes-waits-for-the-owner.md): an update with upgrade notes waits for the owner (FR-UPNOTES-006, 007)
+- [UC-UPNOTES-006](upgrade-notes/UC-UPNOTES-006-published-upgrade-notes-and-pr-mode-keep-their-meaning.md): published upgrade notes and `pr` mode keep their meaning (FR-UPNOTES-009, 010)
+- [UC-UPNOTES-007](upgrade-notes/UC-UPNOTES-007-learn-the-two-kinds-of-notes-from-the-documentation.md): learn the two kinds of notes from the documentation (FR-UPNOTES-011, 012, 014)
+- [UC-UPNOTES-008](upgrade-notes/UC-UPNOTES-008-owner-updates-the-local-prompts-by-hand.md): the owner updates the local prompts by hand (FR-UPNOTES-013)
+
 ## Setup
 
 - [UC-SETUP-001](setup/UC-SETUP-001-prepare-runner-flat-configuration.md): prepare the runner for a flat configuration (FR-SETUP-001)
