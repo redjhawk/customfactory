@@ -14,11 +14,11 @@ Functional specification: [functional.md](functional.md). Issue #251 (part of #2
 
 ### The installed version
 
-`installedVersion()` reads `VERSION` next to the scripts (`join(dirname(fileURLToPath(import.meta.url)), '..', 'VERSION')`, the way `limitRows` reads `limits.tsv`): in a project it is `.factory/core/VERSION` of the checkout of the base branch the supervisor runs on. The environment variable `FACTORY_VERSION_FILE`, when set, names another file (used by the tests; not documented for owners). `parseVersion(text)` accepts only `^\d+\.\d+\.\d+$` after trim and returns `[major, minor, patch]` or `null`; a missing file, empty text or any other text is `null` (unreadable). `compareVersions(a, b)` compares the three numbers one by one (`1.10.0` is newer than `1.9.0`). Both are exported.
+`installedVersion()` reads `VERSION` next to the scripts (`join(dirname(fileURLToPath(import.meta.url)), '..', 'VERSION')`, the way `limitRows` reads `limits.tsv`): in a project it is `.factory/core/VERSION` of the checkout of the base branch the supervisor runs on. The environment variable `FACTORY_VERSION_FILE`, when set, names another file (used by the tests; `core/docs/WORKFLOW.md` names it as such, since `tests/static.test.sh` requires every setting the code reads to be documented). `parseVersion(text)` accepts only `^\d+\.\d+\.\d+$` after trim and returns `[major, minor, patch]` or `null`; a missing file, empty text or any other text is `null` (unreadable). `compareVersions(a, b)` compares the three numbers one by one (`1.10.0` is newer than `1.9.0`). Both are exported.
 
 ### The version of a stop
 
-- `stop_marker` (lib.sh) adds `version` (the content of `$FACTORY_BIN/../VERSION`, trimmed; omitted when unreadable) to the JSON of every `factory-stop` marker. The marker of a run that stops is written by the run, under the version it runs with, which is the installed one.
+- `stop_marker` (lib.sh) adds `version` (the content of `$FACTORY_BIN/../VERSION`, whitespace removed; omitted when unreadable) to the JSON of every `factory-stop` marker; the fields of the extra object passed to it come after and win. The marker of a run that stops is written by the run, under the version it runs with, which is the installed one.
 - `giveUp()` adds `version` (the installed version, when readable) to its `factory-supervisor` marker `{action:'give-up', ...}`.
 - Markers without `version` (all those written before this change) or with a version that does not parse give an **unknown** version: FR-UPDRETRY-014. This is the case of the stops that exist today; they wait for the owner as before, and the summary says so.
 
@@ -32,7 +32,7 @@ The snapshot gets `installed` (the parsed or raw text; `null` when unreadable). 
 4. **`merge-conflict`.** After the owner-comment check at `if (owner && owner.at > since)`, a stop with `reason === 'merge-conflict'` calls `updateTry(m.version, progress, since)`; every other reason keeps its path (`needs the owner (...)`). A one-way repair waiting for its merge, questions, a one-way door, sensitive files, a run cancelled by hand and all other `none`/needs-the-owner results are untouched (FR-UPDRETRY-006; they never reach `updateTry`).
 5. **`updateTry(version, progress, stopAt)`** returns, in this order:
    - `none('gave up, waiting for the owner' / 'needs the owner (merge-conflict)', false)` (today's text) when `s.installed` is unreadable (`null`); the summary line for this is printed by `main`.
-   - `none('the factory version at its stop is unknown, waiting for the owner', false)` when `parseVersion(version)` is `null`.
+   - `none('the factory version at its stop is unknown, waiting for the owner', false, { versionUnknown: true })` when `parseVersion(version)` is `null` (`main` prints the dedicated summary line for the decisions flagged `versionUnknown`).
    - today's `none` when `compareVersions(installed, version) <= 0` (equal, or a downgrade: FR-005) or when a remaining `update-retry` event with `to === installed` exists after `stopAt` (FR-003; also covers a retry whose run is gone).
    - otherwise `{ action: 'update-retry', reason: 'update', from: version, to: installed, progress, busy: false, why: 'the factory went from <from> to <to>' }`.
    The hold label is already refused at the top of `decide` (`factory-hold`, FR-007); closed issues are not listed (`openIssues`).
