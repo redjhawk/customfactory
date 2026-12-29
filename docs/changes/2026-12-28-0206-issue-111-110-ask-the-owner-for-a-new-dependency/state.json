@@ -1,10 +1,10 @@
 {
   "issue": 111,
-  "stage": "review",
-  "round": 3,
+  "stage": "triage",
+  "round": 4,
   "series_start": 0,
   "pr": 248,
-  "reviewed_head": "814e892526f333f4ce40757f585fa943846cf1d9",
+  "reviewed_head": "2804fab102e1a23201d8f9b44528f302e5f6cec1",
   "conflict_resolutions": 1,
   "update_suite_pending": 0,
   "update_review_pending": 0,
