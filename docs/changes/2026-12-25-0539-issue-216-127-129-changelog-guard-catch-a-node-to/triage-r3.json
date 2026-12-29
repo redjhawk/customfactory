@@ -1,0 +1,9 @@
+[
+  {
+    "id": "R3-01",
+    "blocking": false,
+    "reason": "Confirmed at tests/changelog-checks.test.sh:778: the skip branch runs when neither origin/main nor main resolves (lines 771-773), yet the message names only main. It is wording in a skip message; the check's behaviour is correct.",
+    "followup": "note",
+    "todo": "**Problem:** the TC-002 skip message in `tests/changelog-checks.test.sh:778` says 'the branch main is not available', but the base is origin/main or main (lines 771-773).\n\n**Suggested work:** reword to 'skipped: neither origin/main nor main is available (shallow clone)'."
+  }
+]

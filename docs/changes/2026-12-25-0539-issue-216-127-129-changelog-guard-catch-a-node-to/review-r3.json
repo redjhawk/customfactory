@@ -1,0 +1,10 @@
+[
+  {
+    "file": "tests/changelog-checks.test.sh",
+    "line": 778,
+    "category": "nit",
+    "body": "The skip message still says 'the branch main is not available', but the base is now origin/main or main (see technical.md row TC-002: 'skipped when neither is available'). Suggested: 'neither origin/main nor main is available (shallow clone)'.",
+    "axis": "standards",
+    "id": "R3-01"
+  }
+]
