@@ -284,6 +284,18 @@ Specification: `docs/specifications/keep-requirements/functional.md`
 - [UC-REQKEEP-006](keep-requirements/UC-REQKEEP-006-learn-the-conflict-stop-from-the-documentation.md): learn the `conflict` stop and the requirement check from the documentation (FR-REQKEEP-018, 019, 022)
 - [UC-REQKEEP-007](keep-requirements/UC-REQKEEP-007-evaluations-check-dependency-and-conflict.md): evaluations check the `dependency` and `conflict` stops (FR-REQKEEP-020, 021)
 
+## Update retry
+
+Specification: `docs/specifications/update-retry/functional.md`
+
+- [UC-UPDRETRY-001](update-retry/UC-UPDRETRY-001-given-up-issue-is-tried-again-after-an-update.md): an issue the factory gave up on is tried again after an update (FR-UPDRETRY-001, 002, 008, 013)
+- [UC-UPDRETRY-002](update-retry/UC-UPDRETRY-002-one-try-per-installed-version.md): one try per installed version, and only for a newer one (FR-UPDRETRY-003 to 005)
+- [UC-UPDRETRY-003](update-retry/UC-UPDRETRY-003-stops-that-wait-for-the-owner-are-not-tried.md): stops that wait for the owner, held and closed issues are not tried (FR-UPDRETRY-006, 007)
+- [UC-UPDRETRY-004](update-retry/UC-UPDRETRY-004-tries-take-the-free-places-before-new-issues.md): update retries take the free places before new issues (FR-UPDRETRY-009 to 012)
+- [UC-UPDRETRY-005](update-retry/UC-UPDRETRY-005-unknown-version-or-refused-start.md): unknown version, unreadable installed version or refused start (FR-UPDRETRY-014 to 016)
+- [UC-UPDRETRY-006](update-retry/UC-UPDRETRY-006-preview-update-retries-with-dry-run.md): preview update retries with `--dry-run` (FR-UPDRETRY-017)
+- [UC-UPDRETRY-007](update-retry/UC-UPDRETRY-007-learn-the-update-retry-from-the-documentation.md): learn the update retry from the documentation (FR-UPDRETRY-018 to 021)
+
 ## Setup
 
 - [UC-SETUP-001](setup/UC-SETUP-001-prepare-runner-flat-configuration.md): prepare the runner for a flat configuration (FR-SETUP-001)
