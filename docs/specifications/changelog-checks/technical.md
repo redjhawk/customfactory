@@ -96,7 +96,7 @@ This specification described a release entry written by hand; the change ships t
 | TC (#217) | How |
 |---|---|
 | TC-001, TC-003 | read `changelog.d/129.md` and `docs/RELEASING.md`; run `bash tools/release.sh check changelog.d/129.md` |
-| TC-002 | `git diff --name-only origin/main...HEAD` (local `main` when the clone has no `origin/main`) lists neither `CHANGELOG.md` nor `core/VERSION`; skipped when neither is available |
+| TC-002 | `git diff --name-only main...HEAD` lists neither `CHANGELOG.md` nor `core/VERSION`; skipped when `main` is unavailable |
 | TC-004, TC-005, TC-006, TC-007 | `grep`/`awk` extracts of this file (tier row, Documentation section, Files to change, TS row) and of `functional.md` |
 
 | ID | Requirement | Realised by |
