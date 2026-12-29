@@ -1,0 +1,42 @@
+[
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 1294,
+    "category": "bug",
+    "body": "TC-029 (FR-UPDRETRY-009, FR-UPDRETRY-016): \"Given a refused dispatch of the first eligible issue and one more place ... the refused start leaves no busy place for the same pass beyond what was really started.\" In main(), `free -= retries.resume.length` and `busy += retries.resume.length` are applied, and the new-issue queue (`candidates`/`launches`) is planned, before `updateRetryIssue` runs at line 1365. When the dispatch is refused, `d.failed` is set but the decision stays `busy: true`, the place it took is not given back, so a launchable new issue that could have used it is not launched in that pass and `queue: N of M in development` counts a run that never started. Fix: run the update-retry dispatches before planning the new-issue queue (or after acting, return `free`/`busy` for each failed retry and let the queue use it), and set `busy: false` on a failed retry decision.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "core/bin/lib.sh",
+    "line": 417,
+    "category": "test",
+    "body": "TS-UPDRETRY-002 / FR-UPDRETRY-001, 014: the feature only works if new stops and give-ups record the version (`stop_marker` here and `giveUp(repo, issue, d, installed)` in supervisor.mjs). No test checks either: tests/update-retry.test.sh builds the `factory-stop` and `give-up` markers by hand (`with_version`, line 116-120), and no test asserts that a give-up posted by a real pass carries `\"version\":\"1.6.0\"` or that `stop_marker` writes `version` from `$FACTORY_BIN/../VERSION` (and leaves it out when unreadable, and lets the extra object win). If either line regressed, every stop would be 'unknown version' and nothing would ever be retried, while the whole suite stays green. Suggested fix: add a case that sources lib.sh with a temporary FACTORY_BIN/../VERSION and checks the marker JSON, and an integration case where a pass gives up and the posted give-up marker contains the installed version.",
+    "axis": "spec",
+    "id": "R1-02"
+  },
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 1341,
+    "category": "simplify",
+    "body": "The probe-failure map now has two near-identical branches (update-retry vs relaunch/repair) and repeats the ['relaunch','repair'] list that also appears in the relaunches filter. Suggest one expression: `const retried = ['relaunch','repair','update-retry']` shared by both places, and `{ ...d, action: 'none', ...(d.action === 'update-retry' ? { busy: false } : {}), why: ... }`.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 337,
+    "category": "simplify",
+    "body": "updateRetryIssue repeats the `gh issue comment ... --body-file - ` + FACTORY_MARKER + `<!-- factory-supervisor {json} -->` + runLink() composition already used by relaunchIssue and giveUp (three more copies now). Suggest a small helper `supervisorComment(repo, issue, meta, text)` used by all of them.",
+    "axis": "standards",
+    "id": "R1-04"
+  },
+  {
+    "file": "core/bin/lib.sh",
+    "line": 417,
+    "category": "nit",
+    "body": "The VERSION read (`$FACTORY_BIN/../VERSION`) is repeated in doctor.sh and factory (`version)`). Consider a `factory_version` helper in lib.sh so the location of VERSION is defined once.",
+    "axis": "standards",
+    "id": "R1-05"
+  }
+]
