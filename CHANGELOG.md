@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.8.0 — 2026-12-29
+
+### Changes
+
+- Repairs in a monorepo can edit and test the issue's component; a repair that touches a one-way path or content waits for the owner instead of merging.
+
 ## 1.7.0 — 2026-12-28
 
 ### Upgrade notes
