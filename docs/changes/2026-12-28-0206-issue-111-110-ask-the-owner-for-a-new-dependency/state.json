@@ -1,6 +1,6 @@
 {
   "issue": 111,
-  "stage": "merge",
+  "stage": "implement",
   "round": 5,
   "series_start": 4,
   "pr": 248,
@@ -11,6 +11,6 @@
   "checks_limit_head": "ea62362a372c8aebab6537d8e16e547cc52d7034",
   "checks_limit_stops": 0,
   "checks_rerun": 0,
-  "checks_returns": 1,
+  "checks_returns": 2,
   "extra_series": 1
 }
