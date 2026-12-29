@@ -1,0 +1,37 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": true,
+    "fix": "tests",
+    "reason": "tests/repair-component.test.sh:192 is named 'the prompt gives agent's stack, not server's' but only checks that server's stack literal is absent. FR-REPAIRCOMP-001 says the repair is told the component's stack and test hint, so a run context that prints no Stack line, or the flat defaults, for the agent component still passes. The test does not prove its case.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-02",
+    "blocking": true,
+    "fix": "code",
+    "reason": "docs/specifications/repair-component/technical.md:31 requires each component's suite to run in a subshell with errexit on (the setup_project pattern). core/bin/repair.sh:220 runs `( activate_component \"$c\" && run_all_tests ) || ...`, so errexit is off inside it. check_fix also calls run_suites inside `if ! out=$(...)`, which turns errexit off too. A component's suite whose failing command is not its last one then passes, so FR-REPAIRCOMP-006 can merge a fix that fails a suite. The code breaks its technical specification. The same masking was blocking for setup_project in #67.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "Confirmed at core/bin/repair.sh:153-154: the list of paths the agent may edit is parsed back out of the Edit(...) rules in $tools. It is correct today (TC-004 checks the permissions), so this is readability only.",
+    "followup": "note",
+    "todo": "`component_context` (`core/bin/repair.sh:147`) rebuilds the list of editable paths from `$tools` with `tr | sed | paste | sed`. Build it directly from the shared paths and `REPAIR_CODE_PATHS` with a small helper. That also removes the `<tools>` argument."
+  },
+  {
+    "id": "R1-04",
+    "blocking": false,
+    "reason": "`unbound` (core/bin/repair.sh:144) is a short global predicate with a vague name. The `<tools>` argument of component_context is used only in the unbound branch. This is about naming only, with no effect on behaviour.",
+    "followup": "note",
+    "todo": "Rename `unbound` (`core/bin/repair.sh:144`) to something explicit such as `no_component_bound`. Say in the `component_context` comment that `<tools>` is used only when no component is bound."
+  },
+  {
+    "id": "R1-05",
+    "blocking": false,
+    "reason": "core/bin/supervisor.mjs:14 still says the fix 'must pass the whole suite'. repair.sh now runs only the bound component's suite, so the comment is slightly inaccurate. It is a comment only.",
+    "followup": "note",
+    "todo": "In the header comment of `core/bin/supervisor.mjs:14`, replace 'must pass the whole suite' with 'must pass the suite (the issue's component's, or every component's when none is bound)'."
+  }
+]
