@@ -239,6 +239,29 @@ export function decide(s) {
   }
 }
 
+// ---- one more try after an update (#251, docs/specifications/update-retry) ----
+// Stubs: the implementation stage fills them in.
+
+/** `X.Y.Z` (trimmed) as [major, minor, patch]; null for any other text. */
+export function parseVersion(_text) {
+  return null;
+}
+
+/** Negative, 0 or positive as version a is older than, equal to or newer than b, number by number. */
+export function compareVersions(_a, _b) {
+  return 0;
+}
+
+/** The installed factory version (VERSION next to the scripts, or FACTORY_VERSION_FILE); null when unreadable. */
+export function installedVersion() {
+  return null;
+}
+
+/** The update retries that take the free places now (resume) and those that wait for a later pass (waiting). */
+export function planUpdateRetries(_plan) {
+  return { resume: [], waiting: [] };
+}
+
 /** A cancelled run whose job ran for at least the job time limit: GitHub ended it, not the owner. */
 function cutByLimit(run) {
   return Number.isFinite(run.jobMinutes) && Number.isFinite(run.jobLimitMinutes) && run.jobMinutes >= run.jobLimitMinutes;
