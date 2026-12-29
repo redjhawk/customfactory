@@ -163,6 +163,7 @@ cat >"$BIN/claude" <<'EOF'
 #   testsfail      the test author writes no test
 #   implonce implimit testproblem tpagain   the first developer fails the gate, hits the usage limit, or reports a
 #                  test problem; tpagain: every developer reports one
+#   conflict       every developer reports a requirement that contradicts a project rule (#112)
 #   verifyonce verifyfail   the first verify fails, or every verify fails
 #   triage2 triageblock     the first two triages block, or every triage blocks
 prompt=$2
@@ -225,6 +226,7 @@ case "$prompt" in
     snap implement
     n=$(count implement)
     if has implimit && [ "$n" = 1 ]; then limit; fi
+    if has conflict; then blocked $'Category: conflict\nTS-CART-006 needs pino\nAGENTS.md: No dependencies'; fi
     if has tpagain || { has testproblem && [ "$n" = 1 ]; }; then
       echo "TC-001 checks the wrong file." >"$change/test-problem.md"; echo '{"result":"test problem"}'; exit 0
     fi
@@ -717,6 +719,20 @@ EXTRA_ENV=(FACTORY_SECURITY=1 PC_SCANFAIL=1); run_factory "$I" -; stop_case "$I"
 I=$(fresh_issue)
 prepare "$I" "{\"issue\": $I, \"stage\": \"implement\", \"round\": 0, \"series_start\": 0, \"pr\": \"\", \"test_problem_returns\": 1}"
 MODE=tpagain; run_factory "$I" -; stop_case "$I" implement '⏸ implement (0s)' test-problem
+# #112: a conflict stop at implement is a stop for the owner, and no stage after it is shown as started.
+# later_pending <body> <stage>: every line after the stage's line in the last section reads ⬜ <name> or is struck through.
+later_pending() {
+  local l after=0 n=0; while IFS= read -r l; do
+    if [ $after = 1 ]; then n=$((n + 1)); [ "$l" = "⬜ $(stage_of <<<"$l")" ] || [[ $l == '~~'* ]] || return 1; fi
+    [ "$(stage_of <<<"$l")" != "$2" ] || after=1
+  done < <(stage_lines "$1"); [ "$n" -gt 0 ]
+}
+I=$(fresh_issue)
+prepare "$I" "{\"issue\": $I, \"stage\": \"implement\", \"round\": 0, \"series_start\": 0, \"pr\": \"\"}"
+MODE=conflict; run_factory "$I" -; MODE=""; B=$(progress "$I")
+check "#112 TC-011 a conflict stop shows the implement line as '⏸ implement (0s)'" line_is "$B" implement '⏸ implement (0s)'
+check "#112 TC-011 no later stage is shown as started" later_pending "$B" implement
+check "#112 TC-011 the stop comment is the conflict stop" grep -qF '"reason":"conflict"' <<<"$(stop_body "$I")"
 I=$(fresh_issue)
 prepare "$I" "{\"issue\": $I, \"stage\": \"triage\", \"round\": 1, \"series_start\": 0, \"extra_series\": 1, \"pr\": \"12\"}" \
   '@C/review-r1.json=[{"id":"R1-01","file":"src/cart.txt","line":1,"category":"bug","body":"wrong total","axis":"standards"}]'

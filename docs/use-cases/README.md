@@ -272,6 +272,18 @@ Specification: `docs/specifications/update-supersede/functional.md`
 - [UC-SUPERSEDE-003](update-supersede/UC-SUPERSEDE-003-nothing-else-is-closed.md): a run that opens no update, or finds nothing outdated, closes nothing (FR-SUPERSEDE-006, 007, 009)
 - [UC-SUPERSEDE-004](update-supersede/UC-SUPERSEDE-004-learn-the-supersede-rules-from-the-documentation.md): learn the supersede rules from the documentation (FR-SUPERSEDE-010)
 
+## Keep every requirement
+
+Specification: `docs/specifications/keep-requirements/functional.md`
+
+- [UC-REQKEEP-001](keep-requirements/UC-REQKEEP-001-developer-builds-every-requirement.md): the developer builds every requirement and updates the technical specification only for how it is built (FR-REQKEEP-001 to 003, 016)
+- [UC-REQKEEP-002](keep-requirements/UC-REQKEEP-002-missing-package-stops-as-dependency.md): a requirement that needs a missing package stops as `dependency` (FR-REQKEEP-003, 004)
+- [UC-REQKEEP-003](keep-requirements/UC-REQKEEP-003-requirement-against-a-project-rule-stops-as-conflict.md): a requirement that contradicts a project rule stops as `conflict` (FR-REQKEEP-003, 005 to 011)
+- [UC-REQKEEP-004](keep-requirements/UC-REQKEEP-004-gate-fails-on-a-deleted-or-emptied-requirement.md): the implement gate fails on a deleted or emptied requirement (FR-REQKEEP-012 to 015)
+- [UC-REQKEEP-005](keep-requirements/UC-REQKEEP-005-gate-accepts-legitimate-edits-and-earlier-removals.md): the gate accepts legitimate edits and requirements the owner already removed (FR-REQKEEP-016, 017)
+- [UC-REQKEEP-006](keep-requirements/UC-REQKEEP-006-learn-the-conflict-stop-from-the-documentation.md): learn the `conflict` stop and the requirement check from the documentation (FR-REQKEEP-018, 019, 022)
+- [UC-REQKEEP-007](keep-requirements/UC-REQKEEP-007-evaluations-check-dependency-and-conflict.md): evaluations check the `dependency` and `conflict` stops (FR-REQKEEP-020, 021)
+
 ## Setup
 
 - [UC-SETUP-001](setup/UC-SETUP-001-prepare-runner-flat-configuration.md): prepare the runner for a flat configuration (FR-SETUP-001)

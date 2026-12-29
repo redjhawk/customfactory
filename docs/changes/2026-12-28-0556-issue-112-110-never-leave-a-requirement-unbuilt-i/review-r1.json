@@ -1,0 +1,34 @@
+[
+  {
+    "file": "core/bin/gates.sh",
+    "line": 212,
+    "category": "bug",
+    "body": "FR-REQKEEP-017: \"The gate does not fail on a requirement line that was already deleted or emptied on the branch when the implement stage started (for example by an owner's commit).\" `requirements_kept` takes its start state from `test_ref`, which is the TDD red commit (or the last `merge … (tests relocked)` commit), not the commit the current implement stage started from. When the owner removes or empties a requirement with a commit on the change branch after the TDD red commit, the gate still treats it as filled and fails with `requirement <ID> was deleted from …`. This is the natural way to answer the new `conflict` stop and the issue's decision rule 1 (\"Only the owner removes or changes a requirement\"): the change's requirement (e.g. TS-CART-006) lives in the change's own specification on the branch, so the owner edits it there. When the base branch has not moved, `merge_base_before_implement` returns early without a relock commit, `test_ref` stays at the TDD red commit, and every attempt fails on the requirement the owner removed, ending in a `gate` stop. The same holds for an owner's edit between review rounds. TC-025/TC-026 only cover an owner commit made before the TDD red commit, so they pass with this behaviour. Suggested fix: compare against the state at the start of the implement stage, e.g. the HEAD recorded when the implement stage loop starts (before attempt 1), or the newest of `test_ref` and any later commit not made by the developer stage. Add a gates test in which the owner's removal is committed after the TDD red commit.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "core/bin/gates.sh",
+    "line": 186,
+    "category": "readability",
+    "body": "requirement_entries re-matches `${BASH_REMATCH[0]}` against id_re just to extract the ID, then reads BASH_REMATCH[1] after the strip loop. It works, but it hides which match BASH_REMATCH refers to. Capture the ID in REQUIREMENT_DEFINITION with a group, or copy it into a local right after the first match.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "core/bin/gates.sh",
+    "line": 216,
+    "category": "readability",
+    "body": "`sed \"s|\\$|<literal TAB>$f|\"` embeds a raw tab and interpolates a path into a sed expression. Have requirement_entries print the file as a third column (`printf '%s\\t%s\\t%s\\n'` with $1 as the path), which removes the sed and the invisible tab.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "core/bin/factory.sh",
+    "line": 462,
+    "category": "nit",
+    "body": "`for f in $(git diff --name-only ...)` word-splits file names, as does start_specifications in gates.sh. Fine for the spec paths here, but `while read -r` would be safer.",
+    "axis": "standards",
+    "id": "R1-04"
+  }
+]
