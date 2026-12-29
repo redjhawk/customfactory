@@ -427,10 +427,15 @@ else
 fi
 expect "TC-001 (#217) changelog.d/129.md starts with Step: patch, has a ### Changes entry naming own version and topmost, and passes tools/release.sh check, or the release entry made from it names own version and topmost" "$p"
 
-if git -C "$ROOT" rev-parse --verify -q main >/dev/null 2>&1; then
-  changed=$(git -C "$ROOT" diff --name-only main...HEAD 2>&1)
+# The base is origin/main when the clone has it: the factory merges origin/main into the
+# branch and leaves the local main where the checkout put it, so a daily release merged
+# since then would count as an edit of the change against the stale local main.
+base=main
+git -C "$ROOT" rev-parse --verify -q origin/main >/dev/null 2>&1 && base=origin/main
+if git -C "$ROOT" rev-parse --verify -q "$base" >/dev/null 2>&1; then
+  changed=$(git -C "$ROOT" diff --name-only "$base...HEAD" 2>&1)
   p=$(grep -xE 'CHANGELOG\.md|core/VERSION' <<<"$changed" | sed 's/^/the change edits /')
-  expect "TC-002 (#217) the change edits neither CHANGELOG.md nor core/VERSION (git diff main...HEAD)" "$p"
+  expect "TC-002 (#217) the change edits neither CHANGELOG.md nor core/VERSION (git diff $base...HEAD)" "$p"
 else
   ok "TC-002 (#217) skipped: the branch main is not available (shallow clone)"
 fi
