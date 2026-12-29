@@ -1,0 +1,31 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Confirmed: requirements_kept (core/bin/gates.sh:212) and start_specifications take the start state from test_ref, which moves only with the TDD red commit or a '(tests relocked)' merge; sync_base (core/bin/factory.sh:663) returns early when the base branch has not moved. A requirement the owner removes or empties with a commit on the change branch after the TDD red commit (after a gate stop, or between review rounds) therefore fails every later implement attempt, which violates FR-REQKEEP-017 ('already deleted or emptied on the branch when the implement stage started') and UC-REQKEEP-005 A1. TC-025/TC-026 only place the owner's change before the reference commit, so they do not catch it.",
+    "followup": "none",
+    "todo": "Compare requirements with the state at the start of the current implement stage (e.g. the HEAD recorded before attempt 1 of the implement loop, passed to the gate), not test_ref; restore_specifications in factory.sh:459 uses the same reference and should follow. A gates/e2e test where the owner's removal is committed after the TDD red commit should prove it (tests are the test author's)."
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "Correct but readability only: the second =~ on BASH_REMATCH[0] (core/bin/gates.sh:189) works because nothing rematches before the printf; no behaviour is wrong.",
+    "followup": "note",
+    "todo": "In requirement_entries (core/bin/gates.sh:184-194), capture the ID with a group in REQUIREMENT_DEFINITION or copy it to a local right after the first match, instead of re-matching BASH_REMATCH[0] against id_re."
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "The sed with a literal tab and an interpolated path (core/bin/gates.sh:217) works for specification paths ($SPEC_DIR/<subject>/...), which hold no '|'; a readability improvement only.",
+    "followup": "note",
+    "todo": "Have requirement_entries take the file path as an argument and print it as a third column (printf '%s\\t%s\\t%s\\n'), removing the sed with the invisible tab at core/bin/gates.sh:216-218."
+  },
+  {
+    "id": "R1-04",
+    "blocking": false,
+    "reason": "Word splitting in `for f in $(git diff --name-only ...)` (core/bin/factory.sh:463, gates.sh:202) only matters for paths with whitespace; specification paths are subject slugs, and the same pattern is used elsewhere (discard_test_edits).",
+    "followup": "note",
+    "todo": "Optionally iterate over the git diff output with `while IFS= read -r f` in restore_specifications (core/bin/factory.sh:463) and start_specifications (core/bin/gates.sh:202)."
+  }
+]

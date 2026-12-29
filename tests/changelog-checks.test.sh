@@ -3,6 +3,7 @@
 # guard (tests/changelog-guard.sh) on fixture test folders, the guard on the repository's own tests, #76's check on
 # changelogs with newer sections on top, and the offline suite (tests/run.sh) on copies of the repository. Also #217
 # (FR-CLCHECK-008, FR-CLCHECK-012): the fragment changelog.d/129.md and what the technical specification says of it.
+# #216 (FR-CLCHECK-013, FR-CLCHECK-014): a Node check that reads CHANGELOG.md into a variable and splits it on a later line.
 # Every fixture that holds a topmost read is written with a heredoc, so that the guard does not flag this file. Offline.
 set -uo pipefail
 # The tests build their own repositories: a FACTORY_HOME exported by a factory run (its own config.sh) must not leak into them.
@@ -38,6 +39,18 @@ passes() {
   guard "$1"
   [ "$ST" -eq 0 ] || echo "the guard exited $ST on $(basename -- "$1")"
   [ -z "$OUT" ] || printf 'it printed:\n%s\n' "$OUT"
+}
+MSG='reads the topmost section of CHANGELOG.md by position; read the section of its own version (## <version>)'
+# exactly <dir> <file:line>...: nothing when the guard exits 1 on the folder and prints exactly one report line per
+# file:line given, in that order, and no other line; else the problems.
+exactly() {
+  local d=$1 n want=""
+  shift
+  for n in "$@"; do want+="$d/$n: $MSG"$'\n'; done
+  want=${want%$'\n'}
+  guard "$d"
+  [ "$ST" -eq 1 ] || echo "the guard exited $ST, not 1"
+  [ "$OUT" = "$want" ] || printf 'it printed:\n%s\nexpected:\n%s\n' "$OUT" "$want"
 }
 
 echo "the guard refuses a topmost read (FR-CLCHECK-004, FR-CLCHECK-005)"
@@ -404,6 +417,331 @@ p=""
 [ -n "$entry" ] || p="no release section of CHANGELOG.md nor fragment of changelog.d/ mentions changelog checks with \"topmost\" and \"own version\""
 expect "TC-012 a release section of CHANGELOG.md or a fragment of changelog.d/ says changelog checks read their own version's section and the offline tests refuse a topmost read" "$p"
 
+echo "a Node topmost read split over two statements (#216, FR-CLCHECK-013)"
+# R: the changelog read into a variable, line 3 of most fixtures below.
+IFS= read -r R <<'EOF'
+const text = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8');
+EOF
+
+D=$WORK/tc015/tests
+fx "$D/top.test.mjs" <<'EOF'
+import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
+const text = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8');
+const top = text.split(/^## /m)[1];
+
+test('the newest entry names the monorepo guide', () => {
+  if (!/monorepo/i.test(top)) throw new Error('no monorepo entry');
+});
+EOF
+expect "TC-015 the changelog read into text on line 3 and text.split(/^## /m)[1] on line 4: the guard fails with exactly one line naming top.test.mjs:4" \
+  "$(exactly "$D" top.test.mjs:4)"
+
+D=$WORK/tc016/tests
+fx "$D/top.test.mjs" <<'EOF'
+import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
+const text = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8');
+const sections = text.split(/^## /m);
+const top = sections[1];
+
+test('the newest entry names the monorepo guide', () => {
+  if (!/monorepo/i.test(top)) throw new Error('no monorepo entry');
+});
+EOF
+expect "TC-016 the split of the changelog text kept in sections on line 4 and sections[1] on line 5: the guard names top.test.mjs:5 only" \
+  "$(exactly "$D" top.test.mjs:5)"
+
+# The other forms of a topmost read of the changelog text, each on line 4 of its own fixture.
+fx "$WORK/tc017-variants.txt" <<'EOF'
+const top = text.split(/^## /m).slice(1)[0];
+const top = text.split(/^## /m).slice(1).shift();
+const top = text.split(/^## /m).shift();
+const top = text.split(/^## /m).at(1);
+const top = text.split(/^## /m).slice(1).at(0);
+EOF
+i=0
+while IFS= read -r line; do
+  i=$((i + 1))
+  D=$WORK/tc017-$i/tests
+  mkdir -p "$D"
+  printf "import { readFileSync } from 'node:fs';\n// A two-statement topmost read, variant %s.\n%s\n%s\n" "$i" "$R" "$line" >"$D/top.test.mjs"
+  expect "TC-017 the changelog text read on line 3 and \`$line\` on line 4 fails the guard, naming top.test.mjs:4" \
+    "$(exactly "$D" top.test.mjs:4)"
+done <"$WORK/tc017-variants.txt"
+
+# A split sliced from 1 kept in sections on line 4, its first element taken on line 5.
+fx "$WORK/tc018-variants.txt" <<'EOF'
+const top = sections[0];
+const top = sections.at(0);
+const top = sections.shift();
+EOF
+i=0
+while IFS= read -r line; do
+  i=$((i + 1))
+  D=$WORK/tc018-$i/tests
+  mkdir -p "$D"
+  printf "import { readFileSync } from 'node:fs';\n// A sliced split of the changelog text, variant %s.\n%s\n%s\n%s\n" \
+    "$i" "$R" 'const sections = text.split(/^## /m).slice(1);' "$line" >"$D/top.test.mjs"
+  expect "TC-018 text.split(/^## /m).slice(1) kept in sections on line 4 and \`$line\` on line 5 fails the guard, naming top.test.mjs:5 only" \
+    "$(exactly "$D" top.test.mjs:5)"
+done <"$WORK/tc018-variants.txt"
+
+D=$WORK/tc019-literal/tests
+fx "$D/top.test.mjs" <<'EOF'
+import { readFileSync } from 'node:fs';
+const changelog = readFileSync('../CHANGELOG.md', 'utf8');
+const top = changelog.split(/^## /m)[1];
+EOF
+expect "TC-019 const changelog = readFileSync('../CHANGELOG.md', 'utf8') and changelog.split(/^## /m)[1] on line 3: the guard names top.test.mjs:3" \
+  "$(exactly "$D" top.test.mjs:3)"
+
+D=$WORK/tc019-fs/tests
+fx "$D/top.test.mjs" <<'EOF'
+import fs from 'node:fs';
+let log = fs.readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8');
+
+const top = log.split(/^## /m)[1];
+EOF
+expect "TC-019 let log = fs.readFileSync(new URL('../CHANGELOG.md', ...)) and log.split(/^## /m)[1] on line 4: the guard names top.test.mjs:4" \
+  "$(exactly "$D" top.test.mjs:4)"
+
+D=$WORK/tc019-join/tests
+fx "$D/top.test.mjs" <<'EOF'
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+var notes = readFileSync(join(root, 'CHANGELOG.md'), 'utf8');
+const top = notes.split(/^## /m)[1];
+EOF
+expect "TC-019 var notes = readFileSync(join(root, 'CHANGELOG.md'), 'utf8') and notes.split(/^## /m)[1] on line 6: the guard names top.test.mjs:6" \
+  "$(exactly "$D" top.test.mjs:6)"
+
+D=$WORK/tc019-star/tests
+fx "$D/top.test.mjs" <<'EOF'
+import * as fs from 'fs';
+const body = fs.readFileSync('../CHANGELOG.md', 'utf8');
+const top = body.split(/^## /m)[1];
+EOF
+expect "TC-019 const body = fs.readFileSync('../CHANGELOG.md', 'utf8') (fs imported from 'fs') and body.split(/^## /m)[1] on line 3: the guard names top.test.mjs:3" \
+  "$(exactly "$D" top.test.mjs:3)"
+
+# Reads of the changelog text that the guard must not refuse (FR-CLCHECK-007), each on line 4 of its own fixture.
+fx "$WORK/tc020-variants.txt" <<'EOF'
+const own = text.split(/^## 1\.3\.0( |$)/m)[1];
+const own = text.split(/^## /m).find((s) => s.startsWith('1.3.0'));
+const at = text.indexOf('## 1.3.0');
+const above = text.split('## 1.2.0')[0];
+const has = /foo/.test(text);
+const named = text.includes('topmost');
+EOF
+i=0
+while IFS= read -r line; do
+  i=$((i + 1))
+  D=$WORK/tc020-$i/tests
+  mkdir -p "$D"
+  printf "import { readFileSync } from 'node:fs';\n// A read of the changelog text that names its version, variant %s.\n%s\n%s\n" "$i" "$R" "$line" >"$D/own.test.mjs"
+  expect "TC-020 the changelog text read on line 3 and \`$line\` on line 4 passes the guard silently" "$(passes "$D")"
+done <"$WORK/tc020-variants.txt"
+
+D=$WORK/tc021/tests
+fx "$D/own.test.mjs" <<'EOF'
+import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
+const text = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8');
+const sections = text.split(/^## /m);
+const own = sections.find((s) => s.startsWith('1.3.0'));
+const notes = sections.filter((s) => s.includes('monorepo'));
+let n = 0;
+for (const s of sections) if (s.includes('guard')) n++;
+const count = sections.length;
+
+test('the 1.3.0 entry exists', () => {
+  if (!own || !notes || n < 0 || count < 1) throw new Error('no entry');
+});
+EOF
+expect "TC-021 a split of the changelog text used through find, filter, for ... of and length passes the guard silently" "$(passes "$D")"
+
+D=$WORK/tc022-tmp/tests
+fx "$D/fixture.test.mjs" <<'EOF'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+const dir = mkdtempSync(join(tmpdir(), 'cl-'));
+writeFileSync(join(dir, 'CHANGELOG.md'), '# Changelog\n\n## 2.0.0\n\nNew.\n');
+const text = readFileSync(join(dir, 'CHANGELOG.md'), 'utf8');
+const top = text.split(/^## /m)[1];
+EOF
+expect "TC-022 a text read from a temporary fixture CHANGELOG.md (join(dir, ...) after mkdtempSync) and split by position passes the guard silently" \
+  "$(passes "$D")"
+
+D=$WORK/tc022-readme/tests
+fx "$D/readme.test.mjs" <<'EOF'
+import { readFileSync } from 'node:fs';
+const text = readFileSync('../README.md', 'utf8');
+const top = text.split(/^## /m)[1];
+EOF
+expect "TC-022 a text read from README.md and split by position passes the guard silently" "$(passes "$D")"
+
+D=$WORK/tc023-other/tests
+fx "$D/two.test.mjs" <<'EOF'
+import { readFileSync } from 'node:fs';
+// Two texts: the changelog and another file.
+const text = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8');
+const other = readFileSync('x.txt', 'utf8');
+const top = other.split(/^## /m)[1];
+EOF
+expect "TC-023 the first section of another file's text (other, read from x.txt) passes the guard silently" "$(passes "$D")"
+
+D=$WORK/tc023-text/tests
+fx "$D/two.test.mjs" <<'EOF'
+import { readFileSync } from 'node:fs';
+// Two texts: the changelog and another file.
+const text = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8');
+const other = readFileSync('x.txt', 'utf8');
+const top = text.split(/^## /m)[1];
+EOF
+expect "TC-023 with another text read in between, the first section of the changelog text on line 5 fails the guard, naming two.test.mjs:5" \
+  "$(exactly "$D" two.test.mjs:5)"
+
+D=$WORK/tc024/tests
+fx "$D/a.test.mjs" <<'EOF'
+import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
+const text = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8');
+
+test('the newest entry', () => {
+  const top = text.split(/^## /m).slice(1)[0];
+  if (!top) throw new Error('no entry');
+});
+EOF
+fx "$D/b.test.mjs" <<'EOF'
+import { readFileSync } from 'node:fs';
+const text = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8');
+const own = text.split(/^## /m).find((s) => s.startsWith('1.3.0'));
+// The newest section, read again in one statement.
+const first = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8').split(/^## /m)[1];
+
+// And from the text read above.
+const sections = text.split(/^## /m);
+const top = sections[1];
+EOF
+expect "TC-024 topmost reads in two files are named exactly a.test.mjs:6, b.test.mjs:5 (one statement) and b.test.mjs:9 (two statements), in that order" \
+  "$(exactly "$D" a.test.mjs:6 b.test.mjs:5 b.test.mjs:9)"
+guard "$D"
+first=$OUT
+guard "$D"
+p=""
+[ "$OUT" = "$first" ] || p=$(printf 'the second run printed something else:\n%s\n---\n%s\n' "$first" "$OUT")
+expect "TC-024 a second run of the guard on the same folder prints the same lines" "$p"
+
+D=$WORK/tc025/tests
+fx "$D/a.test.mjs" <<'EOF'
+import { readFileSync } from 'node:fs';
+// The changelog text, for the other tests.
+export const text = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8');
+EOF
+fx "$D/b.test.mjs" <<'EOF'
+import { text } from './a.test.mjs';
+// The changelog text comes from another file.
+const top = text.split(/^## /m)[1];
+EOF
+expect "TC-025 a topmost read of a text imported from another test file that reads the changelog passes the guard silently (documented limit)" \
+  "$(passes "$D")"
+
+D=$WORK/tc026/tests
+fx "$D/later.test.mjs" <<'EOF'
+import { readFileSync } from 'node:fs';
+// A split of a text read below, not before.
+const top = (text) => text.split(/^## /m)[1];
+// The changelog.
+
+const text = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8');
+EOF
+expect "TC-026 text.split(/^## /m)[1] on line 3 with the changelog read into text only on line 6 passes the guard silently" "$(passes "$D")"
+
+D=$WORK/tc027/tests
+fx "$D/top.test.mjs" <<'EOF'
+import { readFileSync } from 'node:fs';
+// A two-statement topmost read.
+const text = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8');
+const top = text.split(/^## /m)[1];
+EOF
+fx "$D/node.test.sh" <<'EOF'
+#!/usr/bin/env bash
+node --input-type=module -e "
+import { readFileSync } from 'node:fs';
+const text = readFileSync('CHANGELOG.md', 'utf8');
+const top = text.split(/^## /m)[1];
+if (!top) process.exit(1);
+"
+EOF
+fx "$D/helper.mjs" <<'EOF'
+import { readFileSync } from 'node:fs';
+const text = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8');
+export const top = text.split(/^## /m)[1];
+EOF
+fx "$D/notes.md" <<'EOF'
+const text = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8');
+const top = text.split(/^## /m)[1];
+EOF
+fx "$D/sub/old.test.mjs" <<'EOF'
+import { readFileSync } from 'node:fs';
+const text = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8');
+const top = text.split(/^## /m)[1];
+EOF
+expect "TC-027 of a .test.sh, helper.mjs, notes.md, a subfolder and top.test.mjs holding the two-statement read, only top.test.mjs:4 is refused" \
+  "$(exactly "$D" top.test.mjs:4)"
+
+expect "TC-028 the guard on the repository's own tests/ exits 0 and prints nothing, the two-statement fixtures of this file included" \
+  "$(passes "$ROOT/tests")"
+OUT=$(bash "$GUARD" 2>&1)
+ST=$?
+p=""
+[ "$ST" -eq 0 ] || p+="the guard exited $ST"$'\n'
+[ -z "$OUT" ] || p+="it printed:"$'\n'"$OUT"
+expect "TC-028 the guard without an argument scans the repository's tests/, exits 0 and prints nothing" "$p"
+
+echo "the known limit and the changelog entry of #216 (FR-CLCHECK-014)"
+# not_seen (stdin: a text): its sentences that say what the guard does not see, one per line (not a requirement
+# saying the limit "no longer" lists something).
+not_seen() { tr '\n' ' ' | sed 's/\. /.\n/g' | grep -iE 'not seen|not see' | grep -viF 'no longer'; }
+# limit_problems <name> (stdin: a text): nothing when its known limit lists a single statement over several lines, a
+# heading pattern built in a variable and a text passed through another file, and not the two-statement Node read.
+limit_problems() {
+  local s
+  s=$(not_seen)
+  [ -n "$s" ] || { echo "$1 has no sentence saying what the guard does not see"; return; }
+  grep -iE 'two[ -]statements?|later (line|statement)|into a variable|spread over several lines' <<<"$s" | sed "s|^|$1 still lists: |"
+  grep -iF 'single statement' <<<"$s" | grep -iF 'heading pattern' | grep -iqF 'another file' ||
+    echo "$1: no sentence of its limit lists a single statement over several lines, a heading pattern built in a variable and a text passed through another file"
+}
+p=$(awk 'NR > 1 && /^#/ {sub(/^# ?/, ""); print; next} NR > 1 {exit}' "$GUARD" | limit_problems "the header of tests/changelog-guard.sh")
+for f in functional technical; do
+  q=$(limit_problems "docs/specifications/changelog-checks/$f.md" <"$ROOT/docs/specifications/changelog-checks/$f.md")
+  [ -z "$q" ] || p+=${p:+$'\n'}$q
+done
+expect "TC-031 the known limit of the guard's header, functional.md and technical.md no longer lists the two-statement Node read and still lists the other three" "$p"
+
+# words_216 (stdin: an entry): true when it says the guard refuses a Node check reading CHANGELOG.md into a variable
+# and taking its topmost section on a later line.
+words_216() { tr '\n' ' ' | grep -iF 'node' | grep -F 'CHANGELOG.md' | grep -iF 'variable' | grep -iF 'topmost' | grep -iqF 'later line'; }
+p="" frag="" released=no
+for f in "$ROOT"/changelog.d/*.md; do
+  [ -f "$f" ] && [ "$(basename -- "$f")" != README.md ] || continue
+  ! words_216 <"$f" || frag=$f
+done
+while IFS= read -r s; do
+  ! words_216 <<<"$s" || released=yes
+done < <(awk '/^## / {if (s != "") print s; s = $0; next} {s = s " " $0} END {if (s != "") print s}' "$ROOT/CHANGELOG.md")
+if [ -n "$frag" ]; then
+  p=$(bash "$ROOT/tools/release.sh" check "$frag" 2>&1) || p=${p:-"tools/release.sh check refuses $frag"}
+elif [ "$released" = no ]; then
+  p="no fragment of changelog.d/ nor release section of CHANGELOG.md says the guard refuses a Node check that reads CHANGELOG.md into a variable and takes its topmost section on a later line"
+fi
+expect "TC-032 a well-formed changelog.d/ fragment (or a release section of CHANGELOG.md) says the guard now refuses a Node check reading CHANGELOG.md into a variable and taking its topmost section on a later line" "$p"
+
 echo "the fragment of #129 and the technical specification (#217, FR-CLCHECK-008, FR-CLCHECK-012)"
 # The TC numbers of this block are those of docs/changes/2026-12-25-0217-*/testcases.md, not the #129 ones above.
 FRAG=$ROOT/changelog.d/129.md
@@ -427,15 +765,10 @@ else
 fi
 expect "TC-001 (#217) changelog.d/129.md starts with Step: patch, has a ### Changes entry naming own version and topmost, and passes tools/release.sh check, or the release entry made from it names own version and topmost" "$p"
 
-# The base is origin/main when the clone has it: the factory merges origin/main into the
-# branch and leaves the local main where the checkout put it, so a daily release merged
-# since then would count as an edit of the change against the stale local main.
-base=main
-git -C "$ROOT" rev-parse --verify -q origin/main >/dev/null 2>&1 && base=origin/main
-if git -C "$ROOT" rev-parse --verify -q "$base" >/dev/null 2>&1; then
-  changed=$(git -C "$ROOT" diff --name-only "$base...HEAD" 2>&1)
+if git -C "$ROOT" rev-parse --verify -q main >/dev/null 2>&1; then
+  changed=$(git -C "$ROOT" diff --name-only main...HEAD 2>&1)
   p=$(grep -xE 'CHANGELOG\.md|core/VERSION' <<<"$changed" | sed 's/^/the change edits /')
-  expect "TC-002 (#217) the change edits neither CHANGELOG.md nor core/VERSION (git diff $base...HEAD)" "$p"
+  expect "TC-002 (#217) the change edits neither CHANGELOG.md nor core/VERSION (git diff main...HEAD)" "$p"
 else
   ok "TC-002 (#217) skipped: the branch main is not available (shallow clone)"
 fi
@@ -560,6 +893,11 @@ release_suite() {
 }
 expect "TC-010 with a new section ## 99.0.0 on top of CHANGELOG.md and no test edited, tests/run.sh exits 0" "$(release_suite "$st1" "$WORK/release-1.log")"
 expect "TC-010 with a second section ## 99.1.0 on top as well, tests/run.sh still exits 0" "$(release_suite "$st2" "$WORK/release-2.log")"
+p=""
+grep -qx '== changelog guard' "$WORK/release-1.log" || p+="tests/run.sh did not run the guard (no == changelog guard line)"$'\n'
+[ -z "$(guard_section "$WORK/release-1.log")" ] || p+=$(printf 'the guard printed:\n'; guard_section "$WORK/release-1.log")$'\n'
+[ "$st1" -eq 0 ] || p+="tests/run.sh exited $st1"
+expect "TC-029 with ## 99.0.0 on top of CHANGELOG.md, tests/run.sh exits 0 and its == changelog guard step prints no offending line" "$p"
 
 # A small copy: the guard step of tests/run.sh is what TC-011 proves, not the other test files.
 C=$WORK/topmost
@@ -597,6 +935,46 @@ grep -qx '== changelog guard' "$WORK/topmost-2.log" || p+="tests/run.sh did not 
 [ -z "$(guard_section "$WORK/topmost-2.log")" ] || p+=$(printf 'the guard printed:\n'; guard_section "$WORK/topmost-2.log")$'\n'
 [ "$st" -eq 0 ] || p+=$(printf 'tests/run.sh exited %s:\n' "$st"; failures "$WORK/topmost-2.log")
 expect "TC-011 once line 5 reads ## 0.11.2 by its heading, the guard prints nothing and tests/run.sh exits 0" "$p"
+
+# A small copy again: the guard step of tests/run.sh on a Node check split over two statements (#216).
+C=$WORK/two-statement
+repo_copy "$C" small
+fx "$C/tests/zz-two-statement.test.mjs" <<'EOF'
+import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
+const text = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8');
+const top = text.split(/^## /m)[1];
+
+test('the entry exists', () => {
+  if (!top) throw new Error('no entry');
+});
+EOF
+commit_copy "$C" "a two-statement topmost read"
+suite "$C" "$WORK/two-statement-1.log"
+st=$?
+p=""
+[ "$st" -ne 0 ] || p+="tests/run.sh exited 0"$'\n'
+grep -qE -- "$(names zz-two-statement.test.mjs:4)" "$WORK/two-statement-1.log" || p+="its output does not name zz-two-statement.test.mjs:4"$'\n'
+[ -z "$p" ] || p+=$(printf 'the guard printed:\n'; guard_section "$WORK/two-statement-1.log")
+expect "TC-030 a new tests/zz-two-statement.test.mjs, named nowhere in run.sh, whose line 4 splits the changelog text of line 3 by position: tests/run.sh fails naming zz-two-statement.test.mjs:4" "$p"
+fx "$C/tests/zz-two-statement.test.mjs" <<'EOF'
+import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
+const text = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8');
+const top = text.split(/^## /m).find((s) => /^0\.11\.2( |\n)/.test(s));
+
+test('the entry exists', () => {
+  if (!top) throw new Error('no entry');
+});
+EOF
+commit_copy "$C" "the read of its own version"
+suite "$C" "$WORK/two-statement-2.log"
+st=$?
+p=""
+grep -qx '== changelog guard' "$WORK/two-statement-2.log" || p+="tests/run.sh did not run the guard (no == changelog guard line)"$'\n'
+[ -z "$(guard_section "$WORK/two-statement-2.log")" ] || p+=$(printf 'the guard printed:\n'; guard_section "$WORK/two-statement-2.log")$'\n'
+[ "$st" -eq 0 ] || p+=$(printf 'tests/run.sh exited %s:\n' "$st"; failures "$WORK/two-statement-2.log")
+expect "TC-030 once line 4 selects ## 0.11.2 by its heading, the guard prints nothing and tests/run.sh exits 0" "$p"
 
 echo "#230: a changelog check passes wherever its text sits (FR-CLCHECK-009 to FR-CLCHECK-011)"
 # The sentences the checks look for and the names of the checks, as literals.

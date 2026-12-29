@@ -1,0 +1,10 @@
+[
+  {
+    "id": "R2-01",
+    "blocking": true,
+    "fix": "tests",
+    "reason": "Confirmed: IMPLEMENT_START (core/bin/factory.sh:765) and implement_start (core/bin/gates.sh:64-65), the round-1 fix for FR-REQKEEP-017 / UC-REQKEEP-005 A1, appear in no file under tests/, and the existing cases put the owner's change before the TDD red commit, so reverting to test_ref or setting IMPLEMENT_START at the wrong point passes every test. The requirement's case is unproven, which triage R1-01 already asked the test author to cover.",
+    "followup": "none",
+    "todo": "Add a gates test (or e2e through stage_implement) where the owner deletes or empties a requirement in a commit after the TDD red commit, base branch unmoved: requirements_kept passes with IMPLEMENT_START at that commit and fails without it; and restore_specifications restores the owner's version, not the test_ref version."
+  }
+]

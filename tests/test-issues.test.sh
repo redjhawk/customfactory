@@ -368,10 +368,12 @@ t "TC-010 and again after it: e2e runs before checks" runs_before "$WORK/suite.l
 # The checks of each file before this change, measured on main: their count stays. #180 added 7 checks to
 # tests/e2e.test.sh (TC-025) and 83 to tests/checks.test.sh (its log fetch retries). #242 added 8 checks to
 # tests/e2e.test.sh (TC-127) and 53 to tests/checks.test.sh (TC-105 to TC-107, TC-116 to TC-119, TC-122 to TC-126).
-t "TC-010 tests/e2e.test.sh, after checks, makes its 142 checks and all pass" test "$(file_summary "$WORK/suite.log" e2e)" = "142 passed, 0 failed"
+# #112 added 32 checks to tests/e2e.test.sh (TC-007 to TC-009, TC-012, TC-013, TC-020, TC-021, TC-025) and 3 to
+# tests/progress-comment.test.sh (TC-011).
+t "TC-010 tests/e2e.test.sh, after checks, makes its 174 checks and all pass" test "$(file_summary "$WORK/suite.log" e2e)" = "174 passed, 0 failed"
 t "TC-010 tests/checks.test.sh, before e2e, makes its 266 checks and all pass" test "$(file_summary "$WORK/suite.log" checks)" = "266 passed, 0 failed"
 t "TC-010 tests/checks.test.sh, after e2e, makes its 266 checks and all pass" test "$(file_summary "$WORK/suite.log" zz-checks-again)" = "266 passed, 0 failed"
-for fc in progress-comment:292 log-groups:79 run-summary:105 launch-without-label:27 components:32 ai-requests:93; do
+for fc in progress-comment:295 log-groups:79 run-summary:105 launch-without-label:27 components:32 ai-requests:93; do
   f=${fc%%:*} n=${fc#*:}
   t "TC-010 tests/$f.test.sh makes its $n checks and all pass" test "$(file_summary "$WORK/suite.log" "$f")" = "$n passed, 0 failed"
 done

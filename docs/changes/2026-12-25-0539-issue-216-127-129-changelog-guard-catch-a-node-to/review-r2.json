@@ -1,0 +1,26 @@
+[
+  {
+    "file": "tests/changelog-guard.sh",
+    "line": 52,
+    "category": "bug",
+    "body": "Round 2 fixes R1-01: an `import { mkdtempSync ... }` line no longer exempts later reads, and TC-022 (`const dir = mkdtempSync(join(tmpdir(), 'cl-'))`) still passes. The new rule is narrower than the old one, though, and now flags some fixture reads. functional.md:29 leaves out of scope \"Changelog fixtures that a test writes itself (a test's own temporary `CHANGELOG.md`): only reads of the repository's `CHANGELOG.md` are changelog checks\". Problem: a temporary-directory variable is recorded only when the line has the exact form `const|let|var <name> = [await] [x.]mkdtemp[Sync](`. Three common forms are missed: (1) a wrapped call, `const dir = realpathSync(mkdtempSync(join(tmpdir(), 'x')))`, which this repo uses at tests/supervisor.test.mjs:396; (2) a declaration and assignment on separate lines, `let dir; beforeEach(() => { dir = mkdtempSync(...) })`; (3) `join(os.tmpdir(), ...)`, because `tmpread` accepts only a bare `tmpdir()`. In each case `const text = readFileSync(join(dir, 'CHANGELOG.md'), 'utf8'); text.split(/^## /m)[1]` is now reported as a read of the repository changelog, and the whole suite fails. The old `tmpseen` rule let these through. Suggested fix: record `<name>` whenever the right-hand side of an assignment (`[const|let|var] <name> =`) contains `mkdtemp(Sync)?\\(` anywhere, declared or not, and accept `(os\\.)?tmpdir\\(\\)` in `tmpread`. Add a TC-022 variant with `realpathSync(mkdtempSync(...))`, and update technical.md:43 to match.",
+    "axis": "spec",
+    "id": "R2-01"
+  },
+  {
+    "file": "tests/changelog-guard.sh",
+    "line": 52,
+    "category": "test",
+    "body": "The R1-01 fix (tmpv[] assigned only from a mkdtemp(Sync)( call) has no regression case: no fixture in tests/changelog-checks.test.sh has an `import { mkdtempSync, readFileSync } ...` line followed by `readFileSync(join(root, 'CHANGELOG.md'))` and `.split(/^## /m)[1]` that must be refused (the technical spec's last sentence of pattern 6 states this rule). Only the passing TC-022 fixture uses that import. Add the refusal fixture (test files are locked at this stage, so the tests stage or a follow-up must do it); without it the old `mkdtemp` substring behaviour could return unnoticed.",
+    "axis": "standards",
+    "id": "R2-02"
+  },
+  {
+    "file": "tests/changelog-guard.sh",
+    "line": 54,
+    "category": "nit",
+    "body": "The variable-name extraction (`name = substr($0, RSTART, RLENGTH); sub(/^(const|let|var) +/, \"\", name); sub(/ *=.*$/, \"\", name)`) now appears three times (lines 53-54, 61-62, 74-75), where round 1 saw two. A small awk function `varname(kind)` would remove the copies. Judgement call, same family as R1-03.",
+    "axis": "standards",
+    "id": "R2-03"
+  }
+]

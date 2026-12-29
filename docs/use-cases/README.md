@@ -34,6 +34,7 @@ Specification: `docs/specifications/changelog-checks/functional.md`
 - [UC-CLCHECK-002](changelog-checks/UC-CLCHECK-002-check-that-reads-the-topmost-section-is-refused.md): a check that reads the topmost section is refused, naming file and line (FR-CLCHECK-004, 005, 007)
 - [UC-CLCHECK-003](changelog-checks/UC-CLCHECK-003-check-passes-wherever-its-text-sits.md): a changelog check passes wherever its text sits, and the suite passes on `main` (FR-CLCHECK-009 to 011)
 - [UC-CLCHECK-004](changelog-checks/UC-CLCHECK-004-learn-the-changelog-work-from-the-technical-spec.md): learn the changelog work of the change (the `changelog.d/129.md` fragment) from the technical specification (FR-CLCHECK-008, 012)
+- [UC-CLCHECK-005](changelog-checks/UC-CLCHECK-005-node-check-that-reads-the-topmost-section-over-two-statements-is-refused.md): a Node check that reads the topmost section over two statements is refused, naming the later line (FR-CLCHECK-005, 007, 013, 014)
 
 ## Test issues
 
@@ -285,6 +286,18 @@ Specification: `docs/specifications/dependency-question/functional.md`
 - [UC-DEPQ-008](dependency-question/UC-DEPQ-008-accepted-package-is-missing-on-the-base-branch.md): the accepted package is not on the base branch (FR-DEPQ-004, 006)
 - [UC-DEPQ-009](dependency-question/UC-DEPQ-009-learn-the-dependency-question-from-the-documentation.md): learn the dependency question from the documentation (FR-DEPQ-012)
 - [UC-DEPQ-010](dependency-question/UC-DEPQ-010-evaluation-checks-the-dependency-question.md): the evaluation checks the dependency question (FR-DEPQ-001, 002, 004, 013)
+
+## Keep every requirement
+
+Specification: `docs/specifications/keep-requirements/functional.md`
+
+- [UC-REQKEEP-001](keep-requirements/UC-REQKEEP-001-developer-builds-every-requirement.md): the developer builds every requirement and updates the technical specification only for how it is built (FR-REQKEEP-001 to 003, 016)
+- [UC-REQKEEP-002](keep-requirements/UC-REQKEEP-002-missing-package-stops-as-dependency.md): a requirement that needs a missing package stops as `dependency` (FR-REQKEEP-003, 004)
+- [UC-REQKEEP-003](keep-requirements/UC-REQKEEP-003-requirement-against-a-project-rule-stops-as-conflict.md): a requirement that contradicts a project rule stops as `conflict` (FR-REQKEEP-003, 005 to 011)
+- [UC-REQKEEP-004](keep-requirements/UC-REQKEEP-004-gate-fails-on-a-deleted-or-emptied-requirement.md): the implement gate fails on a deleted or emptied requirement (FR-REQKEEP-012 to 015)
+- [UC-REQKEEP-005](keep-requirements/UC-REQKEEP-005-gate-accepts-legitimate-edits-and-earlier-removals.md): the gate accepts legitimate edits and requirements the owner already removed (FR-REQKEEP-016, 017)
+- [UC-REQKEEP-006](keep-requirements/UC-REQKEEP-006-learn-the-conflict-stop-from-the-documentation.md): learn the `conflict` stop and the requirement check from the documentation (FR-REQKEEP-018, 019, 022)
+- [UC-REQKEEP-007](keep-requirements/UC-REQKEEP-007-evaluations-check-dependency-and-conflict.md): evaluations check the `dependency` and `conflict` stops (FR-REQKEEP-020, 021)
 
 ## Setup
 

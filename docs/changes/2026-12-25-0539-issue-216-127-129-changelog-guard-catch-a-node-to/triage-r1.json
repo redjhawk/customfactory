@@ -1,0 +1,24 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Confirmed: tests/changelog-guard.sh:44 sets tmpseen on any line matching `mkdtemp`, including `import { mkdtempSync, readFileSync } from 'node:fs';` on line 1. After that, line 47 skips recording every `readFileSync(join(...CHANGELOG.md...))`, so `text.split(/^## /m)[1]` passes. That is a false negative against FR-CLCHECK-009 / TC-019 for a header this repo already uses (tests/supervisor.test.mjs:5). The technical spec's rule (technical.md:36) means a temporary directory being created, not an import.",
+    "followup": "none",
+    "todo": "**Problem.** `tests/changelog-guard.sh:44` sets `tmpseen` on an import line that only names `mkdtempSync`, so later repository reads through `join`/`resolve`/`path.join` are not recorded.\n\n**Suggested work.** Set `tmpseen` only on a call (`mkdtemp(Sync)?\\(` or `tmpdir\\(`) on a line that is not an `import`/`require` line. Correct pattern 6 in `docs/specifications/changelog-checks/technical.md:36` to match. A fixture for TC-019 with the `mkdtempSync` import line, then `readFileSync(join(root, 'CHANGELOG.md'))` and `.split(/^## /m)[1]`, should be refused."
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "The technical specification defines TC-031 as a grep of the header, functional.md and technical.md (docs/specifications/changelog-checks/technical.md:108), and FR-CLCHECK-010 is about the documented limit. So the test checks what its case asks for. Matching on wording is brittle, but it is not wrong.",
+    "followup": "note",
+    "todo": "**Problem.** The TC-031 block in `tests/changelog-checks.test.sh:705-724` matches exact phrases ('not seen', 'single statement', 'heading pattern', 'another file'), so rephrasing the guard header or the specs breaks it.\n\n**Suggested work.** Loosen the matching, for example to a single marker per limit item, or rely on the behavioural cases (TC-025) for the limits that can be exercised."
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "Readability only. The name extraction at tests/changelog-guard.sh:48-49 repeats lines 61-62, and `tmpseen`/`tname` are terse. Behaviour is unaffected.",
+    "followup": "note",
+    "todo": "**Problem.** `tests/changelog-guard.sh:42-68`: the variable-name extraction (`substr`/`sub`) is duplicated, and the names `tmpseen` and `tname` say little.\n\n**Suggested work.** Extract an awk function (e.g. `varname()`) used by both branches, and rename to `fixture_seen` / `text_vars`."
+  }
+]
