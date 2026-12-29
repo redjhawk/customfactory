@@ -475,6 +475,67 @@ add summary_line 'update retries: the installed version is unreadable'
 add no_writes
 expect "TC-031 --dry-run prints the unknown-version and unreadable-version lines too, and writes nothing" "$p"
 
+echo "the version a stop records"
+# stop_marker of lib.sh, as a run calls it: FACTORY_BIN is the scripts' folder, VERSION is next to it, state.json
+# holds the stage and round. marker_json <VERSION content|-> <reason> [extra JSON]: the marker's JSON, keys sorted.
+LIBT=$TMP/lib
+mkdir -p "$LIBT/core/bin"
+echo '{"stage": "merge", "round": 1}' >"$LIBT/state.json"
+marker_json() {
+  if [ "$1" = - ]; then rm -f "$LIBT/core/VERSION"; else printf '%s' "$1" >"$LIBT/core/VERSION"; fi
+  bash -c 'source "$1/core/bin/lib.sh"; FACTORY_BIN=$2; STATE=$3; stop_marker "${@:4}"' _ "$ROOT" "$LIBT/core/bin" "$LIBT/state.json" "${@:2}" |
+    sed -nE 's/^<!-- factory-stop (\{.*\}) -->$/\1/p' | jq -cS . 2>&1
+}
+is_json() { [ "$2" = "$3" ] || printf '%s: got %s, expected %s\n' "$1" "${2:-nothing}" "$3"; } # is_json <what> <got> <expected>
+p=""
+add is_json 'VERSION 1.4.0' "$(marker_json $'1.4.0\n' merge-conflict)" '{"reason":"merge-conflict","round":1,"stage":"merge","version":"1.4.0"}'
+add is_json 'VERSION " 1.4.0 " with blank lines' "$(marker_json $' 1.4.0 \n\n' merge-conflict)" '{"reason":"merge-conflict","round":1,"stage":"merge","version":"1.4.0"}'
+expect "TC-002 a run's merge-conflict stop marker records the installed version from VERSION next to the scripts, blanks removed" "$p"
+p=""
+add is_json 'no VERSION file' "$(marker_json - merge-conflict)" '{"reason":"merge-conflict","round":1,"stage":"merge"}'
+expect "TC-024 with no readable VERSION, the stop marker has no version (the supervisor sees it as unknown)" "$p"
+p=""
+add is_json 'extra object with a version' "$(marker_json $'1.4.0\n' base-bug '{"version":"9.9.9","waiting_on":5}')" \
+  '{"reason":"base-bug","round":1,"stage":"merge","version":"9.9.9","waiting_on":5}'
+expect "TC-002 the fields of the extra object passed to stop_marker come after the version and win" "$p"
+
+# #230 stopped on a failed gate at testcases/0 under 1.6.0, and its two repairs did not help: the pass gives up.
+s230() {
+  new_fixture
+  issues "$(iss 230 type:use-case,factory:testcases)"
+  comments 230 "$(stop_c 2026-11-01T00:00:00Z gate testcases 0 1.6.0)" \
+    "$(sup_c 2026-11-01T01:00:00Z '{"action":"repair","reason":"gate","progress":"testcases/0","attempt":1}')" \
+    "$(sup_c 2026-11-01T02:00:00Z '{"action":"repair","reason":"gate","progress":"testcases/0","attempt":2}')"
+}
+give_up_version() { # the version in the give-up marker posted on #n by the last passes ("none" without one)
+  posted_on "$1" | sed -nE 's/^<!-- factory-supervisor (\{.*"action":"give-up".*\}) -->$/\1/p' | tail -1 | jq -r '.version // "none"' 2>&1
+}
+s230
+installed 1.6.0
+pass
+p=""
+add exit_ok
+v=$(give_up_version 230)
+[ "$v" = 1.6.0 ] || p+="the give-up marker posted on #230 has version '${v:-no give-up posted}', expected 1.6.0: $(posted_on 230)"$'\n'
+expect "TC-006 a give-up posted by a pass with 1.6.0 installed records \"version\":\"1.6.0\" in its marker" "$p"
+installed 1.7.0
+pass
+p=""
+add exit_ok
+add launched_is 230
+add retry_comments_are 230 1
+add summary_line '#230 tried again after the update from 1.6.0 to 1.7.0'
+expect "TC-006 that give-up is tried again by the first pass with 1.7.0 installed (from 1.6.0 to 1.7.0)" "$p"
+
+s230
+rm -f "$FIX/VERSION"
+pass
+p=""
+add exit_ok
+v=$(give_up_version 230)
+[ "$v" = none ] || p+="the give-up marker posted on #230 has version '${v:-no give-up posted}', expected none: $(posted_on 230)"$'\n'
+expect "TC-024 a give-up posted while the installed version is unreadable records no version" "$p"
+
 echo "documentation"
 section() { awk -v h="$2" '$0 == h {on = 1; next} on && /^## / {exit} on' "$1"; } # section <file> <heading line>
 s=$(section core/docs/WORKFLOW.md '## Supervisor and repair')
