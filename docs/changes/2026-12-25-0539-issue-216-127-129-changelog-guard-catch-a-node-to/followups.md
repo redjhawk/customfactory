@@ -39,3 +39,9 @@ Issue: https://github.com/redjhawk/customfactory/issues/256
 **Problem.** `tests/changelog-guard.sh:53-54, 61-62, 74-75` repeat the variable-name extraction (`substr($0, RSTART, RLENGTH)`, then the two `sub` calls).
 
 **Suggested work.** Move it into one awk function (e.g. `varname()`) called from the three places. This can be done together with the R1-03 note.
+
+## R3-01 Problem:** the TC-002 skip message in `tests/changelog-checks.test.sh:778` says 'the branc
+
+**Problem:** the TC-002 skip message in `tests/changelog-checks.test.sh:778` says 'the branch main is not available', but the base is origin/main or main (lines 771-773).
+
+**Suggested work:** reword to 'skipped: neither origin/main nor main is available (shallow clone)'.
