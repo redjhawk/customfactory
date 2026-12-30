@@ -33,7 +33,7 @@ Topmost-read patterns (a line that names the changelog and matches one is flagge
 6. `.mjs`, changelog text in a variable (#216, FR-CLCHECK-013): a line that assigns a variable from a single-statement `readFileSync(...)` naming `CHANGELOG.md` (`const|let|var <name> = readFileSync(...)`, also `fs.readFileSync`, `node:fs`, with or without `new URL(...)`) records `<name>` as a changelog text, in file order. On each later line, `<name>.split(/^## /…)` counts as naming the changelog, exactly like a `CHANGELOG.md` mention on that line: patterns 4 and 5 then apply to it (the one-line indexed split, and a split kept in a variable that is indexed on a later line). The report names the line that indexes, never the read line (TC-015, TC-016). Rules:
    - Only variables recorded on an earlier line count (TC-026); only variables assigned from a read naming `CHANGELOG.md` (TC-023, TC-022 for `README.md`); state is per file and reset at the first line of each file (TC-025: text passed through another file is not seen).
    - `.find(...)`, `.filter`, `for … of`, `.indexOf`, `.includes`, whole-text regexes and `split` on a version heading or string pass, as in pattern 5 (TC-020, TC-021).
-   - A read through `join(...)`/`resolve(...)`/`path.join(...)` is not recorded when its first argument is `tmpdir()` or a variable assigned on an earlier line of the file from a `mkdtemp(...)`/`mkdtempSync(...)` call (`const dir = mkdtempSync(...)`, also `await`, `fs.`): that is a fixture changelog the test builds, not the repository's (TC-022). Any other first argument, a literal or a `new URL(...)` path is recorded (TC-019, `join(root, 'CHANGELOG.md')` is refused). An `import` of `mkdtempSync` or `tmpdir` changes nothing.
+   - A read through `join(...)`/`resolve(...)`/`path.join(...)`/`path.resolve(...)` is not recorded when its first argument is `tmpdir()` or `os.tmpdir()` or a variable assigned from a temporary directory call on the same or an earlier line of the file: that is a fixture changelog the test builds, not the repository's (TC-022, #255 TC-033 to TC-036). A variable is a temporary-directory variable when the right-hand side of `[const|let|var] <name> =` contains `mkdtemp(` or `mkdtempSync(` anywhere: `const dir = mkdtempSync(...)`, `await fs.mkdtemp(...)`, the wrapped `const dir = realpathSync(mkdtempSync(join(tmpdir(), 'x-')))`, and the separately assigned `let dir;` ... `dir = mkdtempSync(...)` (bare `<name> =`, declared or not). Only from the assigning line onwards (an assignment after the read does not count); a reassignment to something else later does not undo it (documented limit, pinned by #255 TC-043: the file passes). Any other first argument, a literal or a `new URL(...)` path is recorded (TC-019, `join(root, 'CHANGELOG.md')` is refused, even with a temporary directory inside the `new URL(...)`). An `import` of `mkdtempSync` or `tmpdir` changes nothing: an import line has no `<name> =`. A temporary directory in another file never counts (state per file).
    - The assignment line is recorded and skipped by the other patterns; it is never reported itself.
 
 Known limit, stated so nobody relies on more: the guard is line-based. A read whose single statement spans several lines, a heading pattern built in a variable, and a changelog text passed through a function or another file are not seen. A changelog text read into a variable and split on a later line in the same file is seen (#216). The guard catches the forms agents write; review catches the rest. The header comment of `tests/changelog-guard.sh` and the paragraph of `functional.md` say the same (TC-031).
@@ -186,3 +186,29 @@ Risk: a false positive on a real test blocks CI; mitigated by TC-028/TC-029 and 
 | TS-CLCHECK-011 | FR-CLCHECK-014 | repository passes (TC-028/029); limit paragraphs narrowed; `changelog.d/216.md` |
 
 Refactoring: none.
+
+## Change #255: more temporary-directory forms in a Node fixture read
+
+Functional: FR-CLCHECK-015, 016, 017, UC-CLCHECK-006. Test cases: `docs/changes/2026-12-30-0859-issue-255-129-216-changelog-guard-recognise-more/testcases.md` (TC-033 to TC-049, numbered after TC-032 of #216). Pattern 6, third bullet, is the design. Tiers: bash tests/guard only; supervisor, prompts, skills, persistence, API: not affected. No migration, nothing stored. Refactoring: none.
+
+Implementation, `.mjs` branch of `tests/changelog-guard.sh` only:
+
+- Recording `tmpv[]`: replace the `mkdtemp` match by `match($0, /(^|[^A-Za-z0-9_$.])((const|let|var) +)?[A-Za-z_][A-Za-z0-9_]* *=[^=>].*mkdtemp(Sync)?\(/)`; the name is the identifier before the first `=` of the match (strip the boundary character, the keyword and ` *=.*`). `=[^=>]` keeps `==`, `===` and `=>` out; the boundary keeps `obj.dir = ...` out. Documented limit: when the line holds several assignments, the name is that of the leftmost one.
+- `tmpread()`: the `tmpdir()` alternative becomes `(os\.)?tmpdir\(\)`; the prefix accepts `(path\.)?(join|resolve)` as now (all four path functions). The recording runs before the changelog read check on the same line, so a read and its directory on one line are handled.
+- Order, per-file reset (`FNR == 1`), output, exit status and the `.sh` branch: unchanged.
+- Header comment of `tests/changelog-guard.sh`: names the temporary-directory forms (`mkdtemp`/`mkdtempSync` wrapped or assigned on a separate line, `tmpdir()`/`os.tmpdir()`) (TC-048). `changelog.d/255.md`: `Step: patch`, `### Changes` entry naming the changelog guard, temporary directory and `mkdtempSync` (TC-049).
+
+| File | Change |
+|---|---|
+| `tests/changelog-guard.sh` | the two changes above; header comment |
+| `tests/changelog-checks.test.sh` | TC-033 to TC-049: fixture folders by heredoc, the guard run on each with literal expected output; TC-045 on the real `tests/`; TC-046, TC-047 on a copy of the repository without `.git` with `FACTORY_NESTED_RUN=1 bash tests/run.sh`; TC-048, TC-049 whole-file searches |
+| `docs/specifications/changelog-checks/technical.md` | pattern 6 and this section (TC-048) |
+| `changelog.d/255.md` | new patch fragment |
+
+Risk: a false negative hides a repository read in a test (an assignment from a call that merely contains `mkdtemp(`); a false positive blocks CI. Mitigated by TC-037 to TC-041 and the whole-suite cases TC-045 to TC-047. Manual follow-ups: none (all files are within the editable paths).
+
+| ID | Requirement | Realised by |
+|---|---|---|
+| TS-CLCHECK-012 | FR-CLCHECK-015 | `tmpv[]` recorded from any `[const\|let\|var] <name> = ...mkdtemp(Sync)?(`; `tmpread` accepts `(os.)?tmpdir()` |
+| TS-CLCHECK-013 | FR-CLCHECK-016 | other first arguments, `new URL(...)`, imports, assignments after the read and other files are not exempt |
+| TS-CLCHECK-014 | FR-CLCHECK-017 | repository passes (TC-045 to TC-047); header comment, pattern 6 and `changelog.d/255.md` |
