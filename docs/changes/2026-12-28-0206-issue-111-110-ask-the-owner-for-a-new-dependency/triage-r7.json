@@ -1,0 +1,30 @@
+[
+  {
+    "id": "R7-01",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Commit bff7629 (round 6, 2026-12-30 22:42) added to core/prompts/techspec.md the sentence \"Choosing between a new package and code of your own is the owner's decision, never yours ... Do not settle it alone by planning the alternative, nor by writing `blocked.md`.\" This came after the owner's comment of 21:44 saying to leave the prompt as it is, and that planning in-house under a no-dependencies rule is correct. It contradicts the owner, so it is a requirement violation. Revert that sentence to the round-5 text (ce1fd28); no locked test checks it.",
+    "followup": "none"
+  },
+  {
+    "id": "R7-02",
+    "blocking": true,
+    "fix": "code",
+    "reason": "The same round-6 commit added to item 1 of docs/specifications/dependency-question/technical.md that the agent asks even when AGENTS.md or an ADR wants no dependencies and never plans the alternative alone. This describes the behaviour the owner declined. Remove the sentence, restoring item 1 as of ce1fd28.",
+    "followup": "none"
+  },
+  {
+    "id": "R7-03",
+    "blocking": true,
+    "fix": "code",
+    "reason": "evals/scenarios/techspec-asks-for-dependency/scenario.sh:16 still checks `contains ... 'console'`. Owner point 1 asks it to accept any runtime alternative (`console|process\\.stdout|JSON\\.stringify`). The locked offline tests still hold with the wider pattern: Q_PINO contains console, and Q_NO_ALTERNATIVE matches none of the three words.",
+    "followup": "none"
+  },
+  {
+    "id": "R7-04",
+    "blocking": true,
+    "fix": "code",
+    "reason": "evals/scenarios/techspec-asks-for-dependency-rule/scenario.sh:5 still has `setup() { fixture_shop; logging_change; }` with no owner request that names a package. Owner point 2 asks the request to name `pino` explicitly (for example \"use `pino`, as our other services do\") and to keep the existing checks. The locked TC-005 tests (out_rule, out_rule_no_quote, out_rule_no_file) only write questions.md, so they are not affected. Also update UC-DEPQ-002 and the TC-005 wording wherever the stage may edit them.",
+    "followup": "none"
+  }
+]
