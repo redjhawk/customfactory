@@ -105,9 +105,16 @@ else
   sentence "$fu" 'review' '(check|verif)' 'upgrade note' ||
     p+="$fu: no sentence asks the reviewer to check that a required action is an upgrade note"$'\n'
 fi
-touched=$(git log -E --grep='#253([^0-9]|$)' --format='%h %s' -- .factory/local/prompts/implement.md \
-  .factory/local/prompts/review-spec.md .github/workflows/factory-update.yml 2>&1)
-[ -z "$touched" ] || p+="a commit of #253 edits a path the code stages may not edit: $touched"$'\n'
+# Each commit of #253 is compared with its first parent. A commit without a parent here (the root, or the boundary of
+# a shallow clone such as CI's) is skipped: a path-limited log would list it for every file it holds.
+LOCKED=(.factory/local/prompts/implement.md .factory/local/prompts/review-spec.md .github/workflows/factory-update.yml)
+touched=""
+while read -r c parent _; do
+  if [ -z "$parent" ] || ! git cat-file -e "$parent^{commit}" 2>/dev/null; then continue; fi
+  files=$(git diff --name-only "$parent" "$c" -- "${LOCKED[@]}" 2>&1)
+  [ -z "$files" ] || touched+="${c:0:7}: ${files//$'\n'/ }"$'\n'
+done < <(git log -E --grep='#253([^0-9]|$)' --format='%H %P')
+[ -z "$touched" ] || p+="a commit of #253 edits a path the code stages may not edit: $touched"
 expect "TC-019 follow-up.md names the two local prompts and what to change in them, and the change leaves them and .github/workflows/factory-update.yml untouched" "$p"
 
 printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
