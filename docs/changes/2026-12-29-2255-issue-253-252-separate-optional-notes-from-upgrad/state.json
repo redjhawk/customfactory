@@ -8,6 +8,6 @@
   "checks_returns": 1,
   "test_problem_returns": 1,
   "conflict_resolutions": 1,
-  "update_suite_pending": 1,
+  "update_suite_pending": 0,
   "update_review_pending": 1
 }
