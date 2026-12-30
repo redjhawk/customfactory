@@ -1,0 +1,18 @@
+[
+  {
+    "file": "core/bin/update.sh",
+    "line": 95,
+    "category": "nit",
+    "body": "Repeated switch: the sed chain now has one `s/^### X/#### X/` clause per kind of notes, so a third kind would need another clause. A single generic rule, such as `s/^### \\(Upgrade\\|Optional\\) notes/#### \\1 notes/`, would keep it in one place. The header comment on line 13 also runs past the width of the neighbouring lines.",
+    "axis": "standards",
+    "id": "R1-01"
+  },
+  {
+    "file": "tools/release.sh",
+    "line": 24,
+    "category": "nit",
+    "body": "The `apply` usage line is now much longer than the surrounding comment lines (about 115 characters). Re-wrap it, as the other header lines are wrapped.",
+    "axis": "standards",
+    "id": "R1-02"
+  }
+]
