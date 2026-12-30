@@ -12,6 +12,7 @@ import {
   inFactoryIssues, launchCandidates, launchComment, launchIssue, launchQueue, parseRanking, planQueue, priorityOf, queueRules, rankPrompt,
   requestFocus, unblocked, blockersOf, limitRows, jobMinutes, parseTimeLimit, waitLines, waitsForPerson, relaunchText,
   descendantsDone, releaseOf, closingComment, closingMarker, closePlan,
+  installedVersion, parseVersion, planUpdateRetries,
 } from '../core/bin/supervisor.mjs';
 
 const NOW = '2026-11-22T12:00:00Z';
@@ -2029,4 +2030,255 @@ test('#232 TC-017 a run cancelled while queued (a job, 0 steps), alone, is handl
     const why = String(gh.pass().of(212).why);
     assert.deepEqual([why, why.includes('cancelled by hand')], [NO_RUN, false]);
   });
+});
+
+// ---- #251: one more try after an update (docs/specifications/update-retry) ----
+// A stop's marker and the supervisor's give-up marker carry the version installed at the stop; the snapshot carries the
+// installed version (null when it cannot be read).
+const withVersion = (marker, version) => (version === undefined ? marker : { ...marker, version });
+const gaveUpUnder = (minutes, version, progress = 'merge/1', reason = 'merge-failed') =>
+  sup(minutes, withVersion({ action: 'give-up', reason, progress }, version));
+const updateRetried = (minutes, from, to, progress = 'merge/1') => sup(minutes, { action: 'update-retry', from, to, progress });
+const updateRetryFailed = (minutes, to) => sup(minutes, { action: 'update-retry-failed', to });
+const mergeStop = (minutes, reason, version, round = 1) => stop(minutes, withVersion({ reason, stage: 'merge', round }, version));
+// #213: stopped at the merge stage under `version`, then the supervisor gave up on it under the same version.
+const gaveUp213 = (version, over = {}) => snapshot({ labels: ['factory:needs-human'], installed: '1.6.0', runs: [run(300, 'failure')],
+  comments: [mergeStop(290, 'merge-failed', version), gaveUpUnder(100, version)], ...over });
+// #214: stopped with a merge conflict under `version`.
+const conflict214 = (version, over = {}) => snapshot({ labels: ['factory:needs-human'], installed: '1.6.0', runs: [run(300, 'failure')],
+  comments: [mergeStop(290, 'merge-conflict', version)], ...over });
+const retryOf = (d) => [d.action, d.from, d.to, d.progress];
+const UNKNOWN = 'the factory version at its stop is unknown, waiting for the owner';
+
+test('#251 TC-001 an issue given up at the merge stage with 1.4.0 is tried again under 1.6.0 at stage merge', () => {
+  assert.deepEqual(retryOf(decide(gaveUp213('1.4.0'))), ['update-retry', '1.4.0', '1.6.0', 'merge/1']);
+});
+
+test('#251 TC-001 an issue given up at round 3 is tried again at the same round', () => {
+  const d = decide(gaveUp213('1.4.0', { comments: [mergeStop(290, 'merge-failed', '1.4.0', 3), gaveUpUnder(100, '1.4.0', 'merge/3')] }));
+  assert.deepEqual(retryOf(d), ['update-retry', '1.4.0', '1.6.0', 'merge/3']);
+});
+
+test('#251 TC-001 an eligible issue does not take a place by its decision: the planner gives the places', () => {
+  assert.equal(decide(gaveUp213('1.4.0')).busy, false);
+});
+
+test('#251 TC-002 a merge-conflict stop under 1.4.0 is tried again under 1.6.0 at the stage where it stopped', () => {
+  assert.deepEqual(retryOf(decide(conflict214('1.4.0'))), ['update-retry', '1.4.0', '1.6.0', 'merge/1']);
+});
+
+test('#251 TC-004 once tried with 1.6.0, the issue is not tried again under 1.6.0, whatever its new try became', () => {
+  const tried = [mergeStop(290, 'merge-failed', '1.4.0'), gaveUpUnder(200, '1.4.0'), updateRetried(100, '1.4.0', '1.6.0')];
+  const cases = {
+    running: { runs: [run(300, 'failure'), run(90, null, 'in_progress')], comments: tried },
+    'crashed, waiting for its relaunch': { labels: ['factory:merge'], runs: [run(90, 'failure')], comments: tried },
+    'given up again': { runs: [run(90, 'failure')], comments: [...tried, gaveUpUnder(10, '1.6.0')] },
+    'its run never came': { runs: [run(300, 'failure')], comments: tried },
+    'a merge conflict whose run never came': { runs: [run(300, 'failure')],
+      comments: [mergeStop(290, 'merge-conflict', '1.4.0'), updateRetried(100, '1.4.0', '1.6.0')] },
+  };
+  const retried = Object.entries(cases).filter(([, over]) => decide(gaveUp213('1.4.0', over)).action === 'update-retry').map(([name]) => name);
+  assert.deepEqual(retried, []);
+});
+
+// #213 was given up under 1.4.0, tried again under 1.6.0, and its new try stopped again under 1.6.0.
+const stoppedAgain = (kind, installed) => {
+  const first = kind === 'give-up' ? [mergeStop(400, 'merge-failed', '1.4.0'), gaveUpUnder(300, '1.4.0')] : [mergeStop(400, 'merge-conflict', '1.4.0')];
+  const again = kind === 'give-up' ? [mergeStop(150, 'merge-failed', '1.6.0'), gaveUpUnder(100, '1.6.0')] : [mergeStop(150, 'merge-conflict', '1.6.0')];
+  return decide(snapshot({ labels: ['factory:needs-human'], installed, runs: [run(190, 'failure')],
+    comments: [...first, updateRetried(200, '1.4.0', '1.6.0'), ...again] }));
+};
+
+test('#251 TC-006 a new give-up under 1.6.0 waits for the owner while 1.6.0 is installed', () => {
+  assert.equal(stoppedAgain('give-up', '1.6.0').action, 'none');
+});
+
+test('#251 TC-006 a new give-up under 1.6.0 is tried again once 1.7.0 is installed, from 1.6.0 to 1.7.0', () => {
+  assert.deepEqual(retryOf(stoppedAgain('give-up', '1.7.0')), ['update-retry', '1.6.0', '1.7.0', 'merge/1']);
+});
+
+test('#251 TC-006 a second merge-conflict stop under 1.6.0 waits under 1.6.0 and is tried again under 1.7.0', () => {
+  const d = stoppedAgain('merge-conflict', '1.7.0');
+  assert.deepEqual([stoppedAgain('merge-conflict', '1.6.0').action, d.action, d.from, d.to], ['none', 'update-retry', '1.6.0', '1.7.0']);
+});
+
+test('#251 TC-008 only an installed version numerically newer than the version of the stop tries the issue again', () => {
+  const table = [['1.6.0', '1.5.0'], ['1.6.0', '1.6.0'], ['1.9.0', '1.10.0'], ['1.10.0', '1.9.0'], ['1.4.0', '1.4.1'], ['1.4.9', '1.5.0'], ['1.9.9', '2.0.0']];
+  const retried = table.map(([at, installed]) => `${at} -> ${installed}: ${decide(gaveUp213(at, { installed })).action === 'update-retry'}`);
+  assert.deepEqual(retried, ['1.6.0 -> 1.5.0: false', '1.6.0 -> 1.6.0: false', '1.9.0 -> 1.10.0: true', '1.10.0 -> 1.9.0: false',
+    '1.4.0 -> 1.4.1: true', '1.4.9 -> 1.5.0: true', '1.9.9 -> 2.0.0: true']);
+});
+
+test('#251 TC-010 stops that wait for the owner are not tried again after an update and keep their line', () => {
+  const at14 = (reason, stage = 'spec') => stop(200, { reason, stage, round: 0, version: '1.4.0' });
+  const cases = {
+    questions: { runs: [run(300)], comments: [at14('questions')] },
+    'one-way door': { runs: [run(300)], comments: [at14('one-way', 'merge')] },
+    'sensitive files': { runs: [run(300)], comments: [at14('sensitive', 'merge')] },
+    'cancelled by hand': { runs: [run(100, 'cancelled')], comments: [stop(500, { ...error, version: '1.4.0' })] },
+    'one-way repair waiting for its merge': { runs: [run(410)], pulls: { 77: 'OPEN' },
+      comments: [stop(400, { ...gate, version: '1.4.0' }), repairing(300, 'testcases/0'),
+        sup(200, { action: 'one-way', reason: 'repair-one-way', progress: 'testcases/0', pr: 77 })] },
+    'needs the owner': { runs: [run(300)], comments: [at14('max-rounds', 'review')] },
+  };
+  const got = Object.fromEntries(Object.entries(cases).map(([name, over]) => {
+    const d = decide(snapshot({ labels: ['factory:needs-input'], installed: '1.6.0', ...over }));
+    return [name, `${d.action}: ${d.why}`];
+  }));
+  assert.deepEqual(got, {
+    questions: 'none: needs the owner (questions)',
+    'one-way door': 'none: needs the owner (one-way)',
+    'sensitive files': 'none: needs the owner (sensitive)',
+    'cancelled by hand': 'none: cancelled by hand, waiting for the owner',
+    'one-way repair waiting for its merge': 'none: waiting for the owner to merge PR #77',
+    'needs the owner': 'none: needs the owner (max-rounds)',
+  });
+});
+
+test('#251 TC-012 an issue labelled factory-hold is not tried again after an update (a closed one is never listed: TC-013)', () => {
+  const d = decide(gaveUp213('1.4.0', { labels: [HOLD_LABEL, 'factory:needs-human'] }));
+  assert.deepEqual([d.action, d.why], ['none', 'label factory-hold']);
+});
+
+test('#251 TC-014 an owner comment after the give-up resumes the issue as an owner comment, not as an update retry', () => {
+  const d = decide(gaveUp213('1.4.0', { comments: [mergeStop(290, 'merge-failed', '1.4.0'), gaveUpUnder(100, '1.4.0'), owner(50)] }));
+  assert.deepEqual([d.action, d.reason], ['relaunch', 'owner-comment']);
+});
+
+test('#251 TC-014 a comment of an untrusted author after the give-up does not count: the update retry applies', () => {
+  const d = decide(gaveUp213('1.4.0', { comments: [mergeStop(290, 'merge-failed', '1.4.0'), gaveUpUnder(100, '1.4.0'),
+    { ...owner(50), author: 'stranger' }] }));
+  assert.equal(d.action, 'update-retry');
+});
+
+// #213 at merge/: 3 crash relaunches and 2 repairs, a give-up under 1.4.0, then an update retry under 1.6.0 whose new
+// run crashed `crashAgo` minutes ago.
+const crashedAfterRetry = (crashAgo) => decide(snapshot({ labels: ['factory:merge'], installed: '1.6.0',
+  runs: [{ createdAt: ago(crashAgo + 20), updatedAt: ago(crashAgo), conclusion: 'failure', status: 'completed' }],
+  comments: [
+    ...[1, 2, 3].map((i) => sup(1000 - i * 10, { action: 'relaunch', reason: 'crash', progress: 'merge/', counted: true, attempt: i })),
+    sup(900, { action: 'repair', reason: 'crash', progress: 'merge/', attempt: 1 }),
+    sup(800, { action: 'repair', reason: 'crash', progress: 'merge/', attempt: 2 }),
+    gaveUpUnder(700, '1.4.0', 'merge/', 'crash'),
+    updateRetried(crashAgo + 25, '1.4.0', '1.6.0', 'merge/'),
+  ] }));
+
+test('#251 TC-015 the crash of an update retry is not relaunched before 15 minutes, nor given up', () => {
+  assert.equal(crashedAfterRetry(14).action, 'none');
+});
+
+test('#251 TC-015 the crash of an update retry is relaunched after 15 minutes as a first crash: the earlier relaunches do not count', () => {
+  const d = crashedAfterRetry(15);
+  assert.deepEqual([d.action, d.reason, d.attempt], ['relaunch', 'crash', 1]);
+});
+
+test('#251 TC-015 the first failed gate after an update retry is repaired: the earlier repairs do not count', () => {
+  const gateAt = (minutes, version) => stop(minutes, { reason: 'gate', stage: 'merge', round: 1, version });
+  const d = decide(snapshot({ labels: ['factory:needs-input'], installed: '1.6.0', runs: [run(90, 'failure')],
+    comments: [gateAt(1000, '1.4.0'), repairing(900, 'merge/1', 1), gateAt(800, '1.4.0'), repairing(700, 'merge/1', 2), gateAt(600, '1.4.0'),
+      gaveUpUnder(590, '1.4.0', 'merge/1', 'gate'), updateRetried(100, '1.4.0', '1.6.0'), gateAt(20, '1.6.0')] }));
+  assert.deepEqual([d.action, d.attempt], ['repair', 1]);
+});
+
+// Eligible decisions as main() hands them to the planner.
+const eligibleOf = (numbers) => numbers.map((n) => ({ issue: n, action: 'update-retry', reason: 'update', from: '1.4.0', to: '1.6.0',
+  progress: 'merge/1', labels: ['factory:needs-human'], busy: false }));
+const planRetries = (numbers, free, { requestOf = () => null, requestLabels = () => [] } = {}) => {
+  const r = planUpdateRetries({ eligible: eligibleOf(numbers), free, requestOf, requestLabels });
+  return { resume: r.resume.map((d) => d.issue), waiting: r.waiting.map((d) => d.issue) };
+};
+
+test('#251 TC-017 with FACTORY_MAX_ACTIVE=2 and one issue in development, the eligible issue takes the free place', () => {
+  assert.deepEqual(planRetries([10], freeSlots([{ busy: true }], 2)), { resume: [10], waiting: [] });
+});
+
+test('#251 TC-017 with FACTORY_MAX_ACTIVE=1 and one issue in development, nothing is resumed and the issue waits', () => {
+  assert.deepEqual(planRetries([10], freeSlots([{ busy: true }], 1)), { resume: [], waiting: [10] });
+});
+
+test('#251 TC-017 an issue resumed by an update retry is busy until its run starts', () => {
+  const d = decide(gaveUp213('1.4.0', { comments: [mergeStop(290, 'merge-failed', '1.4.0'), gaveUpUnder(100, '1.4.0'),
+    updateRetried(5, '1.4.0', '1.6.0')] }));
+  assert.deepEqual([d.action, d.busy, d.why], ['none', true, 'update retried, waiting for the run to start']);
+});
+
+test('#251 TC-018 one free place and three eligible issues: only #10 is resumed now, #11 and #12 wait', () => {
+  assert.deepEqual(planRetries([10, 11, 12], 1), { resume: [10], waiting: [11, 12] });
+});
+
+test('#251 TC-019 three free places and two eligible issues: both are resumed and one place is left for new issues', () => {
+  assert.deepEqual(planRetries([10, 11], 3), { resume: [10, 11], waiting: [] });
+});
+
+// #20 of a could request, #15 of a request with no priority, #30 of a must request, #12 of no request, #40 of a should request.
+const PRIORITIES = lookups({ 101: prio('could'), 102: [REQ], 103: prio('must'), 104: prio('should') }, { 20: 101, 15: 102, 30: 103, 40: 104 });
+
+test('#251 TC-020 eligible issues take the places by request priority, then lowest number: #30, #40, #20, #12, #15', () => {
+  assert.deepEqual(planRetries([20, 15, 30, 12, 40], 5, PRIORITIES).resume, [30, 40, 20, 12, 15]);
+});
+
+test('#251 TC-020 with one free place, the issue of the must request goes first', () => {
+  assert.deepEqual(planRetries([20, 15, 30, 12, 40], 1, PRIORITIES), { resume: [30], waiting: [40, 20, 12, 15] });
+});
+
+test('#251 TC-020 two issues of the same priority: the lowest number first', () => {
+  const same = lookups({ 103: prio('must') }, { 31: 103, 30: 103 });
+  assert.deepEqual(planRetries([31, 30], 2, same).resume, [30, 31]);
+});
+
+test('#251 TC-021 the request in focus does not hold back an update retry of another request', () => {
+  const focusOn5 = lookups({ 5: prio('must'), 7: prio('should') }, { 6: 5, 9: 7 });
+  assert.deepEqual(planRetries([9], 1, focusOn5), { resume: [9], waiting: [] });
+});
+
+test('#251 TC-024 a give-up whose version is not recorded is not tried again: the version at its stop is unknown', () => {
+  const d = decide(gaveUp213(undefined));
+  assert.deepEqual([d.action, d.why], ['none', UNKNOWN]);
+});
+
+test('#251 TC-024 a merge-conflict stop whose version is not recorded is not tried again: the version at its stop is unknown', () => {
+  const d = decide(conflict214(undefined));
+  assert.deepEqual([d.action, d.why], ['none', UNKNOWN]);
+});
+
+test('#251 TC-024 a malformed version of the stop (v?, empty) is unknown', () => {
+  assert.deepEqual(['v?', ''].map((v) => decide(gaveUp213(v)).why), [UNKNOWN, UNKNOWN]);
+});
+
+test('#251 TC-026 when the installed version cannot be read, a give-up is not tried again and keeps its line', () => {
+  const d = decide(gaveUp213('1.4.0', { installed: null }));
+  assert.deepEqual([d.action, d.why], ['none', 'gave up, waiting for the owner']);
+});
+
+test('#251 TC-026 when the installed version cannot be read, a merge-conflict stop is not tried again and keeps its line', () => {
+  const d = decide(conflict214('1.4.0', { installed: null }));
+  assert.deepEqual([d.action, d.why], ['none', 'needs the owner (merge-conflict)']);
+});
+
+test('#251 TC-026 only X.Y.Z, trimmed, is a version', () => {
+  const read = ['1.6.0', ' 1.10.2\n', '', 'v1.6.0', '1.6', '1.6.0-rc1', 'garbage'].map((t) => parseVersion(t));
+  assert.deepEqual(read, [[1, 6, 0], [1, 10, 2], null, null, null, null, null]);
+});
+
+test('#251 TC-026 the installed version of a missing, empty or garbage VERSION file is unreadable; 1.6.0 is read', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'version-'));
+  const saved = process.env.FACTORY_VERSION_FILE;
+  const readFrom = (content) => {
+    const file = join(dir, `VERSION-${content === undefined ? 'missing' : content.length}`);
+    if (content !== undefined) writeFileSync(file, content);
+    process.env.FACTORY_VERSION_FILE = file;
+    return installedVersion() === null ? 'unreadable' : 'read';
+  };
+  try {
+    assert.deepEqual([readFrom(undefined), readFrom(''), readFrom('garbage\n'), readFrom('1.6.0\n')], ['unreadable', 'unreadable', 'unreadable', 'read']);
+  } finally {
+    if (saved === undefined) delete process.env.FACTORY_VERSION_FILE; else process.env.FACTORY_VERSION_FILE = saved;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('#251 TC-029 an update retry whose start was refused takes no place and is eligible again', () => {
+  const d = decide(gaveUp213('1.4.0', { comments: [mergeStop(290, 'merge-failed', '1.4.0'), gaveUpUnder(100, '1.4.0'),
+    updateRetried(5, '1.4.0', '1.6.0'), updateRetryFailed(4, '1.6.0')] }));
+  assert.deepEqual([d.action, d.busy, d.to], ['update-retry', false, '1.6.0']);
 });

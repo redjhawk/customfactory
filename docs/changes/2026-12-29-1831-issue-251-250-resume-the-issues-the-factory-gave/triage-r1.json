@@ -1,0 +1,37 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Confirmed in core/bin/supervisor.mjs: `free`/`busy` are reduced by `retries.resume.length` (lines 1294-1295) and new launches are cut to `free` (line 1353) before `updateRetryIssue` runs (line 1365); a refused dispatch only sets `d.failed`, keeps `busy: true` and never gives its place back, against TC-029 (FR-UPDRETRY-009, 016). No test in tests/ covers TC-029, so the suite does not catch it.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-02",
+    "blocking": true,
+    "fix": "tests",
+    "reason": "The write side of TS-UPDRETRY-002 has no test: `stop_marker` (core/bin/lib.sh:414-422) and the give-up marker posted by `giveUp(..., installed)` add `version`, but tests/update-retry.test.sh and tests/supervisor.test.mjs build markers with the version by hand (`with_version`, `withVersion`). If either writer regressed, every stop would have an unknown version, no update retry would ever happen (FR-UPDRETRY-001), and the suite would stay green.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "Correct, but only a readability point: the two branches at core/bin/supervisor.mjs:1340-1343 behave correctly, and the duplicated action list is two short literals.",
+    "followup": "note",
+    "todo": "**Problem:** the probe-failure map in `main()` (core/bin/supervisor.mjs:1340-1343) has two near-identical branches, and `['relaunch','repair']` is repeated next to the `relaunches` filter (line 1332).\n\n**Suggested work:** share one `retried = ['relaunch','repair','update-retry']` list and use a single expression that adds `busy: false` only for `update-retry`."
+  },
+  {
+    "id": "R1-04",
+    "blocking": false,
+    "reason": "Correct: `updateRetryIssue` (core/bin/supervisor.mjs:337-352) repeats the marker and comment composition of `relaunchIssue` and `giveUp`. The copies are consistent, so this is a duplication point, not a bug.",
+    "followup": "note",
+    "todo": "**Problem:** the `gh issue comment ... --body-file -` + `FACTORY_MARKER` + `<!-- factory-supervisor {json} -->` + `runLink()` composition is repeated in `relaunchIssue`, `giveUp` and twice in `updateRetryIssue` (core/bin/supervisor.mjs:339-349).\n\n**Suggested work:** add a `supervisorComment(repo, issue, meta, text)` helper and use it in all of them."
+  },
+  {
+    "id": "R1-05",
+    "blocking": false,
+    "reason": "Correct: the location of VERSION (`$FACTORY_BIN/../VERSION`) is now read in lib.sh:417 as well as in doctor.sh and `factory version`. It works the same in each place.",
+    "followup": "note",
+    "todo": "**Problem:** `$FACTORY_BIN/../VERSION` is read in core/bin/lib.sh:417 (`stop_marker`), in doctor.sh and in `factory version`.\n\n**Suggested work:** add a `factory_version` helper in lib.sh so the location of VERSION is defined once, and use it in all three."
+  }
+]
