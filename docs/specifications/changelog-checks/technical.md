@@ -228,15 +228,47 @@ Design: new cases in `tests/changelog-checks.test.sh`, using its existing helper
 | TC-052 | run the TC-050 and TC-051 fixtures twice each; same one line and status 1; `expect` messages name the fixture and the output |
 | TC-053 | control: TC-051 fixture with the read through `join(dir, 'CHANGELOG.md')`; exit 0, empty output |
 | TC-054 | the guard on the real `tests/` (empty output, exit 0); the whole suite is `tests/run.sh` |
-| TC-055 | `git diff --name-only main...HEAD` lists only `tests/changelog-checks.test.sh` and files under `docs/`; skipped when `main` is unavailable, as the #217 case does; `changelog.d/256.md` does not exist |
+| TC-055 | the change's files are those of the commits whose message names `#256` (not the whole diff against `main`); every one is `tests/changelog-checks.test.sh`, `changelog.d/256.md` or under `docs/`, so `tests/changelog-guard.sh` is untouched; no such commit (other branches, after the merge) passes; while `changelog.d/256.md` exists its first line must be `Step: patch` |
 
 | File | Change |
 |---|---|
-| `tests/changelog-checks.test.sh` | TC-050 to TC-055 (the only code file) |
+| `tests/changelog-checks.test.sh` | TC-050 to TC-055 |
+| `changelog.d/256.md` | new fragment, `Step: patch`; the only file of the change outside `tests/changelog-checks.test.sh` and `docs/` |
 
-No `changelog.d/256.md` (FR-CLCHECK-019). Risk: if a case already fails, the guard has the false negative the issue describes; that is a finding for the verify stage, not a reason to change the guard in this change.
+The change leaves the `Step: patch` fragment `changelog.d/256.md` (FR-CLCHECK-019; the `green` gate requires one). Risk: if a case already fails, the guard has the false negative the issue describes; that is a finding for the verify stage, not a reason to change the guard in this change.
 
 | ID | Requirement | Realised by |
 |---|---|---|
 | TS-CLCHECK-015 | FR-CLCHECK-016, 018 | TC-050 to TC-053 fixtures in `tests/changelog-checks.test.sh`; literal single-line expected output |
-| TS-CLCHECK-016 | FR-CLCHECK-019 | tests-only diff, no fragment, guard untouched (TC-054, TC-055) |
+| TS-CLCHECK-016 | FR-CLCHECK-019 | the `Step: patch` fragment `changelog.d/256.md` is the only file outside `tests/changelog-checks.test.sh` and `docs/`; TC-055 selects the change's files by the commits whose message names `#256`; guard untouched (TC-054, TC-055) |
+
+## Change #270: the #256 documents say the change leaves a fragment
+
+Functional: FR-CLCHECK-019, FR-CLCHECK-020, UC-CLCHECK-008. Test cases: `docs/changes/2026-12-30-2109-issue-270-216-256-changelog-checks-spec-fr-clchec/testcases.md` (TC-056 to TC-064, numbered after TC-055). Tiers: documentation and one test file only; guard, supervisor, prompts, skills, persistence, API: not affected. No migration, nothing stored, no hard-to-undo step. Refactoring: none. Manual follow-ups: none.
+
+Design: reword the places that deny #256 a fragment; add whole-file search cases to `tests/changelog-checks.test.sh`, in the style of the #217 cases (check that the file exists and is non-empty before a search for a forbidden phrase).
+
+| File | Change |
+|---|---|
+| `docs/specifications/changelog-checks/technical.md` | the #256 section (done above): TC-055 row, the sentence after the Files to change table, TS-CLCHECK-016 |
+| `docs/changes/2026-12-30-1436-issue-256-129-216-changelog-guard-regression-test/testcases.md` | TC-055 row and its coverage row (FR-CLCHECK-019): `changelog.d/256.md`, `Step: patch`, only file outside `tests/changelog-checks.test.sh` and `docs/`, selection by commits naming `#256` |
+| `docs/specifications/changelog-checks/functional.md` | already says it (FR-CLCHECK-019, FR-CLCHECK-020, acceptance criteria); no change |
+| `tests/changelog-checks.test.sh` | TC-056 to TC-063 |
+| `changelog.d/270.md` | new fragment, `Step: patch`, `### Changes` entry naming the changelog-checks specification and #256 |
+
+Note on the TC-063 scope: TC-063 selects the commits naming `#270` as TC-055 does for `#256`. The `tests/changelog-checks.test.sh` file is edited by the tests stage of this change, so it is allowed there; the documents-only rule applies to the commits that the implementation stage makes.
+
+| TC | How |
+|---|---|
+| TC-056 | `grep -i` of the three phrases in `technical.md` and the #256 `testcases.md`, after checking each file is non-empty |
+| TC-057, TC-058, TC-059 | extract the named row or sentence with `grep`/`awk`, then `grep -F` for `changelog.d/256.md`, `Step: patch`, `only`, `tests/changelog-checks.test.sh`, `docs/`, `#256`; one message per place |
+| TC-060 | extract the FR-CLCHECK-019 line and the #256 acceptance line of `functional.md`; same searches; the denial wording is absent |
+| TC-061 | `bash tests/changelog-checks.test.sh` (the existing TC-055 block) on the branch |
+| TC-062 | read `changelog.d/270.md` (or a `CHANGELOG.md` release section); `bash tools/release.sh check changelog.d/270.md` |
+| TC-063 | `git log --grep='#270'` file list, as TC-055 does for #256; passes when no commit matches |
+| TC-064 | `tests/run.sh` |
+
+| ID | Requirement | Realised by |
+|---|---|---|
+| TS-CLCHECK-017 | FR-CLCHECK-019, FR-CLCHECK-020 | the reworded rows above; whole-file search cases TC-056 to TC-060 |
+| TS-CLCHECK-018 | FR-CLCHECK-020 | fragment `changelog.d/270.md`; documents-only commits (TC-062, TC-063) |
