@@ -101,6 +101,164 @@ for n in 2 3 4 5; do (cd "$R" && "$REL" check "changelog.d/$n.md") >/dev/null &&
 (cd "$R" && "$REL" next) >/dev/null 2>&1 && p+="next accepts malformed fragments"$'\n'
 expect "check refuses a bad step, an empty Changes section, a version heading and a missing step line" "$p"
 
+# ---- optional notes, separate from upgrade notes (#253) ----
+echo "tools/release.sh: upgrade notes and optional notes"
+# notes_frag <repo> <name> <step> <change> <upgrade note|""> <optional note|"">: a fragment with the notes given
+notes_frag() {
+  { echo "Step: $3"; echo
+    [ -z "$5" ] || printf '### Upgrade notes\n\n- %s\n\n' "$5"
+    [ -z "$6" ] || printf '### Optional notes\n\n- %s\n\n' "$6"
+    printf '### Changes\n\n- %s\n' "$4"
+  } >"$1/changelog.d/$2.md"
+}
+# run_check <repo> <fragment>: check on it; its output in OUT, its status in RC
+run_check() { RC=0; OUT=$(cd "$1" && "$REL" check "$2" 2>&1) || RC=$?; }
+
+R=$(repo 1.0.0)
+notes_frag "$R" 1 patch "Changes only." "" ""
+notes_frag "$R" 2 patch "With upgrade notes." "Grant Actions read." ""
+notes_frag "$R" 3 minor "With optional notes." "" "FACTORY_LOG_ATTEMPTS tunes the retries."
+notes_frag "$R" 4 patch "With both." "Rename FACTORY_X." "FACTORY_Y is worth a try."
+p=""
+for n in 1 2 3 4; do
+  run_check "$R" "changelog.d/$n.md"
+  [ "$RC" = 0 ] || p+="changelog.d/$n.md is refused: $OUT"$'\n'
+done
+out=$(cd "$R" && "$REL" check changelog.d/1.md changelog.d/2.md changelog.d/3.md changelog.d/4.md 2>&1) || p+="the four forms together are refused: $out"$'\n'
+p+=$(is "next with the four forms pending" "$(cd "$R" && "$REL" next 2>&1)" "1.1.0")
+expect "TC-001 check accepts a fragment with Changes only, with Upgrade notes, with Optional notes and with both, alone and together" "$p"
+
+R=$(repo 1.0.0)
+printf 'Step: patch\n\n### Optional notes\n### Changes\n\n- x\n' >"$R/changelog.d/1.md"
+printf 'Step: patch\n\n### Optional notes\n\n\n\n### Changes\n\n- x\n' >"$R/changelog.d/2.md"
+printf 'Step: patch\n\n### Changes\n\n- x\n\n### Optional notes\n' >"$R/changelog.d/3.md"
+p=""
+for n in 1 2 3; do
+  run_check "$R" "changelog.d/$n.md"
+  [ "$RC" != 0 ] || p+="changelog.d/$n.md (Optional notes without an item) is accepted"$'\n'
+  grep -qF "changelog.d/$n.md: the '### Optional notes' section has no '- ' item" <<<"$OUT" ||
+    p+="changelog.d/$n.md: the message does not name the file and the empty Optional notes section: $OUT"$'\n'
+done
+expect "TC-002 check refuses an Optional notes section with no '- ' item (directly followed by Changes, only blank lines, at the end of the file), naming the file and the section" "$p"
+
+R=$(repo 1.0.0)
+printf 'Step: patch\n\n### Upgrade notes\n\nNothing to do, really.\n\n### Optional notes\n\n- y\n\n### Changes\n\n- x\n' >"$R/changelog.d/1.md"
+printf 'Step: patch\n\n### Upgrade notes\n\nSome prose.\n\n### Changes\n\n- x\n' >"$R/changelog.d/2.md"
+p=""
+for n in 1 2; do
+  run_check "$R" "changelog.d/$n.md"
+  [ "$RC" != 0 ] || p+="changelog.d/$n.md (Upgrade notes with prose and no item) is accepted"$'\n'
+  grep -qF "changelog.d/$n.md: the '### Upgrade notes' section has no '- ' item" <<<"$OUT" ||
+    p+="changelog.d/$n.md: the message does not name the file and the empty Upgrade notes section: $OUT"$'\n'
+done
+expect "TC-003 check refuses an Upgrade notes section with prose and no '- ' item, next to a valid Optional notes section or alone, naming the file and the section" "$p"
+
+R=$(repo 1.0.0)
+printf 'Step: patch\n\n### Optional Notes\n\n- y\n\n### Changes\n\n- x\n' >"$R/changelog.d/1.md"
+printf 'Step: patch\n\n### Notes\n\n- y\n\n### Changes\n\n- x\n' >"$R/changelog.d/2.md"
+printf 'Step: patch\n\n### Changes\n\n- x\n\n## Changes\n\n- z\n' >"$R/changelog.d/3.md"
+printf 'Step: patch\n\n# Title\n\n### Changes\n\n- x\n' >"$R/changelog.d/4.md"
+notes_frag "$R" 5 patch "Valid." "" "A valid optional note."
+p=""
+hs=("### Optional Notes" "### Notes" "## Changes" "# Title")
+for n in 1 2 3 4; do
+  h=${hs[$((n - 1))]}
+  run_check "$R" "changelog.d/$n.md"
+  [ "$RC" != 0 ] || p+="changelog.d/$n.md (heading '$h') is accepted"$'\n'
+  grep -qF "changelog.d/$n.md" <<<"$OUT" && grep -qF "'$h'" <<<"$OUT" ||
+    p+="changelog.d/$n.md: the message does not name the file and the heading '$h': $OUT"$'\n'
+done
+run_check "$R" changelog.d/5.md
+[ "$RC" = 0 ] || p+="the valid fragment with Optional notes next to them is refused: $OUT"$'\n'
+expect "TC-004 check refuses the headings '### Optional Notes', '### Notes', '## Changes' and '# Title', naming the file and the heading, and accepts a valid fragment beside them" "$p"
+
+p=""
+for bad in $'Step: patch\n\n### Optional notes\n\n### Changes\n\n- x' $'Step: patch\n\n### Notes\n\n- y\n\n### Changes\n\n- x'; do
+  R=$(repo 1.2.10)
+  notes_frag "$R" 10 minor "A valid change." "" "A valid optional note."
+  printf '%s\n' "$bad" >"$R/changelog.d/20.md"
+  snap=$(mktemp -d "$TMP/snap.XXXX")
+  cp -a "$R/." "$snap/"
+  run_check "$R" changelog.d/20.md
+  want=$OUT
+  [ -n "$want" ] && grep -qF 'changelog.d/20.md' <<<"$want" || p+="check gives no message naming changelog.d/20.md: $want"$'\n'
+  RC=0; got=$(cd "$R" && "$REL" next 2>&1) || RC=$?
+  [ "$RC" != 0 ] || p+="next succeeds with the invalid fragment: $got"$'\n'
+  grep -qF -- "$want" <<<"$got" || p+="next does not print check's message [$want]: $got"$'\n'
+  RC=0; got=$(cd "$R" && "$REL" apply 1.3.0 2026-12-22 2>&1) || RC=$?
+  [ "$RC" != 0 ] || p+="apply succeeds with the invalid fragment"$'\n'
+  grep -qF -- "$want" <<<"$got" || p+="apply does not print check's message [$want]: $got"$'\n'
+  d=$(diff -r "$snap" "$R" 2>&1) || p+="next or apply changed files: $d"$'\n'
+done
+expect "TC-005 next and apply refuse a pending invalid fragment (empty Optional notes, heading '### Notes'), print check's message and change no file, not even the valid fragment" "$p"
+
+echo "tools/release.sh apply: upgrade notes, then optional notes, then changes"
+R=$(repo 1.2.10)
+notes_frag "$R" 10 minor "change-10" "" "opt-A"
+notes_frag "$R" 20 patch "change-20" "up-B" ""
+notes_frag "$R" 30 patch "change-30" "up-D" "opt-C"
+(cd "$R" && "$REL" apply 1.3.0 2026-12-22) >/dev/null 2>&1
+expected=$(cat <<'EOF'
+# Changelog
+
+## 1.3.0 — 2026-12-22
+
+### Upgrade notes
+
+- up-B
+- up-D
+
+### Optional notes
+
+- opt-A
+- opt-C
+
+### Changes
+
+- change-10
+- change-20
+- change-30
+
+## 1.2.10 — 2026-12-01
+
+### Changes
+
+- Earlier.
+EOF
+)
+expect "TC-006 apply writes Upgrade notes, then Optional notes, then Changes, each with the items of the fragments in issue order" \
+  "$(is "CHANGELOG.md" "$(cat "$R/CHANGELOG.md")" "$expected")"
+
+# entry_of <repo> <version>: the section '## <version> ...' of its CHANGELOG.md
+entry_of() { awk -v v="## $2 " 'index($0, v) == 1 {on = 1; print; next} /^## / {on = 0} on' "$1/CHANGELOG.md"; }
+R=$(repo 1.2.10)
+notes_frag "$R" 10 minor "change-10" "" "opt-A"
+(cd "$R" && "$REL" apply 1.3.0 2026-12-22) >/dev/null 2>&1
+e=$(entry_of "$R" 1.3.0)
+p=""
+grep -qx '### Optional notes' <<<"$e" || p+="the entry has no '### Optional notes' section: $e"$'\n'
+grep -qx '### Changes' <<<"$e" || p+="the entry has no '### Changes' section: $e"$'\n'
+grep -q 'Upgrade notes' <<<"$e" && p+="the entry has an Upgrade notes heading although no fragment has upgrade notes: $e"$'\n'
+R=$(repo 1.2.10)
+notes_frag "$R" 20 patch "change-20" "up-B" ""
+(cd "$R" && "$REL" apply 1.2.11 2026-12-22) >/dev/null 2>&1
+e=$(entry_of "$R" 1.2.11)
+grep -qx '### Upgrade notes' <<<"$e" || p+="the entry of upgrade notes only has no '### Upgrade notes' section: $e"$'\n'
+grep -q 'Optional notes' <<<"$e" && p+="the entry has an Optional notes heading although no fragment has optional notes: $e"$'\n'
+expect "TC-007 apply writes only the notes sections that some fragment has: optional notes alone give no Upgrade notes heading, and the reverse" "$p"
+
+R=$(repo 1.2.10)
+notes_frag "$R" 10 patch "change-10" "" ""
+notes_frag "$R" 20 patch "change-20" "" ""
+(cd "$R" && "$REL" apply 1.2.11 2026-12-22) >/dev/null 2>&1
+e=$(entry_of "$R" 1.2.11)
+p=""
+grep -qE '^### (Upgrade|Optional) notes' <<<"$e" && p+="the entry has a notes heading although no fragment has notes: $e"$'\n'
+grep -qx '### Changes' <<<"$e" || p+="the entry has no Changes section: $e"$'\n'
+empty=$(grep -v '^$' <<<"$e" | awk '/^#/ && prev ~ /^###/ {print prev} {prev = $0}')
+[ -z "$empty" ] || p+="the entry has an empty heading: $empty"$'\n'
+expect "TC-008 apply with fragments without notes writes neither notes heading and no empty heading" "$p"
+
 # ---- the local green gate ----
 echo "the local green gate"
 # gate_repo: a main branch with a release, and a work branch for issue 154; prints the work tree.
@@ -165,6 +323,24 @@ paths=$(grep -E '^FACTORY_CODE_PATHS=' "$ROOT/.factory/config.sh")
 grep -qF '"changelog.d/*.md"' <<<"$paths" || p+="the code stages cannot write changelog.d/*.md: $paths"$'\n'
 grep -qF '"CHANGELOG.md"' <<<"$paths" && p+="the code stages may still write CHANGELOG.md: $paths"$'\n'
 expect "the code stages may write their fragment in changelog.d/ and no longer CHANGELOG.md" "$p"
+
+# The entry of #253: its fragment until the release, then CHANGELOG.md; both are read.
+p=""
+for f in "$ROOT"/changelog.d/*.md; do
+  [ "$(basename "$f")" = README.md ] && continue
+  o=$(cd "$ROOT" && "$REL" check "changelog.d/$(basename "$f")" 2>&1) || p+="$o"$'\n'
+done
+# Every '- ' item of a '### Changes' section, one per line (continuation lines joined).
+items=$(awk 'function flush() {if (item != "") print item; item = ""}
+  FNR == 1 {flush(); on = 0}
+  /^### Changes$/ {flush(); on = 1; next} /^#/ {flush(); on = 0; next}
+  on && /^- / {flush(); item = $0; next}
+  on && /^[[:space:]]+[^[:space:]]/ && item != "" {sub(/^[[:space:]]+/, " "); item = item $0; next}
+  on && /^$/ {flush()}
+  END {flush()}' "$ROOT/CHANGELOG.md" "$ROOT"/changelog.d/*.md)
+grep -iE 'optional notes' <<<"$items" | grep -iE 'no longer[^.]*hold' | grep -iqE 'only[^.]*upgrade notes' ||
+  p+="no Changes item of CHANGELOG.md or changelog.d/ says that optional notes no longer hold an automatic update, only upgrade notes do"$'\n'
+expect "TC-020 every fragment of changelog.d/ passes check, and a Changes item says optional notes no longer hold an automatic update, only upgrade notes do" "$p"
 
 printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
 [ "$FAILS" -eq 0 ]

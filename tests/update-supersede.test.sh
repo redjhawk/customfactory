@@ -11,7 +11,7 @@
 set -uo pipefail
 unset -v FACTORY_HOME FACTORY_REPO_URL GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
 unset -v REF TAG BASE FACTORY_GIT_NAME FACTORY_GIT_EMAIL FACTORY_UPDATES GITHUB_OUTPUT RUNNER_TEMP PR HOLD ISSUE
-unset -v FAKE_CHECK FAKE_NOTES
+unset -v FAKE_CHECK FAKE_NOTES FAKE_SUMMARY
 
 ROOT=$(cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$ROOT" || exit 1
@@ -150,7 +150,8 @@ printf '#!/usr/bin/env bash\nexit 0\n' >"$BIN/sleep"
 chmod +x "$BIN/gh" "$BIN/sleep"
 
 # Stands in for `factory update` in the projects: --check prints $FAKE_CHECK (default: available v1.3.4); an update
-# changes one file and writes the summary, with upgrade notes when FAKE_NOTES is set.
+# changes one file and writes the summary, with upgrade notes when FAKE_NOTES is set, followed by the file
+# FAKE_SUMMARY when it is set (the release notes of a summary, as `factory update --summary` writes them).
 cat >"$WORK/factory" <<'EOF'
 #!/usr/bin/env bash
 s="" ref="" check=""
@@ -160,6 +161,7 @@ echo "$ref" >.factory/updated.txt
 {
   printf 'Updates the agent factory from **v1.3.1** to **%s** (fixture), with `factory update`.\n' "$ref"
   [ -z "${FAKE_NOTES:-}" ] || printf '\n#### Upgrade notes\n\n- Act on this before merging.\n'
+  [ -z "${FAKE_SUMMARY:-}" ] || cat -- "$FAKE_SUMMARY"
 } >"$s"
 EOF
 
@@ -539,6 +541,189 @@ acc p step_ok
 acc p superseded pr 20
 acc p superseded issue 21
 expect "TC-016 a second run for v1.3.4 does not comment #20 and #21 again: one 'Superseded' comment each" "$p"
+
+# ---- only upgrade notes hold an automatic update (#253) ----
+echo "optional notes never hold an automatic update; upgrade notes do (#253)"
+# Release notes of summaries, as `factory update --summary` writes them for an update from 1.6.0 to 1.8.0.
+OPT_ONLY=$WORK/notes-opt.md
+cat >"$OPT_ONLY" <<'EOF'
+
+## Release notes
+
+### 1.8.0 — 2027-01-03
+
+#### Optional notes
+
+- Optional: `FACTORY_LOG_ATTEMPTS` tunes the retries.
+
+### Changes
+
+- Third change.
+
+### 1.7.0 — 2027-01-02
+
+#### Optional notes
+
+- O1 may be set.
+
+### Changes
+
+- Second change.
+EOF
+UP_OLDEST=$WORK/notes-up-oldest.md
+cat >"$UP_OLDEST" <<'EOF'
+
+## Release notes
+
+### 1.8.0 — 2027-01-03
+
+#### Optional notes
+
+- O2 is worth a try.
+
+### Changes
+
+- Third change.
+
+### 1.7.0 — 2027-01-02
+
+#### Upgrade notes
+
+- Give `FACTORY_TOKEN` the Actions permission.
+
+#### Optional notes
+
+- O1 may be set.
+
+### Changes
+
+- Second change.
+EOF
+UP_NEWEST=$WORK/notes-up-newest.md
+cat >"$UP_NEWEST" <<'EOF'
+
+## Release notes
+
+### 1.8.0 — 2027-01-03
+
+#### Upgrade notes
+
+- Give `FACTORY_TOKEN` the Actions permission.
+
+### Changes
+
+- Third change.
+
+### 1.7.0 — 2027-01-02
+
+#### Optional notes
+
+- O1 may be set.
+
+### Changes
+
+- Second change.
+EOF
+PUBLISHED=$WORK/notes-published.md
+cat >"$PUBLISHED" <<'EOF'
+
+## Release notes
+
+### 1.8.0 — 2027-01-03
+
+#### Upgrade notes
+
+- Optional: `FACTORY_LOG_ATTEMPTS` tunes the retries.
+
+### Changes
+
+- Third change.
+EOF
+OPT_HAND=$WORK/notes-opt-hand.md
+# shellcheck disable=SC2016 # the backticks are Markdown
+{ cat "$OPT_ONLY"; printf '\n## To merge by hand\n\nThese files conflict:\n\n- `.factory/core/prompts/spec.md.factory-new`\n\n'; } >"$OPT_HAND"
+NO_NOTES=$WORK/notes-none.md
+printf '\n## Release notes\n\n### 1.8.0 — 2027-01-03\n\n### Changes\n\n- Third change.\n' >"$NO_NOTES"
+
+DECISION='**Your decision is needed:**'
+plan_line() { notice_body | head -n 1; } # the first line of the notice #51: what it asks of the owner
+merged() { # the PR #50 was merged by the workflow
+  grep -qE '^gh pr merge 50( |$)' "$REQLOG" && [ "$(field pr 50 .state)" = MERGED ] ||
+    printf 'the PR #50 is %s and gh pr merge 50 was %s\n' "$(field pr 50 .state)" "$(grep -qE '^gh pr merge' "$REQLOG" && echo called || echo 'not called')"
+}
+not_merged() { # the PR #50 stays open, and no merge was asked for
+  grep -E '^gh pr merge' "$REQLOG" | sed 's/^/a merge was called: /'
+  [ "$(field pr 50 .state)" = OPEN ] || echo "the PR #50 is $(field pr 50 .state), not left open"
+}
+held_for_notes() { # the notice #51 asks the owner for a decision because a release has upgrade notes
+  local l
+  l=$(plan_line)
+  [[ $l == "$DECISION"* ]] || echo "the notice #51 does not start with '$DECISION': $l"
+  grep -qi 'upgrade notes' <<<"$l" || echo "the notice #51 does not give upgrade notes as the reason: $l"
+}
+
+scenario "$(ghstate)"
+run_workflow auto FAKE_SUMMARY="$NO_NOTES"
+NOTHING_NEEDED=$(plan_line)
+
+p=""
+for f in "$UP_OLDEST" "$UP_NEWEST"; do
+  scenario "$(ghstate)"
+  run_workflow auto FAKE_SUMMARY="$f"
+  q=""
+  acc q not_merged
+  acc q held_for_notes
+  [ -z "$q" ] || p+="with $(basename "$f"): $q"
+done
+expect "#253 TC-011 with auto, upgrade notes in 1.7.0 (the oldest) or in 1.8.0 (the newest) hold the update: not merged, the notice asks for a decision on upgrade notes" "$p"
+
+scenario "$(ghstate)"
+run_workflow auto FAKE_SUMMARY="$OPT_ONLY"
+p=""
+acc p merged
+expect "#253 TC-012 with auto, an update whose versions have only optional notes, checks passing, is merged" "$p"
+p=""
+l=$(plan_line)
+[[ $l == "Nothing needs you"* ]] || p+="the notice #51 does not say that nothing needs the owner: $l"$'\n'
+[ "$l" = "$NOTHING_NEEDED" ] || p+="the notice #51 says [$l], not what an update without notes says [$NOTHING_NEEDED]"$'\n'
+notice_body | grep -qF "$DECISION" && p+="the notice #51 says '$DECISION'"$'\n'
+acc p notice_has '#### Optional notes'
+# shellcheck disable=SC2016 # the backticks are Markdown
+acc p notice_has '- Optional: `FACTORY_LOG_ATTEMPTS` tunes the retries.'
+expect "#253 TC-012 its notice says nothing needs the owner, as without notes, and shows the optional notes under their heading" "$p"
+
+scenario "$(ghstate)"
+run_workflow auto FAKE_SUMMARY="$OPT_HAND"
+p=""
+acc p not_merged
+[[ $(plan_line) == "$DECISION"*"merge by hand"* ]] || p+="the notice #51 does not ask a decision on the files to merge by hand: $(plan_line)"$'\n'
+expect "#253 TC-013 with auto and only optional notes, a file left to merge by hand still holds the update" "$p"
+
+scenario "$(jq -c '.checks_fail = true' <<<"$(ghstate)")"
+run_workflow auto FAKE_SUMMARY="$OPT_ONLY"
+p=""
+acc p not_merged
+events issue 51 | grep -qF "Your decision is needed" || p+="the notice #51 got no comment asking a decision: $(events issue 51)"$'\n'
+expect "#253 TC-013 with auto and only optional notes, failing checks still hold the update and ask the owner for a decision" "$p"
+
+scenario "$(ghstate)"
+run_workflow auto FAKE_SUMMARY="$PUBLISHED"
+p=""
+acc p not_merged
+acc p held_for_notes
+expect "#253 TC-014 a published Upgrade notes section holding only optional advice still holds the update with auto" "$p"
+
+p=""
+for fu in pr ""; do
+  for f in "$OPT_ONLY" "$NO_NOTES"; do
+    scenario "$(ghstate)"
+    run_workflow "$fu" FAKE_SUMMARY="$f"
+    q=""
+    acc q not_merged
+    [ -z "$q" ] || p+="FACTORY_UPDATES='$fu', $(basename "$f"): $q"
+  done
+done
+expect "#253 TC-015 with FACTORY_UPDATES=pr or unset, an update with only optional notes or no notes is never merged" "$p"
 
 # ---- the documentation ----
 echo "the documentation"
