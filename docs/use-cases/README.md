@@ -35,6 +35,8 @@ Specification: `docs/specifications/changelog-checks/functional.md`
 - [UC-CLCHECK-003](changelog-checks/UC-CLCHECK-003-check-passes-wherever-its-text-sits.md): a changelog check passes wherever its text sits, and the suite passes on `main` (FR-CLCHECK-009 to 011)
 - [UC-CLCHECK-004](changelog-checks/UC-CLCHECK-004-learn-the-changelog-work-from-the-technical-spec.md): learn the changelog work of the change (the `changelog.d/129.md` fragment) from the technical specification (FR-CLCHECK-008, 012)
 - [UC-CLCHECK-005](changelog-checks/UC-CLCHECK-005-node-check-that-reads-the-topmost-section-over-two-statements-is-refused.md): a Node check that reads the topmost section over two statements is refused, naming the later line (FR-CLCHECK-005, 007, 013, 014)
+- [UC-CLCHECK-006](changelog-checks/UC-CLCHECK-006-fixture-changelog-in-a-temporary-directory-is-not-refused.md): a fixture changelog built in a temporary directory is not refused, in wrapped, separately assigned and `os.tmpdir()` forms (FR-CLCHECK-006, 015 to 017)
+- [UC-CLCHECK-007](changelog-checks/UC-CLCHECK-007-widening-the-temporary-directory-detection-breaks-the-offline-tests.md): widening the temporary-directory detection until it exempts a real repository changelog read breaks the offline tests (FR-CLCHECK-016, 018, 019)
 
 ## Test issues
 
@@ -298,6 +300,31 @@ Specification: `docs/specifications/keep-requirements/functional.md`
 - [UC-REQKEEP-005](keep-requirements/UC-REQKEEP-005-gate-accepts-legitimate-edits-and-earlier-removals.md): the gate accepts legitimate edits and requirements the owner already removed (FR-REQKEEP-016, 017)
 - [UC-REQKEEP-006](keep-requirements/UC-REQKEEP-006-learn-the-conflict-stop-from-the-documentation.md): learn the `conflict` stop and the requirement check from the documentation (FR-REQKEEP-018, 019, 022)
 - [UC-REQKEEP-007](keep-requirements/UC-REQKEEP-007-evaluations-check-dependency-and-conflict.md): evaluations check the `dependency` and `conflict` stops (FR-REQKEEP-020, 021)
+
+## Upgrade notes and optional notes
+
+Specification: `docs/specifications/upgrade-notes/functional.md`
+
+- [UC-UPNOTES-001](upgrade-notes/UC-UPNOTES-001-maintainer-writes-optional-notes-in-a-fragment.md): a maintainer writes optional notes in a fragment (FR-UPNOTES-001)
+- [UC-UPNOTES-002](upgrade-notes/UC-UPNOTES-002-malformed-notes-section-is-refused.md): a malformed or empty notes section is refused, naming the file (FR-UPNOTES-002 to 004)
+- [UC-UPNOTES-003](upgrade-notes/UC-UPNOTES-003-changelog-entry-shows-upgrade-notes-then-optional-notes.md): the changelog entry shows upgrade notes, then optional notes, then changes (FR-UPNOTES-005)
+- [UC-UPNOTES-004](upgrade-notes/UC-UPNOTES-004-update-with-only-optional-notes-merges-itself.md): an update with only optional notes merges itself (FR-UPNOTES-006, 008)
+- [UC-UPNOTES-005](upgrade-notes/UC-UPNOTES-005-update-with-upgrade-notes-waits-for-the-owner.md): an update with upgrade notes waits for the owner (FR-UPNOTES-006, 007)
+- [UC-UPNOTES-006](upgrade-notes/UC-UPNOTES-006-published-upgrade-notes-and-pr-mode-keep-their-meaning.md): published upgrade notes and `pr` mode keep their meaning (FR-UPNOTES-009, 010)
+- [UC-UPNOTES-007](upgrade-notes/UC-UPNOTES-007-learn-the-two-kinds-of-notes-from-the-documentation.md): learn the two kinds of notes from the documentation (FR-UPNOTES-011, 012, 014)
+- [UC-UPNOTES-008](upgrade-notes/UC-UPNOTES-008-owner-updates-the-local-prompts-by-hand.md): the owner updates the local prompts by hand (FR-UPNOTES-013)
+
+## Update retry
+
+Specification: `docs/specifications/update-retry/functional.md`
+
+- [UC-UPDRETRY-001](update-retry/UC-UPDRETRY-001-given-up-issue-is-tried-again-after-an-update.md): an issue the factory gave up on is tried again after an update (FR-UPDRETRY-001, 002, 008, 013)
+- [UC-UPDRETRY-002](update-retry/UC-UPDRETRY-002-one-try-per-installed-version.md): one try per installed version, and only for a newer one (FR-UPDRETRY-003 to 005)
+- [UC-UPDRETRY-003](update-retry/UC-UPDRETRY-003-stops-that-wait-for-the-owner-are-not-tried.md): stops that wait for the owner, held and closed issues are not tried (FR-UPDRETRY-006, 007)
+- [UC-UPDRETRY-004](update-retry/UC-UPDRETRY-004-tries-take-the-free-places-before-new-issues.md): update retries take the free places before new issues (FR-UPDRETRY-009 to 012)
+- [UC-UPDRETRY-005](update-retry/UC-UPDRETRY-005-unknown-version-or-refused-start.md): unknown version, unreadable installed version or refused start (FR-UPDRETRY-014 to 016)
+- [UC-UPDRETRY-006](update-retry/UC-UPDRETRY-006-preview-update-retries-with-dry-run.md): preview update retries with `--dry-run` (FR-UPDRETRY-017)
+- [UC-UPDRETRY-007](update-retry/UC-UPDRETRY-007-learn-the-update-retry-from-the-documentation.md): learn the update retry from the documentation (FR-UPDRETRY-018 to 021)
 
 ## Setup
 

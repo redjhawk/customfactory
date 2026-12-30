@@ -1,0 +1,26 @@
+[
+  {
+    "file": "tests/changelog-guard.sh",
+    "line": 57,
+    "category": "bug",
+    "body": "FR-CLCHECK-015 makes a variable a temporary directory when \"an earlier line of the same file assigns [it] ... from a right-hand side containing a `mkdtemp(` or `mkdtempSync(` call\", and FR-CLCHECK-016 says \"The guard still refuses ... a read whose path's first argument is any other variable\". The new regex `[A-Za-z_][A-Za-z0-9_]* *=[^=>].*mkdtemp(Sync)?\\(` lets `.*` run past the end of the right-hand side, across `;`, and records the leftmost assigned name. So a line such as `const root = process.cwd(); const tmp = mkdtempSync(join(tmpdir(), 'x-'));` records `root` (not `tmp`) as a temporary directory, and a later `const text = readFileSync(join(root, 'CHANGELOG.md'), 'utf8');` + `text.split(/^## /m)[1]` — a real repository read — passes the guard silently: the false negative the technical spec's risk paragraph warns about, and the very `join(root, 'CHANGELOG.md')` read FR-CLCHECK-016 requires refused. Same with `let root = here, dir = mkdtempSync(...)` (documented leftmost limit, but there the variable is still a declaration list; across `;` it is a different statement). No test case covers two statements on one line, so tests would pass with this wrong behaviour. Suggested fix: stop the right-hand side at the statement end, e.g. `=[^=>][^;]*mkdtemp(Sync)?\\(`, and add a TC-037 variant with `const root = process.cwd(); const tmp = mkdtempSync(...)` on one line, refused at the split line.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "tests/changelog-checks.test.sh",
+    "line": 1308,
+    "category": "nit",
+    "body": "Several `expect` labels reuse one TC ID for different checks (TC-037 twice, TC-038 three times, TC-039 twice, TC-045 twice, TC-047 twice). The stable-ID rule (`TC-NNN`) makes a failure line ambiguous. Suffix the variants (TC-038a, TC-038b) or add the missing IDs to testcases.md.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "tests/changelog-guard.sh",
+    "line": 57,
+    "category": "readability",
+    "body": "The new tmp-variable regex is one dense line with `.*` before `mkdtemp`. It also matches `x = foo(); // mkdtemp(` and a name assigned before a later mkdtemp on the same line (for example `a = b ? 1 : mkdtempSync(`). That is acceptable for a line-based guard, but the comment could say the leftmost assignment of the line wins. It already says so; no change is needed unless the false-negative direction matters.",
+    "axis": "standards",
+    "id": "R1-03"
+  }
+]

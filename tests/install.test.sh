@@ -192,6 +192,164 @@ echo tampered >>"$REL/releases/download/v9.9.9/agent-factory-v9.9.9.tar.gz"
 sed -i 's/^# version 9.9.9$/# version 0.1.0/' "$R5/.factory/manifest.tsv"; commit_all "$R5" "pretend old"
 check "a release whose checksum does not match is refused" bash -c "cd '$R5' && ! .factory/core/bin/factory update --repo 'file://$REL' --ref v9.9.9 >/dev/null 2>&1"
 
+echo "the update summary: upgrade notes and optional notes (#253)"
+# A project at 1.6.0; each case publishes a release v1.8.0 with its own CHANGELOG.md and writes the summary of a dry run.
+R7=$WORK/repo7; rm -rf "$WORK/original"; git_repo "$R7"
+quiet "$ROOT/install.sh" --from "$ROOT" --target "$R7"
+sed -i 's/^# version .*/# version 1.6.0/' "$R7/.factory/manifest.tsv"; commit_all "$R7" "installed 1.6.0"
+V18=$WORK/v18; source_copy "$V18"; echo "1.8.0" >"$V18/core/VERSION"
+# summary_of <case> <CHANGELOG.md text>: publishes v1.8.0 with that changelog, prints the path of the update's summary
+summary_of() {
+  local rel=$WORK/rel-$1
+  mkdir -p "$rel/releases/download/v1.8.0"
+  printf '%s\n' "$2" >"$V18/CHANGELOG.md"
+  tar -czf "$rel/releases/download/v1.8.0/agent-factory-v1.8.0.tar.gz" -C "$WORK" --transform 's|^v18|agent-factory-v1.8.0|' v18
+  (cd "$rel/releases/download/v1.8.0" && sha256sum agent-factory-v1.8.0.tar.gz >SHA256SUMS)
+  (cd "$R7" && quiet .factory/core/bin/factory update --repo "file://$rel" --ref v1.8.0 --dry-run --summary "$WORK/summary-$1.md") >&2 || true
+  echo "$WORK/summary-$1.md"
+}
+# heading_over <file> <text>: the nearest heading line above the first line holding the text
+heading_over() { awk -v t="$2" '/^#/ {h = $0} index($0, t) {print h; exit}' "$1"; }
+under() { [ "$(heading_over "$1" "$2")" = "$3" ]; } # under <file> <text> <heading>
+# in_version <file> <version>: the lines of that version's part of the summary
+in_version() { awk -v v="### $2 " 'index($0, v) == 1 {on = 1; next} on && /^###? / && !/^#### / {exit} on' "$1"; }
+before() { # before <text> <first line> <second line>: in the text, the first line comes before the second
+  local a b
+  a=$(grep -nxF -- "$2" <<<"$1" | head -1 | cut -d: -f1)
+  b=$(grep -nxF -- "$3" <<<"$1" | head -1 | cut -d: -f1)
+  [ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ]
+}
+no_line() { ! grep -qE -- "$2" "$1"; } # no_line <file> <regex>
+
+CL_BOTH=$(cat <<'EOF'
+# Changelog
+
+## 1.8.0 — 2027-01-03
+
+### Optional notes
+
+- O2 is worth a try.
+
+### Changes
+
+- Third change.
+
+## 1.7.0 — 2027-01-02
+
+### Upgrade notes
+
+- U1 must be granted.
+
+### Optional notes
+
+- O1 may be set.
+
+### Changes
+
+- Second change.
+
+## 1.6.0 — 2027-01-01
+
+### Upgrade notes
+
+- U0 of the installed version.
+
+### Changes
+
+- First change.
+EOF
+)
+S=$(summary_of both "$CL_BOTH")
+check "TC-009 the upgrade note U1 of 1.7.0 is under an 'Upgrade notes' heading" under "$S" 'U1 must be granted.' '#### Upgrade notes'
+check "TC-009 the optional notes O1 of 1.7.0 and O2 of 1.8.0 are each under an 'Optional notes' heading" \
+  bash -c "$(declare -f heading_over under); under '$S' 'O1 may be set.' '#### Optional notes' && under '$S' 'O2 is worth a try.' '#### Optional notes'"
+check "TC-009 in the part of 1.7.0, the Upgrade notes heading comes before the Optional notes heading" \
+  before "$(in_version "$S" 1.7.0)" '#### Upgrade notes' '#### Optional notes'
+check "TC-009 the notes of the installed 1.6.0 are not in the summary" no_line "$S" 'U0 of the installed version'
+
+CL_OPT=$(cat <<'EOF'
+# Changelog
+
+## 1.8.0 — 2027-01-03
+
+### Optional notes
+
+- Optional: `FACTORY_LOG_ATTEMPTS` tunes the retries.
+
+### Changes
+
+- Third change.
+
+## 1.7.0 — 2027-01-02
+
+### Optional notes
+
+- O1 may be set.
+
+### Changes
+
+- Second change.
+EOF
+)
+S=$(summary_of opt "$CL_OPT")
+check "TC-010 with only optional notes, the summary has an Optional notes heading" grep -qx '#### Optional notes' "$S"
+check "TC-010 with only optional notes, the summary has no Upgrade notes heading" no_line "$S" '^#+ +Upgrade notes'
+CL_UP=$(cat <<'EOF'
+# Changelog
+
+## 1.8.0 — 2027-01-03
+
+### Upgrade notes
+
+- Give `FACTORY_TOKEN` the Actions permission.
+
+### Changes
+
+- Third change.
+EOF
+)
+S=$(summary_of up "$CL_UP")
+check "TC-010 with only upgrade notes, the summary has an Upgrade notes heading" grep -qx '#### Upgrade notes' "$S"
+check "TC-010 with only upgrade notes, the summary has no Optional notes heading" no_line "$S" '^#+ +Optional notes'
+CL_NONE=$(cat <<'EOF'
+# Changelog
+
+## 1.8.0 — 2027-01-03
+
+### Changes
+
+- Third change.
+
+## 1.7.0 — 2027-01-02
+
+### Changes
+
+- Second change.
+EOF
+)
+S=$(summary_of none "$CL_NONE")
+check "TC-010 with no notes, the summary has neither an Upgrade notes nor an Optional notes heading" no_line "$S" '^#+ +(Upgrade|Optional) notes'
+check "TC-010 with no notes, the summary still lists the versions" bash -c "grep -q 'Third change.' '$S' && grep -q 'Second change.' '$S'"
+
+CL_PUBLISHED=$(cat <<'EOF'
+# Changelog
+
+## 1.8.0 — 2027-01-03
+
+### Upgrade notes
+
+- Optional: `FACTORY_LOG_ATTEMPTS` tunes the retries.
+
+### Changes
+
+- Third change.
+EOF
+)
+S=$(summary_of published "$CL_PUBLISHED")
+# shellcheck disable=SC2016 # the backticks are Markdown
+check "TC-014 a published Upgrade notes section of optional advice stays under the 'Upgrade notes' heading the update holds on" \
+  under "$S" 'Optional: `FACTORY_LOG_ATTEMPTS` tunes the retries.' '#### Upgrade notes'
+
 echo "uninstall"
 quiet "$ROOT/install.sh" --target "$R" --uninstall
 check "core files are removed" test ! -e "$R/.factory/core/bin/factory.sh"

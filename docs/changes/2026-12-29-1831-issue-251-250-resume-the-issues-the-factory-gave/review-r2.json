@@ -1,0 +1,26 @@
+[
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 1330,
+    "category": "bug",
+    "body": "FR-UPDRETRY-010: \"no new issue is launched while an issue eligible for an update retry is left without a place.\" The R1-01 fix gives the place of a refused update retry back to the new-issue queue (`free += 1`) even when `retries.waiting` still holds eligible issues that had no place. Example: FACTORY_MAX_ACTIVE=1, #10 and #11 eligible, #10 takes the place and its dispatch is refused: `free` becomes 1 and a new issue is launched in that place while #11 is listed as `waiting for a place to try again after the update`. Fix: give the freed place to the next waiting update retry (resume it in the same loop), or at least not return it to the queue while `retries.waiting` is not empty. The technical spec step 4 should then say which one.",
+    "axis": "spec",
+    "id": "R2-01"
+  },
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 1318,
+    "category": "bug",
+    "body": "TC-029 / technical step 3-4: the queue line must count \"only the runs started\". When the probe fails, `runProbe` turns each resumed update retry into `action: 'none', busy: false`, but `busy` and `free` were already raised/lowered by `retries.resume.length` (lines 1294-1295) and are not given back, so `queue: N of M in development` still counts the retries that were never started, and the decision line says `free` while the count says busy. Same defect R1-01 fixed for a refused dispatch, left on the probe-failure path. Fix: in the probe-failure map, for each `update-retry` turned into `none`, do `busy -= 1; free += 1` (launches are blocked anyway on a failed probe, so only the count changes).",
+    "axis": "spec",
+    "id": "R2-02"
+  },
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 1326,
+    "category": "test",
+    "body": "TC-029: \"Given a refused dispatch of the first eligible issue and one more place ... the refused start leaves no busy place for the same pass beyond what was really started.\" The R1-01 fix (place given back in the same pass) has no test: the only TC-029 test (tests/supervisor.test.mjs:2280) checks `decide()` on the next pass, and tests/update-retry.test.sh's `refuse-dispatch` fixture refuses every dispatch, so no case checks that after a refused retry the queue line counts it out and the freed place is used (or held, see the FR-010 finding). Reverting lines 1326-1333 to the round-1 code would keep the suite green. Suggested fix: let the fake gh refuse the dispatch of one issue only (e.g. `refuse-dispatch-<n>`), and add a pass with MAX_ACTIVE=2, one eligible retry refused and one new candidate, asserting `queue: 0 of 2 in development` (or the right count) and the expected launch.",
+    "axis": "spec",
+    "id": "R2-03"
+  }
+]

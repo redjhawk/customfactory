@@ -1,0 +1,16 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": false,
+    "reason": "Confirmed: core/bin/update.sh:95 has one sed clause per notes kind and line 13 is longer than its neighbours. The output is correct for both kinds; this is style only, with no behavioural consequence.",
+    "followup": "note",
+    "todo": "**Problem:** `core/bin/update.sh:95` demotes each notes heading with its own sed clause (`s/^### Upgrade notes/.../; s/^### Optional notes/.../`), and the header comment on line 13 runs past the width of the lines around it.\n\n**Suggested work:** fold the two clauses into one rule, e.g. `s/^### \\(Upgrade\\|Optional\\) notes/#### \\1 notes/`, and re-wrap line 13."
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "Confirmed: the `apply` usage comment at tools/release.sh:23-24 runs to about 115 characters, longer than the surrounding header lines. Comment formatting only.",
+    "followup": "note",
+    "todo": "**Problem:** the `apply` usage line in the header comment of `tools/release.sh:23-24` is longer than the other header lines.\n\n**Suggested work:** re-wrap it to the width of the surrounding comment lines."
+  }
+]
