@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.9.0 — 2026-12-30
+
+### Changes
+
+- The developer builds every requirement of the change: it updates the technical specification only for how something is built, never to remove or weaken a requirement. A requirement that contradicts a project rule (`AGENTS.md`, a project skill, a decision record) is reported in `blocked.md` as `Category: conflict`, quoting the requirement and the rule; the run stops for the owner as `conflict` (`factory:needs-input`) with the specifications as they were.
+- The implement gate fails when a requirement line (`FR-…`, `TS-…`) of the change was deleted or emptied, naming each one; the developer's next attempt gets that output.
+- The changelog guard of the offline tests now also refuses a Node check that reads `CHANGELOG.md` into a variable and takes its topmost section by position on a later line (`const text = readFileSync(...CHANGELOG.md...)`, then `text.split(/^## /m)[1]`); such a check reads the section of its own version instead.
+- After an update, the supervisor tries once more the issues it had given up on, or that stopped with a merge conflict, with the new version. Each issue gets one try per newer installed version, at the stage where it stopped, with a comment naming both versions; the tries take the free places before new issues. Stops that wait for the owner (questions, one-way doors, sensitive files, runs cancelled by hand) are not tried. Stops recorded before this version carry no version and still wait for the owner.
+- A changelog fragment, and a release entry, can now have a `### Optional notes` section, for what a project may do or should know, beside `### Upgrade notes`, for what it must do. Optional notes no longer hold an automatic update (`FACTORY_UPDATES=auto`): only upgrade notes do. The update pull request and its notice show both kinds under their own heading, and the release check refuses an empty notes section or an unknown heading, naming the file.
+
 ## 1.8.0 — 2026-12-29
 
 ### Changes
