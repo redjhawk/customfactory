@@ -4,6 +4,7 @@
 # changelogs with newer sections on top, and the offline suite (tests/run.sh) on copies of the repository. Also #217
 # (FR-CLCHECK-008, FR-CLCHECK-012): the fragment changelog.d/129.md and what the technical specification says of it.
 # #216 (FR-CLCHECK-013, FR-CLCHECK-014): a Node check that reads CHANGELOG.md into a variable and splits it on a later line.
+# #255 (FR-CLCHECK-015 to FR-CLCHECK-017): a Node fixture changelog read from a temporary directory in more forms.
 # Every fixture that holds a topmost read is written with a heredoc, so that the guard does not flag this file. Offline.
 set -uo pipefail
 # The tests build their own repositories: a FACTORY_HOME exported by a factory run (its own config.sh) must not leak into them.
@@ -742,6 +743,296 @@ elif [ "$released" = no ]; then
 fi
 expect "TC-032 a well-formed changelog.d/ fragment (or a release section of CHANGELOG.md) says the guard now refuses a Node check reading CHANGELOG.md into a variable and taking its topmost section on a later line" "$p"
 
+echo "a Node fixture changelog in a temporary directory (#255, FR-CLCHECK-015, FR-CLCHECK-016)"
+# J: the read of the changelog through join(dir, ...), and T: its topmost read; lines of the fixtures built by printf.
+IFS= read -r J <<'EOF'
+const text = readFileSync(join(dir, 'CHANGELOG.md'), 'utf8');
+EOF
+IFS= read -r T <<'EOF'
+const top = text.split(/^## /m)[1];
+EOF
+IMP="import { mkdtempSync, readFileSync, realpathSync } from 'node:fs';"
+
+D=$WORK/tc033/tests
+fx "$D/fixture.test.mjs" <<'EOF'
+import { mkdtempSync, readFileSync, realpathSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+const dir = realpathSync(mkdtempSync(join(tmpdir(), 'x-')));
+const text = readFileSync(join(dir, 'CHANGELOG.md'), 'utf8');
+const top = text.split(/^## /m)[1];
+EOF
+expect "TC-033 a changelog read through join(dir, ...) with dir = realpathSync(mkdtempSync(...)) and split by position passes the guard silently" \
+  "$(passes "$D")"
+
+# Each assignment of dir on line 3 of its own fixture, then the read on line 4 and the topmost read on line 5.
+fx "$WORK/tc034-variants.txt" <<'EOF'
+const dir = mkdtempSync(join(tmpdir(), 'x-'));
+let dir = mkdtempSync(join(tmpdir(), 'x-'));
+var dir = mkdtempSync(join(tmpdir(), 'x-'));
+const dir = await fs.mkdtemp(join(os.tmpdir(), 'x-'));
+const dir = await mkdtemp(join(tmpdir(), 'x-'));
+EOF
+i=0
+while IFS= read -r line; do
+  i=$((i + 1))
+  D=$WORK/tc034-$i/tests
+  mkdir -p "$D"
+  printf "%s\n// A temporary directory, variant %s.\n%s\n%s\n%s\n" "$IMP" "$i" "$line" "$J" "$T" >"$D/fixture.test.mjs"
+  expect "TC-034 \`$line\` on line 3, the changelog read from it on line 4 and split by position on line 5 passes the guard silently" \
+    "$(passes "$D")"
+done <"$WORK/tc034-variants.txt"
+
+D=$WORK/tc035/tests
+fx "$D/fixture.test.mjs" <<'EOF'
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+let dir;
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'x-'));
+});
+const text = readFileSync(join(dir, 'CHANGELOG.md'), 'utf8');
+const top = text.split(/^## /m)[1];
+EOF
+expect "TC-035 let dir; on line 3, dir = mkdtempSync(...) on line 5 and the changelog read from join(dir, ...) split by position on line 8 passes the guard silently" \
+  "$(passes "$D")"
+
+# A read whose first path argument is the temporary directory itself, on line 3 of its own fixture.
+fx "$WORK/tc036-variants.txt" <<'EOF'
+const text = readFileSync(join(tmpdir(), 'x', 'CHANGELOG.md'), 'utf8');
+const text = readFileSync(join(os.tmpdir(), 'x', 'CHANGELOG.md'), 'utf8');
+const text = readFileSync(resolve(tmpdir(), 'x', 'CHANGELOG.md'), 'utf8');
+const text = readFileSync(resolve(os.tmpdir(), 'x', 'CHANGELOG.md'), 'utf8');
+const text = readFileSync(path.join(tmpdir(), 'x', 'CHANGELOG.md'), 'utf8');
+const text = readFileSync(path.join(os.tmpdir(), 'x', 'CHANGELOG.md'), 'utf8');
+const text = readFileSync(path.resolve(tmpdir(), 'x', 'CHANGELOG.md'), 'utf8');
+const text = readFileSync(path.resolve(os.tmpdir(), 'x', 'CHANGELOG.md'), 'utf8');
+EOF
+i=0
+while IFS= read -r line; do
+  i=$((i + 1))
+  D=$WORK/tc036-$i/tests
+  mkdir -p "$D"
+  printf "%s\n// A read under the temporary directory, variant %s.\n%s\n%s\n" "$IMP" "$i" "$line" "$T" >"$D/fixture.test.mjs"
+  expect "TC-036 \`$line\` on line 3 and the topmost read of its text on line 4 passes the guard silently" "$(passes "$D")"
+done <"$WORK/tc036-variants.txt"
+
+D=$WORK/tc037/tests
+fx "$D/repo.test.mjs" <<'EOF'
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+const root = process.cwd();
+const text = readFileSync(join(root, 'CHANGELOG.md'), 'utf8');
+const top = text.split(/^## /m)[1];
+EOF
+expect "TC-037 root = process.cwd() and the changelog read from join(root, ...) split by position on line 5: the guard prints exactly repo.test.mjs:5" \
+  "$(exactly "$D" repo.test.mjs:5)"
+
+D=$WORK/tc037-resolve/tests
+fx "$D/repo.test.mjs" <<'EOF'
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+const root = process.cwd();
+const text = readFileSync(resolve(root, 'CHANGELOG.md'), 'utf8');
+const top = text.split(/^## /m)[1];
+EOF
+expect "TC-037 root = process.cwd() and the changelog read from resolve(root, ...) split by position on line 5: the guard prints exactly repo.test.mjs:5" \
+  "$(exactly "$D" repo.test.mjs:5)"
+
+D=$WORK/tc038-literal/tests
+fx "$D/repo.test.mjs" <<'EOF'
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+const dir = mkdtempSync(join(tmpdir(), 'x-'));
+const text = readFileSync(join('..', 'CHANGELOG.md'), 'utf8');
+const top = text.split(/^## /m)[1];
+EOF
+expect "TC-038 a changelog read from join('..', 'CHANGELOG.md') split by position on line 5, with a temporary directory in the file: the guard prints exactly repo.test.mjs:5" \
+  "$(exactly "$D" repo.test.mjs:5)"
+
+D=$WORK/tc038-url/tests
+fx "$D/repo.test.mjs" <<'EOF'
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+const dir = mkdtempSync(join(tmpdir(), 'x-'));
+const text = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8');
+const top = text.split(/^## /m)[1];
+EOF
+expect "TC-038 a changelog read from new URL('../CHANGELOG.md', import.meta.url) split by position on line 5, with a temporary directory in the file: the guard prints exactly repo.test.mjs:5" \
+  "$(exactly "$D" repo.test.mjs:5)"
+
+D=$WORK/tc038-url-tmp/tests
+fx "$D/repo.test.mjs" <<'EOF'
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+const dir = mkdtempSync(join(tmpdir(), 'x-'));
+const text = readFileSync(new URL('CHANGELOG.md', pathToFileURL(dir + '/')), 'utf8');
+const top = text.split(/^## /m)[1];
+EOF
+expect "TC-038 a changelog read from new URL('CHANGELOG.md', pathToFileURL(dir + '/')) with dir a mkdtempSync directory, split by position on line 5: the guard prints exactly repo.test.mjs:5" \
+  "$(exactly "$D" repo.test.mjs:5)"
+
+D=$WORK/tc039-env/tests
+fx "$D/repo.test.mjs" <<'EOF'
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+const dir = process.env.DIR;
+const text = readFileSync(join(dir, 'CHANGELOG.md'), 'utf8');
+const top = text.split(/^## /m)[1];
+EOF
+expect "TC-039 mkdtempSync and tmpdir named only in imports, dir = process.env.DIR and the changelog read from join(dir, ...) split on line 5: the guard prints exactly repo.test.mjs:5" \
+  "$(exactly "$D" repo.test.mjs:5)"
+
+D=$WORK/tc039-unused/tests
+fx "$D/repo.test.mjs" <<'EOF'
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+const scratch = join(tmpdir(), 'x-');
+const text = readFileSync(join(process.cwd(), 'CHANGELOG.md'), 'utf8');
+const top = text.split(/^## /m)[1];
+EOF
+expect "TC-039 mkdtemp and tmpdir named only in imports, a join(tmpdir(), ...) that is not the read's first argument and the changelog split on line 5: the guard prints exactly repo.test.mjs:5" \
+  "$(exactly "$D" repo.test.mjs:5)"
+
+D=$WORK/tc040-after/tests
+fx "$D/repo.test.mjs" <<'EOF'
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+let dir;
+const text = readFileSync(join(dir, 'CHANGELOG.md'), 'utf8');
+const top = text.split(/^## /m)[1];
+// The temporary directory, assigned after the read.
+dir = mkdtempSync(join(tmpdir(), 'x-'));
+EOF
+expect "TC-040 dir = mkdtempSync(...) on line 7, after the changelog read from join(dir, ...) and its split on line 5: the guard prints exactly repo.test.mjs:5" \
+  "$(exactly "$D" repo.test.mjs:5)"
+
+D=$WORK/tc040-before/tests
+fx "$D/fixture.test.mjs" <<'EOF'
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+let dir;
+dir = mkdtempSync(join(tmpdir(), 'x-'));
+const text = readFileSync(join(dir, 'CHANGELOG.md'), 'utf8');
+const top = text.split(/^## /m)[1];
+EOF
+expect "TC-040 with dir = mkdtempSync(...) moved before the changelog read from join(dir, ...), the file passes the guard silently" \
+  "$(passes "$D")"
+
+D=$WORK/tc041/tests
+fx "$D/a.test.mjs" <<'EOF'
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+const dir = mkdtempSync(join(tmpdir(), 'x-'));
+EOF
+fx "$D/b.test.mjs" <<'EOF'
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+const dir = process.env.DIR;
+const text = readFileSync(join(dir, 'CHANGELOG.md'), 'utf8');
+const top = text.split(/^## /m)[1];
+EOF
+expect "TC-041 dir a temporary directory in a.test.mjs only, and b.test.mjs splitting the changelog read from join(dir, ...) on line 5: the guard prints exactly b.test.mjs:5" \
+  "$(exactly "$D" b.test.mjs:5)"
+
+D=$WORK/tc042/tests
+fx "$D/mixed.test.mjs" <<'EOF'
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+const tmp = mkdtempSync(join(tmpdir(), 'x-'));
+const a = readFileSync(join(tmp, 'CHANGELOG.md'), 'utf8');
+const topA = a.split(/^## /m)[1];
+const root = process.cwd();
+const b = readFileSync(join(root, 'CHANGELOG.md'), 'utf8');
+const topB = b.split(/^## /m)[1];
+EOF
+expect "TC-042 a fixture changelog split on line 5 and the repository's split on line 8 in one file: the guard prints exactly mixed.test.mjs:8" \
+  "$(exactly "$D" mixed.test.mjs:8)"
+guard "$D"
+first=$OUT
+guard "$D"
+p=""
+[ "$OUT" = "$first" ] || p=$(printf 'the second run printed something else:\n%s\n---\n%s\n' "$first" "$OUT")
+expect "TC-042 a second run of the guard on the mixed file prints the same line" "$p"
+
+D=$WORK/tc043/tests
+fx "$D/fixture.test.mjs" <<'EOF'
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+let dir = mkdtempSync(join(tmpdir(), 'x-'));
+dir = process.cwd();
+const text = readFileSync(join(dir, 'CHANGELOG.md'), 'utf8');
+const top = text.split(/^## /m)[1];
+EOF
+expect "TC-043 let dir = mkdtempSync(...) reassigned to process.cwd() before the changelog read from join(dir, ...): the file passes the guard silently (documented limit)" \
+  "$(passes "$D")"
+
+D=$WORK/tc044/tests
+fx "$D/mixed.test.mjs" <<'EOF'
+import { mkdtempSync, readFileSync, realpathSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+const dir = realpathSync(mkdtempSync(join(tmpdir(), 'x-')));
+const text = readFileSync(join(dir, 'CHANGELOG.md'), 'utf8');
+const own = text.split(/^## 1\.3\.0( |$)/m);
+const has = text.includes('x');
+const top = text.split(/^## /m)[1];
+const repo = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8');
+const newest = repo.split(/^## /m)[1];
+EOF
+expect "TC-044 a fixture text selected by heading, searched and split by position, and a repository text split by position on line 9: the guard prints exactly mixed.test.mjs:9" \
+  "$(exactly "$D" mixed.test.mjs:9)"
+
+expect "TC-045 the guard on the repository's own tests/ exits 0 and prints nothing, supervisor.test.mjs and the #255 fixtures of this file included" \
+  "$(passes "$ROOT/tests")"
+OUT=$(bash "$GUARD" 2>&1)
+ST=$?
+p=""
+[ "$ST" -eq 0 ] || p+="the guard exited $ST"$'\n'
+[ -z "$OUT" ] || p+="it printed:"$'\n'"$OUT"
+expect "TC-045 the guard without an argument on the repository's tests/ exits 0 and prints nothing" "$p"
+
+echo "the guard's documentation and the changelog entry of #255 (FR-CLCHECK-017)"
+# forms_problems <name> (stdin: a text): nothing when it names mkdtempSync, mkdtemp, tmpdir, a temporary directory, the
+# wrapped form, the separately assigned form and os.tmpdir(); else one line per missing item.
+forms_problems() {
+  local s
+  s=$(tr '\n' ' ')
+  grep -qF 'mkdtempSync' <<<"$s" || echo "$1 does not name mkdtempSync"
+  grep -qE 'mkdtemp([^S]|$)' <<<"$s" || echo "$1 does not name mkdtemp"
+  grep -qF 'tmpdir' <<<"$s" || echo "$1 does not name tmpdir"
+  grep -qiF 'temporary directory' <<<"$s" || echo "$1 does not say temporary directory"
+  grep -qiF 'wrapped' <<<"$s" || echo "$1 does not name the wrapped form"
+  grep -qiE 'separate(ly)?' <<<"$s" || echo "$1 does not name the form assigned on a separate line"
+  grep -qF 'os.tmpdir()' <<<"$s" || echo "$1 does not name os.tmpdir()"
+}
+p=$(awk 'NR > 1 && /^#/ {sub(/^# ?/, ""); print; next} NR > 1 {exit}' "$GUARD" | forms_problems "the header of tests/changelog-guard.sh")
+q=$(awk '/^6\. / {on = 1; print; next} on && NF && !/^ / {exit} on' "$ROOT/docs/specifications/changelog-checks/technical.md" |
+  forms_problems "pattern 6 of docs/specifications/changelog-checks/technical.md")
+[ -z "$q" ] || p+=${p:+$'\n'}$q
+expect "TC-048 the guard's header comment and pattern 6 of technical.md name mkdtempSync, mkdtemp, tmpdir, the temporary directory, the wrapped and separately assigned forms and os.tmpdir()" "$p"
+
+# words_255 (stdin: an entry): true when it names the changelog guard, a temporary directory and mkdtempSync.
+words_255() { tr '\n' ' ' | grep -iF 'changelog guard' | grep -iF 'temporary directory' | grep -qF 'mkdtempSync'; }
+F255=$ROOT/changelog.d/255.md
+p=""
+if [ -f "$F255" ]; then
+  [ -s "$F255" ] || p+="changelog.d/255.md is empty"$'\n'
+  first=""
+  IFS= read -r first <"$F255" || true
+  [ "$first" = 'Step: patch' ] || p+="changelog.d/255.md starts with '$first', not 'Step: patch'"$'\n'
+  awk '/^### / {on = ($0 == "### Changes"); next} on && /^- /' "$F255" | grep -q . ||
+    p+="changelog.d/255.md has no '- ' entry under ### Changes"$'\n'
+  words_255 <"$F255" || p+="changelog.d/255.md does not name the changelog guard, a temporary directory and mkdtempSync"$'\n'
+  msg=$(bash "$ROOT/tools/release.sh" check "$F255" 2>&1) || p+="tools/release.sh check refuses changelog.d/255.md: $msg"$'\n'
+else
+  released=no
+  while IFS= read -r s; do
+    ! words_255 <<<"$s" || released=yes
+  done < <(awk '/^## / {if (s != "") print s; s = $0; next} {s = s " " $0} END {if (s != "") print s}' "$ROOT/CHANGELOG.md")
+  [ "$released" = yes ] ||
+    p="changelog.d/255.md does not exist and no release section of CHANGELOG.md names the changelog guard, a temporary directory and mkdtempSync"
+fi
+expect "TC-049 changelog.d/255.md (or its release section of CHANGELOG.md) is a patch entry under ### Changes naming the changelog guard, a temporary directory and mkdtempSync" "$p"
+
 echo "the fragment of #129 and the technical specification (#217, FR-CLCHECK-008, FR-CLCHECK-012)"
 # The TC numbers of this block are those of docs/changes/2026-12-25-0217-*/testcases.md, not the #129 ones above.
 FRAG=$ROOT/changelog.d/129.md
@@ -975,6 +1266,59 @@ grep -qx '== changelog guard' "$WORK/two-statement-2.log" || p+="tests/run.sh di
 [ -z "$(guard_section "$WORK/two-statement-2.log")" ] || p+=$(printf 'the guard printed:\n'; guard_section "$WORK/two-statement-2.log")$'\n'
 [ "$st" -eq 0 ] || p+=$(printf 'tests/run.sh exited %s:\n' "$st"; failures "$WORK/two-statement-2.log")
 expect "TC-030 once line 4 selects ## 0.11.2 by its heading, the guard prints nothing and tests/run.sh exits 0" "$p"
+
+# #255: the copy with ## 99.0.0 on top above, whose suite holds the stronger guard and this file's #255 fixtures.
+p=""
+grep -qx '== changelog guard' "$WORK/release-1.log" || p+="tests/run.sh did not run the guard (no == changelog guard line)"$'\n'
+[ -z "$(guard_section "$WORK/release-1.log")" ] || p+=$(printf 'the guard printed:\n'; guard_section "$WORK/release-1.log")$'\n'
+[ "$st1" -eq 0 ] || p+=$(printf 'tests/run.sh exited %s:\n' "$st1"; failures "$WORK/release-1.log")
+expect "TC-046 with ## 99.0.0 on top of CHANGELOG.md, the whole offline suite exits 0 and its == changelog guard step prints no offending line" "$p"
+
+# A small copy: the guard step of tests/run.sh on a Node fixture changelog in a wrapped temporary directory (#255).
+C=$WORK/tmp-fixture
+repo_copy "$C" small
+fx "$C/tests/zz-fixture.test.mjs" <<'EOF'
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+const dir = realpathSync(mkdtempSync(join(tmpdir(), 'x-'))); writeFileSync(join(dir, 'CHANGELOG.md'), '# Changelog\n\n## 2.0.0\n\nNew.\n');
+const text = readFileSync(join(dir, 'CHANGELOG.md'), 'utf8');
+const top = text.split(/^## /m)[1];
+import { join } from 'node:path';
+import { test } from 'node:test';
+rmSync(dir, { recursive: true, force: true });
+
+test('the fixture changelog has a section', () => {
+  if (!top.startsWith('2.0.0')) throw new Error('no section');
+});
+EOF
+commit_copy "$C" "a fixture changelog in a temporary directory"
+suite "$C" "$WORK/tmp-fixture-1.log"
+st=$?
+p=""
+grep -qx '== changelog guard' "$WORK/tmp-fixture-1.log" || p+="tests/run.sh did not run the guard (no == changelog guard line)"$'\n'
+[ -z "$(guard_section "$WORK/tmp-fixture-1.log")" ] || p+=$(printf 'the guard printed:\n'; guard_section "$WORK/tmp-fixture-1.log")$'\n'
+[ "$st" -eq 0 ] || p+=$(printf 'tests/run.sh exited %s:\n' "$st"; failures "$WORK/tmp-fixture-1.log")
+expect "TC-047 a new tests/zz-fixture.test.mjs, named nowhere in run.sh, splitting on line 5 a changelog read from realpathSync(mkdtempSync(...)): the guard prints nothing and tests/run.sh exits 0" "$p"
+fx "$C/tests/zz-fixture.test.mjs" <<'EOF'
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+const dir = process.cwd();
+const text = readFileSync(join(dir, 'CHANGELOG.md'), 'utf8');
+const top = text.split(/^## /m)[1];
+import { test } from 'node:test';
+
+test('the changelog has a section', () => {
+  if (!top) throw new Error('no section');
+});
+EOF
+commit_copy "$C" "a repository changelog read"
+suite "$C" "$WORK/tmp-fixture-2.log"
+st=$?
+p=""
+[ "$st" -ne 0 ] || p+="tests/run.sh exited 0"$'\n'
+grep -qE -- "$(names zz-fixture.test.mjs:5)" "$WORK/tmp-fixture-2.log" || p+="its output does not name zz-fixture.test.mjs:5"$'\n'
+[ -z "$p" ] || p+=$(printf 'the guard printed:\n'; guard_section "$WORK/tmp-fixture-2.log")
+expect "TC-047 with line 3 changed to const dir = process.cwd(), tests/run.sh fails naming zz-fixture.test.mjs:5" "$p"
 
 echo "#230: a changelog check passes wherever its text sits (FR-CLCHECK-009 to FR-CLCHECK-011)"
 # The sentences the checks look for and the names of the checks, as literals.
