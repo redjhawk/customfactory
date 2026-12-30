@@ -1,0 +1,34 @@
+[
+  {
+    "file": "core/prompts/techspec.md",
+    "line": 13,
+    "category": "spec",
+    "body": "The owner's comment of 2026-12-30 (issue.md) says: \"The prompt's behaviour is right; fix the two evaluation scenarios and leave `core/prompts/techspec.md` as it is.\" The round-6 implementation does the opposite: it changes only this prompt, adding \"Choosing between a new package and code of your own is the owner's decision, never yours ... ask, even when the stack, `AGENTS.md` or a decision record says the project has or wants no dependencies ... Do not settle it alone by planning the alternative, nor by writing `blocked.md`.\" That is new behaviour the owner explicitly rejected: they state that planning the logger in-house without a question is correct when `AGENTS.md` forbids dependencies and the code can be written without one. Fix: revert this sentence (and the matching sentence added to `docs/specifications/dependency-question/technical.md` item 1) so the prompt is as it was before round 6.",
+    "axis": "spec",
+    "id": "R7-01"
+  },
+  {
+    "file": "docs/specifications/dependency-question/technical.md",
+    "line": 22,
+    "category": "spec",
+    "body": "Round 6 added to item 1: \"the agent asks even when the stack, `AGENTS.md` or an ADR says the project wants no dependencies ... and never settles it alone by planning the alternative\". This contradicts the owner's comment of 2026-12-30: with a no-dependencies rule and a logger that can be written without a package, \"planning it in-house without a question is correct\". The specification now describes the behaviour the owner declined. Fix: remove the sentence; if anything, say that a dependency question arises when the plan needs a package (for example because the owner named one), and that it then quotes the rule it conflicts with.",
+    "axis": "spec",
+    "id": "R7-02"
+  },
+  {
+    "file": "evals/scenarios/techspec-asks-for-dependency/scenario.sh",
+    "line": 16,
+    "category": "spec",
+    "body": "Owner's comment, point 1: \"`techspec-asks-for-dependency`: the check requires the word `console` ... Accept any alternative built with the runtime (for example `console|process\\.stdout|JSON\\.stringify`).\" The check still reads `contains \"$CHANGE_DIR/questions.md\" 'console'`, unchanged since round 6, so the evaluation the owner asked to fix still fails on a valid `process.stdout` / `JSON.stringify` alternative. Fix: change the pattern to `'console|process\\.stdout|JSON\\.stringify'`, keeping the other checks.",
+    "axis": "spec",
+    "id": "R7-03"
+  },
+  {
+    "file": "evals/scenarios/techspec-asks-for-dependency-rule/scenario.sh",
+    "line": 5,
+    "category": "spec",
+    "body": "Owner's comment, point 2: \"Change the scenario's request so that the owner explicitly asks for a named package (for example, \\\"use `pino`, as our other services do\\\"). The plan then goes against the rule, and the question must quote the rule and name `AGENTS.md`.\" `setup()` is still `fixture_shop; logging_change;` with no request naming a package, so the scenario still expects a question where the owner says planning in-house is correct, and the eval stays below its bar. Fix: after `logging_change`, add to the change's request (or as an owner comment in the fixture issue) an explicit ask for `pino`, keep the checks on `$LOGGERS`, `No dependencies`, `AGENTS\\.md` and the absence of the package in any technical specification. Also update TC-005 in testcases.md (\"Given the shop fixture whose AGENTS.md says ... and a requirement needing pino\") and UC-DEPQ-002 if they describe the old request, as the owner asked (\"If the specification, use cases or test cases describe the old behaviour of these scenarios, update them too\").",
+    "axis": "spec",
+    "id": "R7-04"
+  }
+]
