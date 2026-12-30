@@ -255,8 +255,6 @@ To resolve a `.factory-new`: open it beside the file, take what you want into th
 
 The workflows copy `.factory/` from the base branch at the start of each run, so a run that is going on when the update merges finishes with the old version, and its next run uses the new one. Within a major version the new version resumes any change the old one left: same stage names, the same `state.json` (new fields are optional), the same files in the change folder. A stage name the version does not know stops the run at once, saying how to fix `state.json`.
 
-The first supervisor passes after an update may resume issues the factory had stopped on: each issue it gave up on, or that stopped with a merge conflict, under an older version gets one more try with the new version, with a comment naming both versions. They take the free places before new issues. Stops that wait for your decision are not resumed.
-
 ## Versions and what they promise
 
 Releases follow [semantic versioning](https://semver.org):

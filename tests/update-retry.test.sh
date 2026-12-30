@@ -458,7 +458,7 @@ MAX=1 pass
 p=""
 add exit_ok
 add summary_has '#10 update retry failed to start: '
-add summary_line 'queue: 0 of 1 in development'
+add summary_line 'queue: 0 of 1 in development; order #50'
 add dispatched 50
 expect "TC-029 one place, the start of #10's update retry refused, no retry waiting: the queue counts 0 busy and #50 gets the place" "$p"
 
