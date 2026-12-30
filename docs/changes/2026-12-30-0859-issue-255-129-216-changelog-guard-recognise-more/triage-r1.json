@@ -1,0 +1,22 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Verified at tests/changelog-guard.sh:57: `=[^=>].*mkdtemp(Sync)?\\(` lets `.*` cross `;`, so `const root = process.cwd(); const tmp = mkdtempSync(...)` records `root`, and a later `readFileSync(join(root, 'CHANGELOG.md'))` read is exempt. FR-CLCHECK-015 exempts only a variable whose own right-hand side calls mkdtemp, and FR-CLCHECK-016 requires `join(root, 'CHANGELOG.md')` refused; the technical spec's 'leftmost assignment' limit cannot override that across separate statements. Stop the right-hand side at the statement end (e.g. `=[^=>][^;]*mkdtemp(Sync)?\\(`).",
+    "followup": "none"
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "The variants do reuse TC IDs in `expect` labels (tests/changelog-checks.test.sh around line 1308), which makes a failure line less precise, but each check still runs and proves its case; the variants belong to the same test case.",
+    "followup": "note",
+    "todo": "**Problem.** Several `expect` labels in `tests/changelog-checks.test.sh` (around line 1308) reuse one TC ID for distinct variants (TC-037, TC-038, TC-039, TC-045, TC-047), so a failure line does not name the exact variant.\n\n**Suggested work.** Suffix the variant labels (TC-038a, TC-038b, ...) or add a short variant description to each label."
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "The reviewer states no change is needed: the comment at tests/changelog-guard.sh:55-56 already documents the leftmost-assignment rule; the cross-statement case is handled by R1-01, and a `mkdtemp(` inside a trailing comment is an accepted line-based limit.",
+    "followup": "none"
+  }
+]
