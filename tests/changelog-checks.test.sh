@@ -6,6 +6,7 @@
 # #216 (FR-CLCHECK-013, FR-CLCHECK-014): a Node check that reads CHANGELOG.md into a variable and splits it on a later line.
 # #255 (FR-CLCHECK-015 to FR-CLCHECK-017): a Node fixture changelog read from a temporary directory in more forms.
 # #256 (FR-CLCHECK-018, FR-CLCHECK-019): an mkdtempSync import or an unused temporary directory exempts no repository read.
+# #270 (FR-CLCHECK-019, FR-CLCHECK-020): the #256 documents say the change leaves the patch fragment changelog.d/256.md.
 # Every fixture that holds a topmost read is written with a heredoc, so that the guard does not flag this file. Offline.
 set -uo pipefail
 # The tests build their own repositories: a FACTORY_HOME exported by a factory run (its own config.sh) must not leak into them.
@@ -1109,6 +1110,185 @@ else
   expect "TC-055 changelog.d/256.md, when present, is a patch step (the diff check skipped: the branch main is not available)" "$p"
 fi
 
+echo "the #256 documents say the change leaves a patch fragment (#270, FR-CLCHECK-019, FR-CLCHECK-020)"
+F270=$ROOT/docs/specifications/changelog-checks/functional.md
+T270=$ROOT/docs/specifications/changelog-checks/technical.md
+Q270=$ROOT/docs/changes/2026-12-30-1436-issue-256-129-216-changelog-guard-regression-test/testcases.md
+# unread <file>...: one line per file that is missing or empty, so that a search finding nothing proves something.
+unread() { local f; for f in "$@"; do [ -s "$f" ] || echo "${f#"$ROOT"/} is missing or empty"; done; }
+# The places of the documents that state the change of #256 and its fragment, read below through ${!place}.
+t256=$(awk '/^## / {on = ($0 ~ /^## Change #256/)} on' "$T270")
+# shellcheck disable=SC2034
+{
+  t_ts016=$(grep -E '^\| TS-CLCHECK-016 \|' "$T270")
+  t_after_files=$(awk '/^\| File \|/ {table = 1; next} table && /^\|/ {next} table && NF {print; exit}' <<<"$t256")
+  q_tc055=$(grep -E '^\| TC-055 \|' "$Q270")
+  q_cov019=$(grep -E '^\| FR-CLCHECK-019 \|' "$Q270")
+  f_fr019=$(grep -E '^- \*\*FR-CLCHECK-019\*\*' "$F270")
+  f_accept=$(grep -E '^- The change of #256 ' "$F270")
+}
+
+p=$(unread "$T270" "$Q270")
+for pair in "the #256 section of technical.md:$t256" "${Q270#"$ROOT"/}:$(cat -- "$Q270" 2>/dev/null)"; do
+  grep -inF 'no fragment' <<<"${pair#*:}" | sed "s|^|${pair%%:*} still says no fragment: |"
+done >"$WORK/tc056.txt"
+for f in "$T270" "$Q270"; do
+  grep -inE 'No `changelog\.d/256\.md`|`changelog\.d/256\.md` does not exist' "$f" | sed "s|^|${f#"$ROOT"/} still denies the fragment: |"
+done >>"$WORK/tc056.txt"
+[ ! -s "$WORK/tc056.txt" ] || p+=${p:+$'\n'}$(cat "$WORK/tc056.txt")
+expect "TC-056 technical.md (its #256 section) and the #256 testcases.md no longer say 'no fragment', 'No \`changelog.d/256.md\`' or '\`changelog.d/256.md\` does not exist'" "$p"
+
+# place_problems <name> <text> <literal>...: one line per literal the place does not contain (or when it is empty).
+place_problems() {
+  local name=$1 text=$2 w
+  shift 2
+  [ -n "$text" ] || { echo "$name: nothing extracted"; return; }
+  for w in "$@"; do grep -qF -- "$w" <<<"$text" || echo "$name does not contain $w: $text"; done
+}
+p=""
+for place in q_tc055 q_cov019 t_ts016 t_after_files; do
+  q=$(place_problems "$place" "${!place}" 'changelog.d/256.md' 'Step: patch')
+  [ -z "$q" ] || p+=${p:+$'\n'}$q
+done
+expect "TC-057 the TC-055 and FR-CLCHECK-019 coverage rows of the #256 testcases.md, the TS-CLCHECK-016 row and the sentence after the #256 Files to change table of technical.md name changelog.d/256.md and Step: patch" "$p"
+
+p=""
+for place in q_tc055 t_ts016; do
+  q=$(place_problems "$place" "${!place}" 'changelog.d/256.md' 'tests/changelog-checks.test.sh' 'docs/' 'only')
+  [ -z "$q" ] || p+=${p:+$'\n'}$q
+done
+expect "TC-058 the TC-055 row of the #256 testcases.md and the TS-CLCHECK-016 row of technical.md say the fragment is the only file outside tests/changelog-checks.test.sh and docs/" "$p"
+
+# selection_problems <name> <text>: nothing when the place selects the files by the commits whose message names #256,
+# and does not make the diff against main the selection rule.
+selection_problems() {
+  [ -n "$2" ] || { echo "$1: nothing extracted"; return; }
+  grep -iF 'commit' <<<"$2" | grep -iF 'message' | grep -qF '#256' ||
+    echo "$1 does not say the change's files are those of the commits whose message names #256: $2"
+  ! sed -E 's/not (from )?(the )?(whole )?diff against//gI' <<<"$2" | grep -qiE 'diff against|git diff' ||
+    echo "$1 still takes the change's files from the diff against main: $2"
+}
+p=""
+for place in q_tc055 t_ts016; do
+  q=$(selection_problems "$place" "${!place}")
+  [ -z "$q" ] || p+=${p:+$'\n'}$q
+done
+expect "TC-059 the TC-055 row of the #256 testcases.md and the TS-CLCHECK-016 row of technical.md select the change's files by the commits whose message names #256, not by the diff against main" "$p"
+
+p=$(unread "$F270")
+for place in f_fr019 f_accept; do
+  q=$(place_problems "$place" "${!place}" 'changelog.d/256.md' 'Step: patch' '#256')
+  [ -z "$q" ] || p+=${p:+$'\n'}$q
+  [ -z "${!place}" ] || grep -iF 'commit' <<<"${!place}" | grep -qF '#256' || p+=${p:+$'\n'}"$place does not tie the change's files to the commits naming #256"
+  ! grep -qiE 'leaves no|no fragment' <<<"${!place}" || p+=${p:+$'\n'}"$place still says leaves no / no fragment: ${!place}"
+done
+expect "TC-060 FR-CLCHECK-019 and the #256 acceptance criterion of functional.md name changelog.d/256.md, Step: patch and the commits naming #256, and not 'leaves no' or 'no fragment'" "$p"
+
+# The real TC-055 block of this file, run alone with ROOT set to a repository.
+awk '/^# The files of this change: those of the commits of the branch whose message names #256/ {on = 1}
+  on {print} on && /^else$/ {other = 1} on && other && /^fi$/ {exit}' "$ROOT/tests/changelog-checks.test.sh" >"$WORK/tc055-block.sh"
+{
+  printf 'set -uo pipefail\nROOT=$1\nPASS=0 FAILS=0\n'
+  declare -f ok ko expect
+  cat "$WORK/tc055-block.sh"
+  printf '[ "$FAILS" -eq 0 ]\n'
+} >"$WORK/tc055-run.sh"
+# tc055 <repo>: the TC-055 block run on the repository; OUT is its output, ST its exit status.
+tc055() { OUT=$(bash "$WORK/tc055-run.sh" "$1" 2>&1); ST=$?; }
+# repo256 <name> (stdout: its path): a repository with a docs commit on main and a branch topic checked out.
+repo256() {
+  local d=$WORK/tc061-$1
+  mkdir -p "$d/docs"
+  printf 'base\n' >"$d/docs/a.md"
+  git -C "$d" init -q -b main 2>/dev/null || { git -C "$d" init -q && git -C "$d" checkout -q -b main; }
+  commit256 "$d" "base"
+  git -C "$d" checkout -q -b topic
+  printf '%s\n' "$d"
+}
+commit256() { git -C "$1" add -A && git -C "$1" -c user.name=t -c user.email=t@example.com commit -q -m "$2"; }
+# fragment256 <repo> <first line>: changelog.d/256.md with that first line.
+fragment256() { mkdir -p "$1/changelog.d" && printf '%s\n\n### Changes\n\n- Regression tests.\n' "$2" >"$1/changelog.d/256.md"; }
+OK055='  ok   TC-055 the change of #256 edits only tests/changelog-checks.test.sh, docs/ and its patch fragment changelog.d/256.md (not tests/changelog-guard.sh)'
+
+p=""
+grep -qF 'TC-055' "$WORK/tc055-block.sh" || p+="no TC-055 block found in tests/changelog-checks.test.sh"$'\n'
+tc055 "$ROOT"
+[ "$ST" -eq 0 ] || p+="the TC-055 block exited $ST on this branch:"$'\n'"$OUT"$'\n'
+grep -qF -- '  ok   TC-055' <<<"$OUT" || p+="the TC-055 block does not report ok on this branch:"$'\n'"$OUT"
+expect "TC-061 the real TC-055 block, run on this branch, reports ok and exits 0" "$p"
+
+d=$(repo256 none)
+fragment256 "$d" 'Step: patch'
+printf 'x\n' >"$d/docs/b.md"
+commit256 "$d" "docs: specification for #270"
+tc055 "$d"
+p=""
+[ "$ST" -eq 0 ] || p+="the TC-055 block exited $ST"$'\n'
+grep -qxF -- "$OK055" <<<"$OUT" || p+="it does not report TC-055 as passed:"$'\n'"$OUT"
+expect "TC-061 on a branch with no commit naming #256 and changelog.d/256.md starting with Step: patch, the TC-055 block passes" "$p"
+
+d=$(repo256 docs)
+fragment256 "$d" 'Step: patch'
+mkdir -p "$d/tests"
+printf 'x\n' >"$d/docs/b.md"
+printf '#!/usr/bin/env bash\n' >"$d/tests/changelog-checks.test.sh"
+commit256 "$d" "test: guard regression tests for #256"
+tc055 "$d"
+p=""
+[ "$ST" -eq 0 ] || p+="the TC-055 block exited $ST"$'\n'
+grep -qxF -- "$OK055" <<<"$OUT" || p+="it does not report TC-055 as passed:"$'\n'"$OUT"
+expect "TC-061 on a branch whose #256 commit edits docs/, tests/changelog-checks.test.sh and changelog.d/256.md (Step: patch), the TC-055 block passes" "$p"
+
+d=$(repo256 minor)
+fragment256 "$d" 'Step: minor'
+commit256 "$d" "changelog: fragment for #256"
+tc055 "$d"
+p=""
+[ "$ST" -ne 0 ] || p+="the TC-055 block exited 0"$'\n'
+grep -qF -- '  FAIL TC-055' <<<"$OUT" || p+="it does not report TC-055 as failed:"$'\n'"$OUT"
+expect "TC-061 with changelog.d/256.md starting with Step: minor, the TC-055 block fails" "$p"
+
+d=$(repo256 guard)
+mkdir -p "$d/tests"
+printf '#!/usr/bin/env bash\n' >"$d/tests/changelog-guard.sh"
+commit256 "$d" "fix: the guard (#256)"
+tc055 "$d"
+p=""
+[ "$ST" -ne 0 ] || p+="the TC-055 block exited 0"$'\n'
+grep -qF -- 'the change of #256 edits tests/changelog-guard.sh' <<<"$OUT" || p+="it does not name tests/changelog-guard.sh:"$'\n'"$OUT"
+expect "TC-061 with a commit naming #256 that edits tests/changelog-guard.sh, the TC-055 block fails naming it" "$p"
+
+# words_270 (stdin: an entry): true when it names the changelog-checks specification and #256.
+words_270() { tr '\n' ' ' | grep -iE 'changelog[- ]checks' | grep -iF 'specification' | grep -qE '#256([^0-9]|$)'; }
+F270C=$ROOT/changelog.d/270.md
+p=""
+if [ -f "$F270C" ]; then
+  first=""
+  IFS= read -r first <"$F270C" || true
+  [ "$first" = 'Step: patch' ] || p+="changelog.d/270.md starts with '$first', not 'Step: patch'"$'\n'
+  awk '/^### / {on = ($0 == "### Changes"); next} on && /^- /' "$F270C" | words_270 ||
+    p+="changelog.d/270.md has no '- ' entry under ### Changes naming the changelog-checks specification and #256"$'\n'
+  msg=$(bash "$ROOT/tools/release.sh" check "$F270C" 2>&1) || p+="tools/release.sh check refuses changelog.d/270.md: $msg"$'\n'
+else
+  released=no
+  while IFS= read -r s; do
+    ! words_270 <<<"$s" || released=yes
+  done < <(awk '/^## / {if (s != "") print s; s = $0; next} {s = s " " $0} END {if (s != "") print s}' "$ROOT/CHANGELOG.md")
+  [ "$released" = yes ] ||
+    p="changelog.d/270.md does not exist and no release section of CHANGELOG.md names the changelog-checks specification and #256"
+fi
+expect "TC-062 changelog.d/270.md (or its release section of CHANGELOG.md) is a patch entry under ### Changes naming the changelog-checks specification and #256" "$p"
+
+# The files of the commits of the branch whose message names #270 (none on other branches or once it is merged). The
+# tests stage of #270 edits this file; every other file is a document or the fragment.
+if git -C "$ROOT" rev-parse --verify -q main >/dev/null 2>&1; then
+  changed=$(git -C "$ROOT" log --format= --name-only -E --grep='#270([^0-9]|$)' main..HEAD 2>&1 | sort -u)
+  p=$(grep -v -xE 'tests/changelog-checks\.test\.sh|changelog\.d/270\.md|docs/.*|' <<<"$changed" | sed 's/^/the change of #270 edits /')
+  expect "TC-063 the commits naming #270 edit only docs/, changelog.d/270.md and the tests of tests/changelog-checks.test.sh (no script)" "$p"
+else
+  ok "TC-063 skipped: the branch main is not available (shallow clone)"
+fi
+
 echo "the fragment of #129 and the technical specification (#217, FR-CLCHECK-008, FR-CLCHECK-012)"
 # The TC numbers of this block are those of docs/changes/2026-12-25-0217-*/testcases.md, not the #129 ones above.
 FRAG=$ROOT/changelog.d/129.md
@@ -1549,6 +1729,11 @@ fi
 others=$(compgen -G "$ROOT/changelog.d/230?*.md" || true)
 [ -z "$others" ] || p+="a second fragment of #230 exists: $others"$'\n'
 expect "#230 TC-008 changelog.d/230.md, while pending, is the one patch fragment of #230 that tools/release.sh check accepts" "$p"
+
+# #270: the copy with ## 99.0.0 on top above holds this branch's documents and the #270 cases of this file.
+p=$(release_suite "$st1" "$WORK/release-1.log")
+grep -qx '== changelog guard' "$WORK/release-1.log" || p+=${p:+$'\n'}"tests/run.sh did not run the guard (no == changelog guard line)"
+expect "TC-064 with the documents of #270, the whole offline suite on a copy of the repository exits 0 and runs its changelog guard step" "$p"
 
 printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
 [ "$FAILS" -eq 0 ]
