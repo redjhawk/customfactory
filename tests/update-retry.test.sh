@@ -21,8 +21,8 @@ mkdir -p "$BIN"
 # The fake gh. Fixture files in $FAKE_FIX: open.json (open issues, as `gh issue list --json` gives them), runs.json
 # (factory runs), subs.json ({"<request>": [its sub-issues]}, which also gives each issue's parent), comments-<n>.json
 # (the comments of #n, as the REST API gives them). A comment posted on #n is appended to comments-<n>.json with the
-# current time and its body kept in posted/<time>-<n>. A file refuse-dispatch makes the workflow dispatch fail. Every
-# call is logged, one line, to $FAKE_FIX/calls.
+# current time and its body kept in posted/<time>-<n>. A file refuse-dispatch makes every workflow dispatch fail, a
+# file refuse-dispatch-<n> only the dispatch for #n. Every call is logged, one line, to $FAKE_FIX/calls.
 cat >"$BIN/gh" <<'EOF'
 #!/usr/bin/env bash
 fix=$FAKE_FIX
@@ -51,7 +51,10 @@ case "$1 $2" in
   "issue create") cat >/dev/null; exit 0 ;;
   "issue edit"|"issue close"|"label create") exit 0 ;;
   "workflow run")
+    n=""
+    for a in "$@"; do case $a in issue=*) n=${a#issue=} ;; esac; done
     [ ! -e "$fix/refuse-dispatch" ] || { echo 'HTTP 422: dispatch refused' >&2; exit 1; }
+    [ -z "$n" ] || [ ! -e "$fix/refuse-dispatch-$n" ] || { echo 'HTTP 422: dispatch refused' >&2; exit 1; }
     exit 0 ;;
 esac
 if [ "$1" = api ]; then
@@ -77,12 +80,14 @@ fi
 echo "fake gh: unexpected $*" >&2
 exit 1
 EOF
-# The fake claude: the ranking agent fails (the queue goes by age); the probe prints the nonce it reads.
+# The fake claude: the ranking agent fails (the queue goes by age); the probe prints the nonce it reads, or fails
+# when the fixture has a file probe-fails.
 cat >"$BIN/claude" <<'EOF'
 #!/usr/bin/env bash
 for a in "$@"; do
   if [ "$a" = --json-schema ]; then cat >/dev/null; echo 'ranking agent down' >&2; exit 1; fi
 done
+[ ! -e "$FAKE_FIX/probe-fails" ] || { echo 'the Bash tool is not available' >&2; exit 1; }
 cat .factory-probe
 EOF
 chmod +x "$BIN/gh" "$BIN/claude"
@@ -436,6 +441,48 @@ add exit_ok
 add launched_is 213
 add summary_line "$TRIED_213"
 expect "TC-028 the next pass, with the dispatch accepted, tries #213 again" "$p"
+
+# Refused starts and a failed probe in the same pass. Nothing runs; #10 (and #11) given up under 1.4.0, #50 ready.
+s029() {
+  new_fixture
+  local n
+  for n in "$@"; do gave_up_with "$n" 1.4.0; done
+  issues "$(for n in "$@"; do iss "$n" type:use-case,factory:needs-human; done)" "$(iss 50 type:use-case)"
+  installed 1.6.0
+}
+dispatched() { launched | tr ' ' '\n' | grep -qxF -- "$1" || echo "#$1 was not dispatched: '$(launched)'"; }
+not_dispatched() { ! launched | tr ' ' '\n' | grep -qxF -- "$1" || echo "#$1 was dispatched: '$(launched)'"; }
+s029 10
+touch "$FIX/refuse-dispatch-10"
+MAX=1 pass
+p=""
+add exit_ok
+add summary_has '#10 update retry failed to start: '
+add summary_line 'queue: 0 of 1 in development'
+add dispatched 50
+expect "TC-029 one place, the start of #10's update retry refused, no retry waiting: the queue counts 0 busy and #50 gets the place" "$p"
+
+s029 10 11
+touch "$FIX/refuse-dispatch-10"
+MAX=1 pass
+p=""
+add exit_ok
+add summary_has '#10 update retry failed to start: '
+add not_dispatched 50
+expect "TC-029 one place, #10's start refused while #11 is eligible: the freed place does not go to the new issue #50" "$p"
+
+s029 10
+touch "$FIX/probe-fails"
+MAX=2 pass
+p=""
+add exit_ok
+grep -qE "^#10"$'\t'"none"$'\t'"free"$'\t'".*probe: runner broken" "$FIX/out" ||
+  p+="no decision line '#10, none, free, probe: runner broken':"$'\n'"$(cat "$FIX/out")"$'\n'
+add summary_has 'queue: 0 of 2 in development'
+add retry_comments_are 10 0
+add not_dispatched 10
+add not_dispatched 50
+expect "TC-029 a failed probe: #10's update retry is not started, is free, and the queue counts 0 of 2 in development" "$p"
 
 echo "dry run"
 s213

@@ -1,8 +1,0 @@
-# Blocking review findings about the tests (round 2)
-
-## R2-03 [spec] `core/bin/supervisor.mjs:1326`
-
-TC-029: "Given a refused dispatch of the first eligible issue and one more place ... the refused start leaves no busy place for the same pass beyond what was really started." The R1-01 fix (place given back in the same pass) has no test: the only TC-029 test (tests/supervisor.test.mjs:2280) checks `decide()` on the next pass, and tests/update-retry.test.sh's `refuse-dispatch` fixture refuses every dispatch, so no case checks that after a refused retry the queue line counts it out and the freed place is used (or held, see the FR-010 finding). Reverting lines 1326-1333 to the round-1 code would keep the suite green. Suggested fix: let the fake gh refuse the dispatch of one issue only (e.g. `refuse-dispatch-<n>`), and add a pass with MAX_ACTIVE=2, one eligible retry refused and one new candidate, asserting `queue: 0 of 2 in development` (or the right count) and the expected launch.
-
-Triage: Confirmed: the only TC-029 test (tests/supervisor.test.mjs:2280) checks `decide()` on the next pass. tests/update-retry.test.sh:54 refuses every dispatch through one `refuse-dispatch` file, and the case at line 425 checks only the summary lines. No test checks the queue count or the place after a refused retry in the same pass, so reverting lines 1326-1333 keeps the suite green. A per-issue refusal fixture (e.g. `refuse-dispatch-<n>`) with MAX_ACTIVE=2 should assert the `queue:` count and that a new issue is launched only when no eligible retry is waiting (FR-010, per R2-01). The same fixture should cover a failed probe (R2-02).
-
