@@ -6,5 +6,8 @@
   "pr": 265,
   "reviewed_head": "23bfbcb28672e260f774d769169a4051304f3596",
   "checks_returns": 1,
-  "test_problem_returns": 1
+  "test_problem_returns": 1,
+  "conflict_resolutions": 1,
+  "update_suite_pending": 1,
+  "update_review_pending": 1
 }
