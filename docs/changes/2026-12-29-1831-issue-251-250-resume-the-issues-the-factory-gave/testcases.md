@@ -1,0 +1,69 @@
+# Test cases: update retry (#251)
+
+Levels: **unit** = the supervisor's decision functions, called with issue facts (comments, labels, runs) and an installed version, with GitHub and the clock as the only fakes (`tests/supervisor.test.mjs`). **integration** = the real `core/bin/supervisor.mjs` / `factory supervise` run against a fake `gh` on the PATH (the boundary), with real scripts, files and `--dry-run` (`tests/*.test.sh`). **doc** = a text check of the shipped files. Versions in the cases are literals (`1.4.0`, `1.6.0`).
+
+Every case prepares its own fixtures. A "given up with V" issue has a supervisor `give-up` comment made while `V` was installed; a `merge-conflict` stop is a run stopped with that reason while `V` was installed.
+
+| TC | Covers | Level | Given / When / Then | Corner cases |
+|---|---|---|---|---|
+| TC-001 | FR-UPDRETRY-001, UC-UPDRETRY-001 | unit | Given #213 open, given up at the merge stage with 1.4.0, no owner comment after, installed 1.6.0, a place free. When the supervisor decides. Then the decision is "update retry" for #213 at stage `merge`, same round. | Round > 1: resumed at the same round. |
+| TC-002 | FR-UPDRETRY-001, UC-UPDRETRY-001 | unit | Given #214 stopped with reason `merge-conflict` under 1.4.0, installed 1.6.0. When it decides. Then the decision is "update retry" for #214 at the stage where it stopped (never relaunched before). | Same stop kind as TC-020 of the existing suite, now resumed. |
+| TC-003 | FR-UPDRETRY-002, FR-UPDRETRY-013, UC-UPDRETRY-001 | integration | Given the #213 situation (give-up with 1.4.0, installed 1.6.0, a place free, fake `gh`). When one real pass runs. Then a comment is posted on #213 containing `1.4.0`, `1.6.0` and "tries once more"; the comment is posted before the dispatch of the run; the dispatch is for #213 at the merge stage; the summary contains the line `#213 tried again after the update from 1.4.0 to 1.6.0`. | Comment ordering: comment first, then start. |
+| TC-004 | FR-UPDRETRY-003, UC-UPDRETRY-002 | unit | Given #213 with an update-retry comment for 1.6.0 after its give-up and its new run still running or finished, installed 1.6.0. When it decides. Then no update retry. | Whatever the outcome of the new try: running, crashed-and-waiting, given up. |
+| TC-005 | FR-UPDRETRY-003, UC-UPDRETRY-002 | integration | Given TC-003's situation after the first pass. When a second pass runs with the same installed 1.6.0. Then no second comment and no second dispatch for #213. | Repeated passes (three passes in a row). |
+| TC-006 | FR-UPDRETRY-004, UC-UPDRETRY-002 | unit | Given #213's update retry ran and it gave up again (give-up comment made under 1.6.0). When it decides with installed 1.6.0. Then nothing; with installed 1.7.0 the decision is "update retry" and the comment names `1.6.0` and `1.7.0`. | Same for a second `merge-conflict` stop. The version of the new stop, not of the first one, is compared. |
+| TC-007 | FR-UPDRETRY-004, UC-UPDRETRY-002 | integration | Given the new try of #213 stopped with `merge-conflict` under 1.6.0. When passes run with 1.6.0, then with 1.7.0. Then the 1.6.0 passes post nothing and dispatch nothing for #213; the 1.7.0 pass posts one comment (`1.6.0`, `1.7.0`) and dispatches once. | |
+| TC-008 | FR-UPDRETRY-005, UC-UPDRETRY-002 | unit | Table of (stop version, installed, retried?): (1.6.0, 1.5.0, no), (1.6.0, 1.6.0, no), (1.9.0, 1.10.0, yes), (1.10.0, 1.9.0, no), (1.4.0, 1.4.1, yes), (1.4.9, 1.5.0, yes), (1.9.9, 2.0.0, yes). Then each decision matches the expected literal. | Numeric, not text, comparison (1.10.0 vs 1.9.0); downgrade; equal. |
+| TC-009 | FR-UPDRETRY-005, UC-UPDRETRY-002 | integration | Given a give-up with 1.6.0 and the installed version replaced by 1.5.0. When a pass runs. Then no comment, no dispatch, no update-retry line in the summary. | |
+| TC-010 | FR-UPDRETRY-006, UC-UPDRETRY-003 | unit | Given open issues each stopped under 1.4.0 by: questions, a one-way door, sensitive files, a run cancelled by hand, a one-way repair waiting for its merge, a `needs the owner` reason, and installed 1.6.0. When it decides. Then none is an update retry, and each keeps its decision and summary line as before this change. | One case row per stop kind. Comparing with the current summary lines as literals. |
+| TC-011 | FR-UPDRETRY-006, UC-UPDRETRY-003 | integration | Given the stops of TC-010 and a free place. When a pass runs. Then no comment, no dispatch for any of them; the summary has no "tried again" line. | |
+| TC-012 | FR-UPDRETRY-007, UC-UPDRETRY-003 | unit | Given a give-up with 1.4.0 and installed 1.6.0, once with the label `factory-hold`, once with the issue closed. When it decides. Then neither is an update retry. | A closed issue that also has no hold; a held one that is open. |
+| TC-013 | FR-UPDRETRY-007, UC-UPDRETRY-003 | integration | Given a held give-up #301 and a closed give-up #302 under 1.4.0, installed 1.6.0. When a pass runs. Then nothing is posted or dispatched for either. | |
+| TC-014 | FR-UPDRETRY-001, FR-UPDRETRY-006, UC-UPDRETRY-003 | unit | Given a give-up with 1.4.0 and a comment by a trusted owner after it, installed 1.6.0. When it decides. Then the decision is the owner-comment resume, not an update retry; no update-retry comment. | A comment of an untrusted author after the stop does not count as an owner comment, and the update retry still applies. |
+| TC-015 | FR-UPDRETRY-008, UC-UPDRETRY-001 | unit | Given #213 with 3 relaunches and 2 repairs at the merge stage before its give-up, an update retry started. When its new run crashes and the supervisor decides after 14 minutes, then after 15 minutes. Then: nothing at 14 minutes, a relaunch at 15 (as for a first crash), not a give-up. | The counts before the retry comment are not used. Repairs counter also starts at 0: the first failed gate after the retry is repaired, not given up. |
+| TC-016 | FR-UPDRETRY-008, UC-UPDRETRY-001 | integration | Given TC-015's history in the fake `gh`, a pass after the update retry whose run failed with an error. When the pass runs. Then the supervisor relaunches the issue; it does not post a second give-up. | |
+| TC-017 | FR-UPDRETRY-009, UC-UPDRETRY-004 | unit | Given `FACTORY_MAX_ACTIVE=2`, one issue in development, one eligible issue. When it decides. Then the eligible issue takes the one free place and the free places after it are 0. With `FACTORY_MAX_ACTIVE=1` and one issue in development, nothing is resumed. | An issue resumed by an update retry counts as busy for the next decisions of the same pass and for later passes while it runs. |
+| TC-018 | FR-UPDRETRY-010, UC-UPDRETRY-004 | unit | Given `FACTORY_MAX_ACTIVE=2`, one issue in development, three eligible issues (#10, #11, #12) and a launchable new issue #50. When it decides. Then exactly one retry (#10) is resumed now and #50 is not launched. | New issue launched only when no eligible issue remains without a place. |
+| TC-019 | FR-UPDRETRY-010, FR-UPDRETRY-012, UC-UPDRETRY-004 | unit | Given a place free and two eligible issues (#10, #11) and a launchable #50 (max active 3, nothing running). When it decides. Then #10, #11 are resumed and #50 is launched with the third place. | The three places are used; new issues get what update retries leave. |
+| TC-020 | FR-UPDRETRY-011, UC-UPDRETRY-004 | unit | Given one free place and eligible issues: #20 request `could`, #15 request with no priority, #30 request `must`, #12 no request, #40 request `should`. When it decides. Then the order of resumption is #30, #40, #20, #12, #15 (taken one place at a time, five passes or a ranking list). | must > should > could, then lowest number; no priority and no request after them, by lowest number. Two issues of equal priority: lowest number first. |
+| TC-021 | FR-UPDRETRY-011, UC-UPDRETRY-004 | unit | Given the request of #5 is in focus (an issue of it in the factory) and the eligible #9 belongs to another request. When it decides. Then #9 is resumed. | Focus does not hold back; contrast with the new-issue rule that keeps the queue for the focused request. |
+| TC-022 | FR-UPDRETRY-012, FR-UPDRETRY-013, UC-UPDRETRY-004 | integration | Given `FACTORY_MAX_ACTIVE=2`, #1 in development, #10 (must), #11 (should), #12 (could) given up under 1.4.0, installed 1.6.0, a launchable new issue #50. When pass 1 runs. Then #10 gets its comment and dispatch; the summary has `#10 tried again after the update from 1.4.0 to 1.6.0` and lines naming #11 and #12 as waiting for a place to try again after the update; #50 is not launched. | |
+| TC-023 | FR-UPDRETRY-012, UC-UPDRETRY-004 | integration | Continue TC-022: #1 ends, #10 still running; pass 2, then #10 ends, pass 3. Then pass 2 resumes #11 (still waiting line for #12), pass 3 resumes #12, and #50 is launched only once #12 has been resumed and a place is free. | Eligibility survives passes without a place; no double comment for #10 or #11. |
+| TC-024 | FR-UPDRETRY-014, UC-UPDRETRY-005 | unit | Given a give-up whose comment does not record a version and whose run state gives none, installed 1.6.0. When it decides. Then the issue is not resumed and its summary line says that the factory version at its stop is unknown and that it waits for the owner. | Same for a `merge-conflict` stop with no known version. |
+| TC-025 | FR-UPDRETRY-014, UC-UPDRETRY-005 | integration | Given TC-024's situation, a real pass. Then no comment, no dispatch, the summary line is present, and the pass exit code is 0. | A malformed version string (`v?`, empty) is treated as unknown. |
+| TC-026 | FR-UPDRETRY-015, UC-UPDRETRY-005 | unit | Given eligible issues and an installed version that cannot be read (missing or empty `VERSION`, text that is not `X.Y.Z`). When it decides. Then no update retry is made. | Missing file; empty file; garbage. |
+| TC-027 | FR-UPDRETRY-015, UC-UPDRETRY-005 | integration | Given TC-026 with no `.factory/core/VERSION` on the base branch. When a pass runs. Then no update-retry comment or dispatch, other work of the pass (relaunches of crashed issues, new launches) goes on as before, and the summary says the installed version is unreadable. | |
+| TC-028 | FR-UPDRETRY-016, UC-UPDRETRY-005 | integration | Given an eligible #213 and a fake `gh` that refuses the dispatch. When pass 1 runs. Then the summary reports the failed start of #213's update retry. When pass 2 runs with the dispatch accepted, then #213 is resumed and the summary has `#213 tried again after the update from 1.4.0 to 1.6.0`. | The issue stays eligible after a refusal; a refused start does not count as an update retry of 1.6.0 (TC-004 not triggered by the comment alone: the retry counts once its run was started). |
+| TC-029 | FR-UPDRETRY-016, FR-UPDRETRY-009, UC-UPDRETRY-005 | unit | Given a refused dispatch of the first eligible issue and one more place. When it decides. Then the refused start leaves no busy place for the same pass beyond what was really started. | |
+| TC-030 | FR-UPDRETRY-017, UC-UPDRETRY-006 | integration | Given TC-003's situation. When `factory supervise --dry-run` runs. Then its output contains `#213 tried again after the update from 1.4.0 to 1.6.0`, and the fake `gh` log records no comment, no label, no dispatch. | |
+| TC-031 | FR-UPDRETRY-017, UC-UPDRETRY-006 | integration | Given TC-022's situation. When one `--dry-run` and one real pass run on identical state. Then both print the same update-retry and waiting lines (the dry-run run lists the same #10 resume and the same two waiting issues). | Also: unknown version (TC-024) and unreadable version (TC-026) lines appear the same in dry-run. Dry-run twice: same output (no state change). |
+| TC-032 | FR-UPDRETRY-018, UC-UPDRETRY-007 | doc | When `core/docs/WORKFLOW.md`, section *Supervisor and repair*, is read. Then it contains: a give-up and a `merge-conflict` stop are tried again after an update; once per installed version, only for a newer one; the stops waiting for the owner are not; update retries take free places before new issues, by request priority then lowest number. | Checks the section by its heading, not the whole file. |
+| TC-033 | FR-UPDRETRY-019, UC-UPDRETRY-007 | doc | When `docs/OPERATING.md` is read. Then it says that an issue given up on or stopped with a merge conflict is tried once more after an update to a newer version, and that questions, one-way doors, sensitive files and runs cancelled by hand still need the owner. | |
+| TC-034 | FR-UPDRETRY-020, UC-UPDRETRY-007 | doc | When `core/docs/UPDATING.md` is read. Then it says that the first supervisor passes after an update may resume issues the factory had stopped on. | |
+| TC-035 | FR-UPDRETRY-021 | doc | When the files of `changelog.d/` are read. Then one fragment contains exactly: "After an update, the supervisor tries once more the issues it had given up on, or that stopped with a merge conflict, with the new version." | The fragment is found by its sentence, not as the newest file. |
+
+## Coverage
+
+- FR-UPDRETRY-001: TC-001, TC-002, TC-014
+- FR-UPDRETRY-002: TC-003
+- FR-UPDRETRY-003: TC-004, TC-005
+- FR-UPDRETRY-004: TC-006, TC-007
+- FR-UPDRETRY-005: TC-008, TC-009
+- FR-UPDRETRY-006: TC-010, TC-011, TC-014
+- FR-UPDRETRY-007: TC-012, TC-013
+- FR-UPDRETRY-008: TC-015, TC-016
+- FR-UPDRETRY-009: TC-017, TC-029
+- FR-UPDRETRY-010: TC-018, TC-019
+- FR-UPDRETRY-011: TC-020, TC-021
+- FR-UPDRETRY-012: TC-019, TC-022, TC-023
+- FR-UPDRETRY-013: TC-003, TC-022, TC-028
+- FR-UPDRETRY-014: TC-024, TC-025
+- FR-UPDRETRY-015: TC-026, TC-027
+- FR-UPDRETRY-016: TC-028, TC-029
+- FR-UPDRETRY-017: TC-030, TC-031
+- FR-UPDRETRY-018: TC-032
+- FR-UPDRETRY-019: TC-033
+- FR-UPDRETRY-020: TC-034
+- FR-UPDRETRY-021: TC-035
+
+User flows end to end (integration): TC-003 (UC-001), TC-007 (UC-002), TC-011 (UC-003), TC-022/TC-023 (UC-004), TC-028 (UC-005), TC-030 (UC-006). UC-UPDRETRY-007 by TC-032 to TC-034.

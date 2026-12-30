@@ -1,0 +1,23 @@
+[
+  {
+    "id": "R2-01",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Confirmed in core/bin/supervisor.mjs:1326-1333: a refused update retry does `free += 1` whatever `retries.waiting` holds, so the queue at line 1344 can launch a new issue while another eligible issue was left `waiting for a place` (MAX_ACTIVE=1, #10 refused, #11 waiting). This breaks FR-UPDRETRY-010. Technical step 4 gives the place back unconditionally, but the functional requirement comes first. Simplest fix: return the place to the new-issue queue only when `retries.waiting` is empty; otherwise keep `free` unchanged (the waiting retry gets it next pass). Still lower `busy` so the count stays right.",
+    "followup": "none"
+  },
+  {
+    "id": "R2-02",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Confirmed: lines 1294-1295 count every resumed retry as busy, and the probe-failure map at line 1318 turns them into `none`/`busy: false` without giving the count back. `queue: N of M in development` then counts retries that never started and contradicts their own decision lines (technical steps 3-4, TC-029: count only runs started). Fix in the same lines as R2-01: for each `update-retry` turned into `none` on a failed probe, `busy -= 1` (and `free += 1`; launches are blocked anyway).",
+    "followup": "none"
+  },
+  {
+    "id": "R2-03",
+    "blocking": true,
+    "fix": "tests",
+    "reason": "Confirmed: the only TC-029 test (tests/supervisor.test.mjs:2280) checks `decide()` on the next pass. tests/update-retry.test.sh:54 refuses every dispatch through one `refuse-dispatch` file, and the case at line 425 checks only the summary lines. No test checks the queue count or the place after a refused retry in the same pass, so reverting lines 1326-1333 keeps the suite green. A per-issue refusal fixture (e.g. `refuse-dispatch-<n>`) with MAX_ACTIVE=2 should assert the `queue:` count and that a new issue is launched only when no eligible retry is waiting (FR-010, per R2-01). The same fixture should cover a failed probe (R2-02).",
+    "followup": "none"
+  }
+]

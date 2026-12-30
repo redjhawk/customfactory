@@ -1,0 +1,9 @@
+{
+  "issue": 251,
+  "stage": "merge",
+  "round": 3,
+  "series_start": 0,
+  "pr": 264,
+  "reviewed_head": "e8ca76598a6af4a7fe2e43701e11ec21827cd5a7",
+  "test_problem_returns": 1
+}
