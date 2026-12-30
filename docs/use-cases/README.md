@@ -37,6 +37,7 @@ Specification: `docs/specifications/changelog-checks/functional.md`
 - [UC-CLCHECK-005](changelog-checks/UC-CLCHECK-005-node-check-that-reads-the-topmost-section-over-two-statements-is-refused.md): a Node check that reads the topmost section over two statements is refused, naming the later line (FR-CLCHECK-005, 007, 013, 014)
 - [UC-CLCHECK-006](changelog-checks/UC-CLCHECK-006-fixture-changelog-in-a-temporary-directory-is-not-refused.md): a fixture changelog built in a temporary directory is not refused, in wrapped, separately assigned and `os.tmpdir()` forms (FR-CLCHECK-006, 015 to 017)
 - [UC-CLCHECK-007](changelog-checks/UC-CLCHECK-007-widening-the-temporary-directory-detection-breaks-the-offline-tests.md): widening the temporary-directory detection until it exempts a real repository changelog read breaks the offline tests (FR-CLCHECK-016, 018, 019)
+- [UC-CLCHECK-008](changelog-checks/UC-CLCHECK-008-learn-from-the-spec-that-the-guard-regression-test-leaves-a-fragment.md): learn from the specification that the #256 guard regression test leaves the `Step: patch` fragment `changelog.d/256.md` (FR-CLCHECK-019, 020)
 
 ## Test issues
 

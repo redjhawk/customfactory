@@ -28,4 +28,4 @@ Maintainer: a person or an agent who changes how `tests/changelog-guard.sh` reco
 ## Postconditions
 
 - A guard that exempts a real read of the repository changelog because of an `import` line or an unrelated `mkdtempSync` call cannot be merged unnoticed.
-- The change adds tests only; the guard, every other test and `changelog.d/` stay as they are, and `tests/run.sh` passes.
+- The change adds tests only; the guard and every other test stay as they are, its only other file is the `Step: patch` fragment `changelog.d/256.md`, and `tests/run.sh` passes (FR-CLCHECK-019, see UC-CLCHECK-008).
