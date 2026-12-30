@@ -5,6 +5,9 @@
 # split in Node). A check reads the section of its own version instead (`## <version>`). Fixtures a test builds are not
 # checks: heredoc bodies and paths such as "$WORK/CHANGELOG.md" are skipped in shell tests. In Node, a variable assigned
 # from a readFileSync of CHANGELOG.md counts as the changelog when a later line of the same file splits it (#216).
+# A read through join/resolve from a temporary directory is a fixture, not the changelog (#255): tmpdir() or os.tmpdir(),
+# or a variable assigned from mkdtemp or mkdtempSync on that or an earlier line, also wrapped
+# (realpathSync(mkdtempSync(...))) or assigned on a separate line from its declaration (let dir; dir = mkdtempSync(...)).
 # Line-based: a read whose single statement spans several lines, a heading pattern built in a variable and a changelog
 # text passed through a function or another file are not seen. Silent with exit 0 when nothing is found, else one line
 # per read and exit 1.
@@ -26,7 +29,7 @@ function report() {
 # A read through join/resolve whose first argument is a temporary directory: a fixture changelog, not the repository one.
 function tmpread(s,   i, pre) {
   pre = "readFileSync\\( *(path\\.)?(join|resolve)\\( *"
-  if (s ~ (pre "tmpdir\\(\\)")) return 1
+  if (s ~ (pre "(os\\.)?tmpdir\\(\\)")) return 1
   for (i = 1; i <= ntmp; i++)
     if (s ~ (pre tmpv[i] " *[,)]")) return 1
   return 0
@@ -49,9 +52,11 @@ FNR == 1 { delim = ""; nvars = 0; ntext = 0; ntmp = 0; mjs = (FILENAME ~ /\.test
 }
 {
   split_ = "\\.split\\(/\\^## /[a-z]*\\)"
-  if (match($0, /(const|let|var) +[A-Za-z_][A-Za-z0-9_]* *= *(await +)?([A-Za-z_][A-Za-z0-9_]*\.)?mkdtemp(Sync)?\(/)) {
+  # A temporary-directory variable: any assignment whose right-hand side calls mkdtemp or mkdtempSync, declared or
+  # not, wrapped or not (leftmost assignment of the line). `==`, `=>` and `obj.dir =` are not assignments of a name.
+  if (match($0, /(^|[^A-Za-z0-9_$.])((const|let|var) +)?[A-Za-z_][A-Za-z0-9_]* *=[^=>].*mkdtemp(Sync)?\(/)) {
     name = substr($0, RSTART, RLENGTH)
-    sub(/^(const|let|var) +/, "", name); sub(/ *=.*$/, "", name)
+    sub(/^[^A-Za-z_]/, "", name); sub(/^(const|let|var) +/, "", name); sub(/ *=.*$/, "", name)
     ntmp++
     tmpv[ntmp] = name
   }
