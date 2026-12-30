@@ -4,7 +4,11 @@
 #
 #   Step: patch|minor|major
 #
-#   ### Upgrade notes        (only when a project must or may do something)
+#   ### Upgrade notes        (only when a project must do something; holds an automatic update)
+#
+#   - ...
+#
+#   ### Optional notes       (only when a project may do something or should know it)
 #
 #   - ...
 #
@@ -17,7 +21,7 @@
 #   next                   the version the pending fragments make (core/VERSION raised by their largest step);
 #                          prints nothing when there is no fragment
 #   apply <version> <date> writes the CHANGELOG.md entry of <version> from the fragments (upgrade notes first,
-#                          then changes, each in issue order), sets core/VERSION and removes the fragments
+#                          then optional notes, then changes, each in issue order), sets core/VERSION and removes the fragments
 set -euo pipefail
 
 DIR=${CHANGELOG_DIR:-changelog.d}
@@ -34,12 +38,15 @@ check_one() {
   awk '/^### Changes$/ {on = 1; next} /^### / {on = 0} on && /^- /' "$f" | grep -q . ||
     { echo "$f: the '### Changes' section has no '- ' item"; return; }
   local other
-  other=$(grep -E '^#{1,3} ' "$f" | grep -vxE '### (Changes|Upgrade notes)' || true)
-  [ -z "$other" ] || { echo "$f: unexpected heading '$(head -1 <<<"$other")' (only '### Upgrade notes' and '### Changes')"; return; }
-  if grep -qx '### Upgrade notes' "$f"; then
-    awk '/^### Upgrade notes$/ {on = 1; next} /^### / {on = 0} on && /^- /' "$f" | grep -q . ||
-      { echo "$f: the '### Upgrade notes' section has no '- ' item"; return; }
-  fi
+  other=$(grep -E '^#{1,3} ' "$f" | grep -vxE '### (Changes|Upgrade notes|Optional notes)' || true)
+  [ -z "$other" ] ||
+    { echo "$f: unexpected heading '$(head -1 <<<"$other")' (only '### Upgrade notes', '### Optional notes' and '### Changes')"; return; }
+  local name
+  for name in 'Upgrade notes' 'Optional notes'; do
+    grep -qx "### $name" "$f" || continue
+    awk -v h="### $name" '$0 == h {on = 1; next} /^### / {on = 0} on && /^- /' "$f" | grep -q . ||
+      { echo "$f: the '### $name' section has no '- ' item"; return; }
+  done
 }
 
 cmd_check() {
@@ -78,13 +85,15 @@ cmd_apply() {
   [ "${#files[@]}" -gt 0 ] || { echo "no fragment in $DIR/: nothing to release" >&2; return 1; }
   cmd_check "${files[@]}" >&2 || return 1
   ! grep -q "^## $v " CHANGELOG.md || { echo "CHANGELOG.md already has an entry for $v" >&2; return 1; }
-  local entry notes="" changes="" f s
+  local entry notes="" optional="" changes="" f s
   for f in "${files[@]}"; do
     s=$(section 'Upgrade notes' "$f"); [ -z "$s" ] || notes+="$s"$'\n'
+    s=$(section 'Optional notes' "$f"); [ -z "$s" ] || optional+="$s"$'\n'
     s=$(section 'Changes' "$f"); changes+="$s"$'\n'
   done
   entry="## $v — $d"$'\n\n'
   [ -z "$notes" ] || entry+="### Upgrade notes"$'\n\n'"$notes"$'\n'
+  [ -z "$optional" ] || entry+="### Optional notes"$'\n\n'"$optional"$'\n'
   entry+="### Changes"$'\n\n'"$changes"
   # The entry goes above the first release entry, below the title and any text before it.
   awk -v entry="$entry" '!done && /^## / {printf "%s\n", entry; done = 1} {print} END {if (!done) printf "\n%s", entry}' \
