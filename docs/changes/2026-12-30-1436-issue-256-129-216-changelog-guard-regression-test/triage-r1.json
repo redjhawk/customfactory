@@ -1,0 +1,52 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": false,
+    "reason": "Confirmed: FR-CLCHECK-019, its acceptance criterion (functional.md:84, :103), technical.md:231/237/242 and TC-055 in testcases.md still say 'no changelog.d/256.md', while the change ships a correct `Step: patch` fragment that the green gate requires (no-tests.md). The code is right and the documents are wrong. Only the specification documents need fixing, and docs/specifications/** is outside the code stage's editable paths, so this does not block the merge.",
+    "followup": "issue",
+    "consequence": "The merged changelog-checks specification will keep a requirement (no fragment for a tests-only change) that the green gate makes impossible. A later stage agent that follows FR-CLCHECK-019 or TC-055 as written will write a test or a change that the gate refuses, which costs another round trip as #256 did.",
+    "kind": "documentation",
+    "title": "changelog-checks spec: FR-CLCHECK-019 and TC-055 still say #256 leaves no fragment",
+    "todo": "**Problem.** `docs/specifications/changelog-checks/functional.md:84` (FR-CLCHECK-019) and `:103` (acceptance criterion), `technical.md:231`, `:237` ('No `changelog.d/256.md`'), `:242` (TS-CLCHECK-016 'no fragment') and TC-055 in `docs/changes/2026-12-30-1436-issue-256-129-216-changelog-guard-regression-test/testcases.md` say the #256 change adds no `changelog.d/` fragment. The change ships `changelog.d/256.md` (`Step: patch`), as the green gate requires, and TC-055 in `tests/changelog-checks.test.sh` pins that.\n\n**Suggested work.** Reword these places to say that the change leaves a `Step: patch` fragment `changelog.d/256.md` and that the fragment is its only file outside `tests/changelog-checks.test.sh` and `docs/`. Also record that TC-055 selects the change's files by the commits whose message names #256, so that it does not fail on other branches (see R1-02)."
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "The gap is real: a commit on the branch that does not name #256 is not checked. But the suggested `git diff main...HEAD` is wrong for this suite. TC-055 runs on every later branch, where main...HEAD lists that branch's own files, and any future change to tests/changelog-guard.sh would then fail it. The diff of this PR (git diff --stat main...HEAD) shows tests/changelog-guard.sh unchanged, and the skip when `main` is missing is what technical.md:231 specifies.",
+    "followup": "note",
+    "todo": "TC-055 (`tests/changelog-checks.test.sh:1102-1110`) selects the change's files by grepping commit messages for `#256`. This differs from technical.md:231 (`git diff --name-only main...HEAD`) on purpose, because a branch-wide diff would fail on every later branch. Record the reason in testcases.md and technical.md together with the R1-01 documentation fix."
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "TC-052 is specified in testcases.md and technical.md:228 as repeated runs. It is redundant with TC-050/051 because the guard is deterministic, but it is harmless and does not weaken any case.",
+    "followup": "note",
+    "todo": "TC-052 (`tests/changelog-checks.test.sh:1062-1070`) repeats TC-050/TC-051 on a deterministic guard. Consider dropping it, or folding the repeat into TC-050/051, the next time this block is touched."
+  },
+  {
+    "id": "R1-04",
+    "blocking": false,
+    "reason": "$WORK is a mktemp directory without a colon, so the `dir:file:line` split works. It is a readability point only.",
+    "followup": "note",
+    "todo": "The TC-052 loop (`tests/changelog-checks.test.sh:1063-1067`) packs `dir:file:line` into one string. If the loop is kept, use two variables or a helper (or remove it, see R1-03)."
+  },
+  {
+    "id": "R1-05",
+    "blocking": false,
+    "reason": "The two TC-054 expects have different messages ('on the repository's own tests/' and 'without an argument'), so a failure is not ambiguous. Both checks are described by TC-054 in testcases.md.",
+    "followup": "note",
+    "todo": "`tests/changelog-checks.test.sh:1085` and `:1092` both use the ID TC-054. Consider TC-054a/b, or keep only the no-argument call."
+  },
+  {
+    "id": "R1-06",
+    "blocking": false,
+    "reason": "Same concern as R1-02. Selecting by commit message is what keeps TC-055 from failing on other branches. The fragment is already asserted directly (`Step: patch` while it exists), and the guard file is unchanged in this PR's diff.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-07",
+    "blocking": false,
+    "reason": "The comment at tests/changelog-checks.test.sh:1094-1096 states the rule that the gate enforces, and it matches the code. The specification documents are wrong, not the comment, and their fix is covered by R1-01.",
+    "followup": "none"
+  }
+]

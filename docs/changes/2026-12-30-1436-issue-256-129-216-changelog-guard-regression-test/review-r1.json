@@ -1,0 +1,58 @@
+[
+  {
+    "file": "changelog.d/256.md",
+    "line": 1,
+    "category": "spec",
+    "body": "FR-CLCHECK-019 says: \"It touches only this repository's own tests, so it leaves no `changelog.d/` fragment\". The acceptance criterion in docs/specifications/changelog-checks/functional.md says the change \"adds no `changelog.d/` fragment\", technical.md says \"No `changelog.d/256.md` (FR-CLCHECK-019)\", and TC-055 in testcases.md says \"`changelog.d/` has no new file (no `256.md`)\". The diff does the opposite: it adds changelog.d/256.md, and TC-055 in tests/changelog-checks.test.sh now allows the file and requires `Step: patch`. no-tests.md explains why: the green gate refuses a change without a fragment. Having the fragment is right. `Step: patch` is the correct step under docs/RELEASING.md, because this change adds tests only, so nothing new and nothing breaking for a project. The problem is that the merged specifications, technical specification and test cases still describe a change with no fragment, so they contradict the code and the test that pins it. Suggested fix: reword FR-CLCHECK-019, its acceptance criterion, the technical.md paragraph ('No `changelog.d/256.md`' and the TC-055 row) and TC-055 in testcases.md. They should say that the change leaves a `Step: patch` fragment, as the green gate requires, and that the fragment is the only file outside tests/changelog-checks.test.sh and docs/.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "tests/changelog-checks.test.sh",
+    "line": 1103,
+    "category": "test",
+    "body": "TC-055 (testcases.md) says: \"only `tests/changelog-checks.test.sh` (and files under `docs/`) changed: `tests/changelog-guard.sh` is byte-identical\". The technical spec says to realise it with `git diff --name-only main...HEAD`. The test instead lists the files of the commits whose message matches `#256`. Commits on the branch whose message does not name #256 (for example `chore(factory): pull request #269`, `chore(factory): locked tests reported wrong, back to the tests stage`) are not checked. So an edit to tests/changelog-guard.sh in such a commit would pass TC-055. The case is also skipped silently when the local branch `main` is missing, which is common in CI checkouts that only have `origin/main`. Suggested fix: compare `git diff --quiet main...HEAD -- tests/changelog-guard.sh` (or `origin/main` as a fallback ref) so that the byte-identical requirement is proved directly. If the grep-by-message approach is kept for post-merge stability, record that in the test cases.",
+    "axis": "spec",
+    "id": "R1-02"
+  },
+  {
+    "file": "tests/changelog-checks.test.sh",
+    "line": 1062,
+    "category": "test",
+    "body": "TC-052 reruns `exactly` on the fixtures of TC-050 and TC-051 that already assert the same single line. It adds no new behaviour (the guard is deterministic) and duplicates both cases (factory-testing-rules: a test must check something the others do not). Drop the loop, or fold the repeat into TC-050/051.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "tests/changelog-checks.test.sh",
+    "line": 1064,
+    "category": "readability",
+    "body": "The loop packs `dir:file:line` into a colon-separated string and splits it with `${pair%%:*}` and `${pair#*:}`. This breaks if `$WORK` ever contains a colon, and the `basename`/`dirname` in the message is hard to read. Use two parallel variables or a small helper function, or remove the loop (see TC-052 finding).",
+    "axis": "standards",
+    "id": "R1-04"
+  },
+  {
+    "file": "tests/changelog-checks.test.sh",
+    "line": 1085,
+    "category": "nit",
+    "body": "The ID TC-054 is used by two `expect` calls (lines 1085 and 1092). One ID for two checks makes a failure ambiguous. Use distinct messages (for example TC-054a/b) or merge them. The first call, `passes \"$ROOT/tests\"`, and the second, `bash \"$GUARD\"` with no argument, check nearly the same thing.",
+    "axis": "standards",
+    "id": "R1-05"
+  },
+  {
+    "file": "tests/changelog-checks.test.sh",
+    "line": 1103,
+    "category": "test",
+    "body": "TC-055 depends on the git history: it selects commits by grepping the commit message for `#256` in `main..HEAD`. The result changes with commit wording, branch state and merge strategy, so the test is coupled to process and not to the code, and it can pass vacuously when no commit names #256. It also reads like the `Step: patch` check, which is a separate concern. Prefer asserting the artefacts directly (the guard file is unchanged, the fragment exists), or drop the git-log check.",
+    "axis": "standards",
+    "id": "R1-06"
+  },
+  {
+    "file": "tests/changelog-checks.test.sh",
+    "line": 1094,
+    "category": "readability",
+    "body": "The comment says `Every change leaves its changelog fragment (the green gate)`. The specification (FR-CLCHECK-019, technical.md, testcases.md TC-055) says the change leaves no fragment, while the diff adds changelog.d/256.md. The comment, the TC-055 message and the docs contradict each other. Align them on one rule.",
+    "axis": "standards",
+    "id": "R1-07"
+  }
+]
