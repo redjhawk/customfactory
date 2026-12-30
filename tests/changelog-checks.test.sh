@@ -1092,15 +1092,21 @@ p=""
 expect "TC-054 the guard without an argument on the repository's tests/ exits 0 and prints nothing" "$p"
 
 # The files of this change: those of the commits of the branch whose message names #256 (none once it is merged).
+# Every change leaves its changelog fragment (the green gate); a tests-only change is a patch step. Once the daily
+# release has removed the fragment, there is nothing left to check about it.
 p=""
-[ ! -e "$ROOT/changelog.d/256.md" ] || p+="changelog.d/256.md exists: the change of #256 leaves no fragment"$'\n'
+if [ -f "$ROOT/changelog.d/256.md" ]; then
+  [ "$(head -n 1 "$ROOT/changelog.d/256.md")" = "Step: patch" ] ||
+    p+="changelog.d/256.md does not start with 'Step: patch': a tests-only change is a patch step"$'\n'
+fi
 if git -C "$ROOT" rev-parse --verify -q main >/dev/null 2>&1; then
   changed=$(git -C "$ROOT" log --format= --name-only -E --grep='#256([^0-9]|$)' main..HEAD 2>&1 | sort -u)
-  q=$(grep -v -xE 'tests/changelog-checks\.test\.sh|docs/.*|' <<<"$changed" | sed 's/^/the change of #256 edits /')
+  q=$(grep -v -xE 'tests/changelog-checks\.test\.sh|changelog\.d/256\.md|docs/.*|' <<<"$changed" |
+    sed 's/^/the change of #256 edits /')
   [ -z "$q" ] || p+=$q$'\n'
-  expect "TC-055 the change of #256 edits only tests/changelog-checks.test.sh and docs/ (not tests/changelog-guard.sh) and adds no changelog.d/256.md" "$p"
+  expect "TC-055 the change of #256 edits only tests/changelog-checks.test.sh, docs/ and its patch fragment changelog.d/256.md (not tests/changelog-guard.sh)" "$p"
 else
-  expect "TC-055 the change of #256 adds no changelog.d/256.md (the diff check skipped: the branch main is not available)" "$p"
+  expect "TC-055 changelog.d/256.md, when present, is a patch step (the diff check skipped: the branch main is not available)" "$p"
 fi
 
 echo "the fragment of #129 and the technical specification (#217, FR-CLCHECK-008, FR-CLCHECK-012)"
