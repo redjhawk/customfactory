@@ -212,3 +212,31 @@ Risk: a false negative hides a repository read in a test (an assignment from a c
 | TS-CLCHECK-012 | FR-CLCHECK-015 | `tmpv[]` recorded from any `[const\|let\|var] <name> = ...mkdtemp(Sync)?(`; `tmpread` accepts `(os.)?tmpdir()` |
 | TS-CLCHECK-013 | FR-CLCHECK-016 | other first arguments, `new URL(...)`, imports, assignments after the read and other files are not exempt |
 | TS-CLCHECK-014 | FR-CLCHECK-017 | repository passes (TC-045 to TC-047); header comment, pattern 6 and `changelog.d/255.md` |
+
+## Change #256: regression tests for an `mkdtempSync` import before a repository read
+
+Functional: FR-CLCHECK-016, 018, 019, UC-CLCHECK-007. Test cases: `docs/changes/2026-12-30-1436-issue-256-129-216-changelog-guard-regression-test/testcases.md` (TC-050 to TC-055, numbered after TC-049 of #255). They pin the last sentence of pattern 6, third bullet (an `import` changes nothing) and the refusal of a read through a variable that is not the temporary directory.
+
+Tiers: bash tests only. Guard (`tests/changelog-guard.sh`), supervisor, prompts, skills, persistence, API: not affected (the guard already behaves as specified; the change only adds tests, so no production behaviour changes). No migration, nothing stored, no hard-to-undo step. Refactoring: none. Manual follow-ups: none.
+
+Design: new cases in `tests/changelog-checks.test.sh`, using its existing helpers (`fx`, `exactly`, `guard`, `expect`) and the style of the #255 cases. Each fixture is written by heredoc into a fixture folder under the test's temporary directory, so the guard does not flag the test file itself (a heredoc body is skipped). Expected output is literal.
+
+| TC | How |
+|---|---|
+| TC-050 | fixture `top.test.mjs` with the import line `import { mkdtempSync, readFileSync } from 'node:fs';`, `import { join } from 'node:path';`, `const root = process.cwd();`, the read `join(root, 'CHANGELOG.md')` and the split on line 5; guard exits 1, output exactly one line naming `:5:` |
+| TC-051 | same plus an unused `const dir = mkdtempSync(join(tmpdir(), 'x-'));` before the read and `tmpdir` imported; split on its own line after the read; exit 1, one line naming the split line |
+| TC-052 | run the TC-050 and TC-051 fixtures twice each; same one line and status 1; `expect` messages name the fixture and the output |
+| TC-053 | control: TC-051 fixture with the read through `join(dir, 'CHANGELOG.md')`; exit 0, empty output |
+| TC-054 | the guard on the real `tests/` (empty output, exit 0); the whole suite is `tests/run.sh` |
+| TC-055 | `git diff --name-only main...HEAD` lists only `tests/changelog-checks.test.sh` and files under `docs/`; skipped when `main` is unavailable, as the #217 case does; `changelog.d/256.md` does not exist |
+
+| File | Change |
+|---|---|
+| `tests/changelog-checks.test.sh` | TC-050 to TC-055 (the only code file) |
+
+No `changelog.d/256.md` (FR-CLCHECK-019). Risk: if a case already fails, the guard has the false negative the issue describes; that is a finding for the verify stage, not a reason to change the guard in this change.
+
+| ID | Requirement | Realised by |
+|---|---|---|
+| TS-CLCHECK-015 | FR-CLCHECK-016, 018 | TC-050 to TC-053 fixtures in `tests/changelog-checks.test.sh`; literal single-line expected output |
+| TS-CLCHECK-016 | FR-CLCHECK-019 | tests-only diff, no fragment, guard untouched (TC-054, TC-055) |
