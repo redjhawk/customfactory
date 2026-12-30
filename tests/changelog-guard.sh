@@ -53,8 +53,9 @@ FNR == 1 { delim = ""; nvars = 0; ntext = 0; ntmp = 0; mjs = (FILENAME ~ /\.test
 {
   split_ = "\\.split\\(/\\^## /[a-z]*\\)"
   # A temporary-directory variable: any assignment whose right-hand side calls mkdtemp or mkdtempSync, declared or
-  # not, wrapped or not (leftmost assignment of the line). `==`, `=>` and `obj.dir =` are not assignments of a name.
-  if (match($0, /(^|[^A-Za-z0-9_$.])((const|let|var) +)?[A-Za-z_][A-Za-z0-9_]* *=[^=>].*mkdtemp(Sync)?\(/)) {
+  # not, wrapped or not (leftmost assignment of its statement: the right-hand side stops at `;`). `==`, `=>` and
+  # `obj.dir =` are not assignments of a name.
+  if (match($0, /(^|[^A-Za-z0-9_$.])((const|let|var) +)?[A-Za-z_][A-Za-z0-9_]* *=[^=>][^;]*mkdtemp(Sync)?\(/)) {
     name = substr($0, RSTART, RLENGTH)
     sub(/^[^A-Za-z_]/, "", name); sub(/^(const|let|var) +/, "", name); sub(/ *=.*$/, "", name)
     ntmp++
