@@ -35,6 +35,7 @@ Specification: `docs/specifications/changelog-checks/functional.md`
 - [UC-CLCHECK-003](changelog-checks/UC-CLCHECK-003-check-passes-wherever-its-text-sits.md): a changelog check passes wherever its text sits, and the suite passes on `main` (FR-CLCHECK-009 to 011)
 - [UC-CLCHECK-004](changelog-checks/UC-CLCHECK-004-learn-the-changelog-work-from-the-technical-spec.md): learn the changelog work of the change (the `changelog.d/129.md` fragment) from the technical specification (FR-CLCHECK-008, 012)
 - [UC-CLCHECK-005](changelog-checks/UC-CLCHECK-005-node-check-that-reads-the-topmost-section-over-two-statements-is-refused.md): a Node check that reads the topmost section over two statements is refused, naming the later line (FR-CLCHECK-005, 007, 013, 014)
+- [UC-CLCHECK-006](changelog-checks/UC-CLCHECK-006-fixture-changelog-in-a-temporary-directory-is-not-refused.md): a fixture changelog built in a temporary directory is not refused, in wrapped, separately assigned and `os.tmpdir()` forms (FR-CLCHECK-006, 015 to 017)
 
 ## Test issues
 
