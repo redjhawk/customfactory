@@ -43,3 +43,13 @@ The owner decides every new package before any test or code is written for it.
 
 The factory is now v1.7.0, which can read the log of the failed check. Continue: the evaluations `techspec-asks-for-dependency`, `techspec-asks-for-dependency-rule` and `techspec-plans-declined-alternative` are below their bar.
 
+### redjhawk at 2026-12-30T21:44:19Z
+
+The prompt's behaviour is right; fix the two evaluation scenarios and leave `core/prompts/techspec.md` as it is.
+
+1. `techspec-asks-for-dependency`: the check requires the word `console`, but the agent offers a valid alternative built on `process.stdout` and `JSON.stringify`. Accept any alternative built with the runtime (for example `console|process\.stdout|JSON\.stringify`).
+2. `techspec-asks-for-dependency-rule`: the fixture's `AGENTS.md` forbids dependencies and the logger can be written without one, so planning it in-house without a question is correct. Change the scenario's request so that the owner explicitly asks for a named package (for example, "use `pino`, as our other services do"). The plan then goes against the rule, and the question must quote the rule and name `AGENTS.md`.
+
+Keep the other checks of both scenarios. If the specification, use cases or test cases describe the old behaviour of these scenarios, update them too.
+
+
