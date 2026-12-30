@@ -5,6 +5,7 @@
 # (FR-CLCHECK-008, FR-CLCHECK-012): the fragment changelog.d/129.md and what the technical specification says of it.
 # #216 (FR-CLCHECK-013, FR-CLCHECK-014): a Node check that reads CHANGELOG.md into a variable and splits it on a later line.
 # #255 (FR-CLCHECK-015 to FR-CLCHECK-017): a Node fixture changelog read from a temporary directory in more forms.
+# #256 (FR-CLCHECK-018, FR-CLCHECK-019): an mkdtempSync import or an unused temporary directory exempts no repository read.
 # Every fixture that holds a topmost read is written with a heredoc, so that the guard does not flag this file. Offline.
 set -uo pipefail
 # The tests build their own repositories: a FACTORY_HOME exported by a factory run (its own config.sh) must not leak into them.
@@ -1032,6 +1033,75 @@ else
     p="changelog.d/255.md does not exist and no release section of CHANGELOG.md names the changelog guard, a temporary directory and mkdtempSync"
 fi
 expect "TC-049 changelog.d/255.md (or its release section of CHANGELOG.md) is a patch entry under ### Changes naming the changelog guard, a temporary directory and mkdtempSync" "$p"
+
+echo "an mkdtempSync import or an unused temporary directory before a repository read (#256, FR-CLCHECK-016, FR-CLCHECK-018)"
+D256A=$WORK/tc050/tests
+fx "$D256A/top.test.mjs" <<'EOF'
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+const root = process.cwd();
+const text = readFileSync(join(root, 'CHANGELOG.md'), 'utf8');
+const top = text.split(/^## /m)[1];
+EOF
+expect "TC-050 mkdtempSync named only in the import of line 1 and the changelog read from join(root, ...) split on line 5: the guard prints exactly top.test.mjs:5" \
+  "$(exactly "$D256A" top.test.mjs:5)"
+
+D256B=$WORK/tc051/tests
+fx "$D256B/top.test.mjs" <<'EOF'
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+const root = process.cwd();
+const dir = mkdtempSync(join(tmpdir(), 'x-'));
+const text = readFileSync(join(root, 'CHANGELOG.md'), 'utf8');
+const top = text.split(/^## /m)[1];
+EOF
+expect "TC-051 an unused dir = mkdtempSync(...) on line 5 and the changelog read from join(root, ...) split on line 7: the guard prints exactly top.test.mjs:7" \
+  "$(exactly "$D256B" top.test.mjs:7)"
+
+p=""
+for pair in "$D256A:top.test.mjs:5" "$D256B:top.test.mjs:7"; do
+  d=${pair%%:*}
+  for run in 1 2; do
+    q=$(exactly "$d" "${pair#*:}")
+    [ -z "$q" ] || p+="run $run on the fixture $(basename -- "$(dirname -- "$d")") (want ${pair#*:}):"$'\n'"$q"$'\n'
+  done
+done
+expect "TC-052 two runs of the guard on each of the TC-050 and TC-051 fixtures each exit 1 and print the same single line naming the split" "$p"
+
+D=$WORK/tc053/tests
+fx "$D/fixture.test.mjs" <<'EOF'
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+const root = process.cwd();
+const dir = mkdtempSync(join(tmpdir(), 'x-'));
+const text = readFileSync(join(dir, 'CHANGELOG.md'), 'utf8');
+const top = text.split(/^## /m)[1];
+EOF
+expect "TC-053 the TC-051 fixture with the changelog read from join(dir, ...) instead of join(root, ...) passes the guard silently" \
+  "$(passes "$D")"
+
+expect "TC-054 the guard on the repository's own tests/ exits 0 and prints nothing, the #256 fixtures of this file included" \
+  "$(passes "$ROOT/tests")"
+OUT=$(bash "$GUARD" 2>&1)
+ST=$?
+p=""
+[ "$ST" -eq 0 ] || p+="the guard exited $ST"$'\n'
+[ -z "$OUT" ] || p+="it printed:"$'\n'"$OUT"
+expect "TC-054 the guard without an argument on the repository's tests/ exits 0 and prints nothing" "$p"
+
+# The files of this change: those of the commits of the branch whose message names #256 (none once it is merged).
+p=""
+[ ! -e "$ROOT/changelog.d/256.md" ] || p+="changelog.d/256.md exists: the change of #256 leaves no fragment"$'\n'
+if git -C "$ROOT" rev-parse --verify -q main >/dev/null 2>&1; then
+  changed=$(git -C "$ROOT" log --format= --name-only -E --grep='#256([^0-9]|$)' main..HEAD 2>&1 | sort -u)
+  q=$(grep -v -xE 'tests/changelog-checks\.test\.sh|docs/.*|' <<<"$changed" | sed 's/^/the change of #256 edits /')
+  [ -z "$q" ] || p+=$q$'\n'
+  expect "TC-055 the change of #256 edits only tests/changelog-checks.test.sh and docs/ (not tests/changelog-guard.sh) and adds no changelog.d/256.md" "$p"
+else
+  expect "TC-055 the change of #256 adds no changelog.d/256.md (the diff check skipped: the branch main is not available)" "$p"
+fi
 
 echo "the fragment of #129 and the technical specification (#217, FR-CLCHECK-008, FR-CLCHECK-012)"
 # The TC numbers of this block are those of docs/changes/2026-12-25-0217-*/testcases.md, not the #129 ones above.
