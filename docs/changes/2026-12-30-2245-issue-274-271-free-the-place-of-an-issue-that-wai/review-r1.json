@@ -1,0 +1,26 @@
+[
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 1376,
+    "category": "simplify",
+    "body": "The probe-failure branch for an ended wait does `busy -= 1` by hand next to the update-retry branch, which calls `releasePlace()`. The two paths give a place back differently (the ended wait never returns it to `free`), and `busy`/`free` are now adjusted in three places. Fold both into one helper, or comment why an ended wait must not return its place to `free`.",
+    "axis": "standards",
+    "id": "R1-01"
+  },
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 1293,
+    "category": "readability",
+    "body": "The empty `catch { /* waiting */ }` swallows every error from `gh issue view`, not only an unreadable state. The neighbouring code reports failures instead of ignoring them. Log the error or the issue number so a persistent gh failure is visible, or narrow the catch.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 27,
+    "category": "nit",
+    "body": "The header comment keeps growing: one sentence now covers several rules (place, order, max 0) and is re-wrapped, which makes the diff noisy. Consider moving the ended-wait rules to their own short paragraph so the queue description stays readable.",
+    "axis": "standards",
+    "id": "R1-03"
+  }
+]

@@ -53,8 +53,8 @@ Every stop is a comment on the issue that says why, and a label. **Any comment o
 | | `merge-failed` | `gh pr merge` failed while the branch is up to date with the base branch (branch protection, a required review or check) | fix the cause or merge by hand; the supervisor also retries |
 | `factory:blocked` | `blocked-env` | a command could not run (a missing tool, a sandbox error), or the system did not start for verify | the supervisor repairs it; otherwise fix the runner or `project_start` |
 | `factory:needs-input` | `feature-path` | the feature path asks the verify stage for steps its tools cannot run (a restart, another configuration, time passing) | edit `feature-path.md` on the branch, or say in a comment which steps to skip |
-| `factory:waiting` | `waiting-issue` | a specification, the tests or the code need another issue's change, which is not on the base branch yet | nothing: it resumes when that issue is closed; merge its pull request |
-| `factory:waiting` | `base-bug` | the whole suite fails on the base branch too; an issue was opened to fix it | nothing: it resumes when that issue is closed |
+| `factory:waiting` | `waiting-issue` | a specification, the tests or the code need another issue's change, which is not on the base branch yet | nothing: it takes no place while it waits, and resumes when that issue is closed and a place is free (also with `FACTORY_MAX_ACTIVE=0`); merge its pull request |
+| `factory:waiting` | `base-bug` | the whole suite fails on the base branch too; an issue was opened to fix it | nothing: it takes no place while it waits, and resumes when that issue is closed and a place is free (also with `FACTORY_MAX_ACTIVE=0`) |
 | `factory:waiting-limit` | `usage-limit` | the AI account hit a limit | nothing: it resumes after the reset |
 | `factory:failed` | `error` | anything else (a crash, a failed command) | nothing at first: the supervisor retries three times, then repairs; read the run's log if it gives up |
 
@@ -94,10 +94,10 @@ Three repository variables slow or stop it, and only one stops it:
 | Variable | Launches new issues | Resumes stopped runs | Use it to |
 |---|---|---|---|
 | `FACTORY_SUPERVISOR=off` | no | no | stop the factory doing anything on its own: an emergency brake while something goes wrong, near the AI account's limit, or to launch every issue by hand |
-| `FACTORY_MAX_ACTIVE=0` | no | yes | let the work in progress finish without starting anything new |
+| `FACTORY_MAX_ACTIVE=0` | no | yes | let the work in progress finish without starting anything new; an issue waiting for another issue is still resumed once that issue is closed |
 | `FACTORY_SUPERVISOR_LOOP=off` | yes | yes | save Actions minutes on a private repository: the supervisor still runs whenever a run ends and on GitHub's 15-minute schedule (best effort), only the job that sleeps 13 minutes to dispatch the next pass goes |
 
-`FACTORY_SUPERVISOR_LOOP=off` costs only punctuality: a wait with no run ending in between, such as a usage limit's reset, then depends on GitHub's schedule, which can run late or skip. On a public repository the loop costs no billed minutes, so keep it on. **More at once**: `FACTORY_MAX_ACTIVE=2` (changes can then conflict with each other).
+`FACTORY_SUPERVISOR_LOOP=off` costs only punctuality: a wait with no run ending in between, such as a usage limit's reset, then depends on GitHub's schedule, which can run late or skip. On a public repository the loop costs no billed minutes, so keep it on. **More at once**: `FACTORY_MAX_ACTIVE=2` (changes can then conflict with each other). With any `FACTORY_MAX_ACTIVE`, an issue that waits for another issue (or a base bug) takes no place and does not count in `queue: X of Y in development`: once that issue is closed it resumes when a place is free, before new work.
 
 - **Repairs**: a technical stop that a relaunch would not cure starts a repair agent, which fixes the cause on the base branch (this project's code, tests, docs or `.factory/local/`) and merges it only when the whole suite passes. Repairs show up as pull requests `fix(factory): repair the stop of #<n>`; read them, they say what agents got wrong.
 

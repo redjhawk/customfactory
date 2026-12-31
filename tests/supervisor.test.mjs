@@ -141,7 +141,7 @@ test('a waiting-issue stop waits until the issue it needs is closed, then resume
   const s = (state) => snapshot({ runs: [run(30)], comments: [stop(20, { reason: 'waiting-issue', stage: 'tests', round: 0, waiting_on: 12 })], blockers: { 12: state } });
   const waiting = decide(s('OPEN'));
   assert.match(waiting.why, /waiting for #12/);
-  assert.equal(waiting.busy, true, 'it keeps its place: it goes on without the owner');
+  assert.equal(waiting.busy, false, 'it takes no place while the issue it waits for is open (#274)');
   const resumed = decide(s('CLOSED'));
   assert.deepEqual([resumed.action, resumed.reason], ['relaunch', 'waiting-issue']);
 });
@@ -203,7 +203,7 @@ test('an issue takes a place while the factory goes on with it without the owner
   assert.equal(busy({ runs: [run(1, null, 'in_progress')] }), true, 'running');
   assert.equal(busy({ runs: [run(30, 'failure')], comments: [stop(10, error)] }), true, 'retry scheduled');
   assert.equal(busy({ runs: [run(30, 'failure')], comments: [stop(20, { reason: 'usage-limit', stage: 'tests', round: 0, resets_at: '2026-11-22T13:00:00Z' })] }), true, 'usage limit');
-  assert.equal(busy({ runs: [run(30)], comments: [stop(20, { reason: 'base-bug', stage: 'implement', round: 0, waiting_on: 9 })], blockers: { 9: 'OPEN' } }), true, 'base bug');
+  assert.equal(busy({ runs: [run(30)], comments: [stop(20, { reason: 'base-bug', stage: 'implement', round: 0, waiting_on: 9 })], blockers: { 9: 'OPEN' } }), false, 'waiting for an open base bug takes no place (#274)');
   assert.equal(busy({ runs: [run(30)], comments: [stop(20, { reason: 'questions', stage: 'spec', round: 0 })] }), false, 'questions');
   assert.equal(busy({ runs: [run(70, 'failure')], comments: [stop(60, error), sup(50, { action: 'give-up', reason: 'error', progress: 'implement/1' })] }), false, 'gave up');
   assert.equal(busy({ labels: [HOLD_LABEL], runs: [run(1, null, 'in_progress')] }), false, 'on hold');

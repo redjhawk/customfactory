@@ -1,0 +1,23 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": false,
+    "reason": "When the probe fails, `candidates` is emptied (supervisor.mjs:1424-1427), so nothing new launches. Not returning the place to `free` for an ended wait therefore changes nothing, and `busy` stays right for the queue line. This is a readability point, not a bug.",
+    "followup": "note",
+    "todo": "**Problem:** in the probe-failure branch, `core/bin/supervisor.mjs:1376-1378` decrements `busy` by hand for an ended wait, while update retries call `releasePlace()`. Places are adjusted in several places without one rule.\n\n**Suggested work:** fold the two into one helper, or add a comment saying that a failed probe launches nothing, so `free` does not matter there."
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "The silent catch at supervisor.mjs:1294 is deliberate and commented on line 1292: when the state cannot be read, decide() treats the issue as still waiting. That is the safe choice. The only cost is that a lasting gh failure shows up as an ordinary wait.",
+    "followup": "note",
+    "todo": "**Problem:** `core/bin/supervisor.mjs:1294` drops every error from `gh issue view` when it reads the state of the waited-for issue, so a lasting gh failure looks like an ordinary `waiting for #N`.\n\n**Suggested work:** add the error's first line to the decision's `why` (for example `state of #N unreadable: ...`) and keep treating the issue as waiting."
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "The header comment (supervisor.mjs:23-38) is accurate and covers what the issue's Documentation section asks for. Splitting it into paragraphs only makes it easier to read.",
+    "followup": "note",
+    "todo": "**Problem:** the header comment of `core/bin/supervisor.mjs` (lines 23-38) puts the place, order and `FACTORY_MAX_ACTIVE=0` rules for ended waits inside one long queue paragraph.\n\n**Suggested work:** move the ended-wait rules into their own short paragraph."
+  }
+]

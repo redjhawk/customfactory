@@ -311,6 +311,16 @@ Specification: `docs/specifications/update-retry/functional.md`
 - [UC-UPDRETRY-006](update-retry/UC-UPDRETRY-006-preview-update-retries-with-dry-run.md): preview update retries with `--dry-run` (FR-UPDRETRY-017)
 - [UC-UPDRETRY-007](update-retry/UC-UPDRETRY-007-learn-the-update-retry-from-the-documentation.md): learn the update retry from the documentation (FR-UPDRETRY-018 to 021)
 
+## Waiting issue place
+
+Specification: `docs/specifications/waiting-issue-place/functional.md`
+
+- [UC-WAITPLACE-001](waiting-issue-place/UC-WAITPLACE-001-waiting-issue-leaves-its-place-to-the-queue.md): a waiting issue leaves its place to the queue (FR-WAITPLACE-001 to 003, 010, 011)
+- [UC-WAITPLACE-002](waiting-issue-place/UC-WAITPLACE-002-ended-wait-resumes-into-a-free-place.md): an issue whose wait has ended resumes into a free place (FR-WAITPLACE-004 to 008)
+- [UC-WAITPLACE-003](waiting-issue-place/UC-WAITPLACE-003-max-active-zero-still-resumes-waiting-issues.md): `FACTORY_MAX_ACTIVE=0` still resumes waiting issues (FR-WAITPLACE-009)
+- [UC-WAITPLACE-004](waiting-issue-place/UC-WAITPLACE-004-preview-the-waiting-places-with-dry-run.md): preview the waiting places with `--dry-run` (FR-WAITPLACE-002, 007, 012)
+- [UC-WAITPLACE-005](waiting-issue-place/UC-WAITPLACE-005-learn-the-waiting-rules-from-the-documentation.md): learn the waiting rules from the documentation (FR-WAITPLACE-013 to 018)
+
 ## Setup
 
 - [UC-SETUP-001](setup/UC-SETUP-001-prepare-runner-flat-configuration.md): prepare the runner for a flat configuration (FR-SETUP-001)
