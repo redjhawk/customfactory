@@ -1,0 +1,22 @@
+[
+  {
+    "id": "R8-01",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Confirmed: docs/specifications/dependency-question/technical.md line 22 contains \"`package.json`).2. **Question.**\", so item 2 (FR-DEPQ-001 to 003) is merged into item 1 and the numbered list reads 1, 3, 4. This is a regression from the R7-02 revert, and it hides the question's specification from readers and agents.",
+    "followup": "none"
+  },
+  {
+    "id": "R8-02",
+    "blocking": false,
+    "reason": "Duplicate of R8-01 (same line, same missing newline before `2. **Question.**`); the fix for R8-01 resolves it.",
+    "followup": "none"
+  },
+  {
+    "id": "R8-03",
+    "blocking": false,
+    "reason": "Behaviour is correct: ended waits get busy:false at core/bin/supervisor.mjs:1306, then busy:true or action 'none' at 1331-1332, and the probe-failure branch at 1376-1378 gives the counted place back. This is the same pattern as the update retries (1345-1356, 1372-1374). Deciding busy in one place would be clearer, but leaving it as it is breaks nothing.",
+    "followup": "note",
+    "todo": "**Problem:** the busy flag of an ended wait (relaunch with `endedWait`) is set in three places in `main()` of `core/bin/supervisor.mjs`: cleared at line 1306, set again in the planEndedWaits block (1329-1333), and taken back by `busy -= 1` in the probe-failure branch (1376-1378).\n\n**Suggested work:** decide the ended wait's place once, in the planEndedWaits block, and give it back through one helper like `releasePlace()`. Do the same for the update retries so the two paths stay symmetric."
+  }
+]

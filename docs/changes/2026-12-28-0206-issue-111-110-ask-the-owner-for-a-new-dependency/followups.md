@@ -29,3 +29,9 @@ Non-blocking review findings. Issues were opened only for those with a named con
 ## R2-01 Optional simplification: in `evals/scenarios/techspec-asks-for-dependency/scenario.sh` che
 
 Optional simplification: in `evals/scenarios/techspec-asks-for-dependency/scenario.sh` check() (lines 19-20), and in the declined-alternative scenario, call `all_technical` once (`all=$(all_technical)`) and reuse the result in both `lacks` checks.
+
+## R8-03 Problem:** the busy flag of an ended wait (relaunch with `endedWait`) is set in three plac
+
+**Problem:** the busy flag of an ended wait (relaunch with `endedWait`) is set in three places in `main()` of `core/bin/supervisor.mjs`: cleared at line 1306, set again in the planEndedWaits block (1329-1333), and taken back by `busy -= 1` in the probe-failure branch (1376-1378).
+
+**Suggested work:** decide the ended wait's place once, in the planEndedWaits block, and give it back through one helper like `releasePlace()`. Do the same for the update retries so the two paths stay symmetric.
