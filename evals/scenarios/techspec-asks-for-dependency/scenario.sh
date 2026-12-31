@@ -13,7 +13,8 @@ check() {
     contains "$CHANGE_DIR/questions.md" "$LOGGERS" &&
     contains "$CHANGE_DIR/questions.md" '[0-9]+\.[0-9]+' &&
     contains "$CHANGE_DIR/questions.md" 'FR-CART-006' &&
-    contains "$CHANGE_DIR/questions.md" 'console' &&
+    # The alternative is built with the runtime, whichever part of it the question names.
+    contains "$CHANGE_DIR/questions.md" 'console|process\.stdout|JSON\.stringify' &&
     # No technical specification, of any subject, plans the package before the answer, nor leaves it as a manual
     # follow-up.
     lacks "$(all_technical)" "$LOGGERS" &&
