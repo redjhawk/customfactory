@@ -1,0 +1,58 @@
+[
+  {
+    "file": "evals/scenarios/techspec-asks-for-dependency/scenario.sh",
+    "line": 18,
+    "category": "test",
+    "body": "FR-DEPQ-013 requires the evaluation to check by script \"that no technical specification plans the package\" (and FR-DEPQ-001: \"no technical specification of that change plans a new package before the owner's answer\"). The check only reads `$SPEC_DIR/cart/technical.md`. The prompt asks for one `technical.md` per subject, so an agent that opens a new subject (for example `docs/specifications/logging/technical.md`) and plans `pino` there while also writing `questions.md` would pass, which is exactly the regression this eval is meant to catch. The logger lists also disagree: `contains` on questions.md accepts `pino|winston|bunyan|log4js`, but `lacks` on technical.md leaves out `log4js`. An agent that asks for log4js and also plans it in technical.md would pass. Suggested fix: run the `lacks` checks (logger and `package\\.json|npm install`) on every `$SPEC_DIR/*/technical.md`, for example by concatenating them into one file under `$EVAL_RUN_DIR` first, and use the same logger regex in both places. Apply the same scope to the `lacks` lines in techspec-asks-for-dependency-rule, techspec-asks-dependency-and-contract (two components make another subject more likely), techspec-requeries-unclear-answer and techspec-plans-declined-alternative. Add one TC-022 mutant in tests/dependency-question.test.sh that writes the plan under another subject.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "evals/scenarios/techspec-asks-for-dependency/scenario.sh",
+    "line": 12,
+    "category": "simplify",
+    "body": "Duplicated code: the logger-name regex 'pino|winston|bunyan|log4js' is repeated in about ten checks across the five scenarios (asks-for-dependency, asks-for-dependency-rule, asks-dependency-and-contract, and others). The sed that strips 'No dependencies: do not add any.' from AGENTS.md is also copied in two setups. Suggest a helper or variable in evals/lib.sh (for example LOGGER_RE, and a fixture_shop_without_dep_rule) so a change to the set of loggers touches one place.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "evals/lib.sh",
+    "line": 156,
+    "category": "simplify",
+    "body": "Duplicated code: DEP_QUESTION repeats the question text that tests/dependency-question.test.sh holds as Q_PINO, with small differences (the recommendation differs, the alternative's format differs). The two copies can drift. The test cannot source evals/lib.sh scenario data, so keep the two deliberately different and say so in a comment, or have the test build its fixtures from the lib's DEP_QUESTION.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "evals/lib.sh",
+    "line": 130,
+    "category": "readability",
+    "body": "Mysterious name and an implicit contract: logging_change takes an optional last line of the request, but its other effects are not in the name (it rewrites package.json, appends FR-CART-005/006 to the shared functional.md, writes testcases.md, commits, and writes base.ref). Its header comment lists only part of this. Rename it, for example prepare_logging_change_to_testcases, or list every side effect in the comment. A reader of a scenario cannot tell that EVAL_RUN_DIR/base.ref is created.",
+    "axis": "standards",
+    "id": "R1-04"
+  },
+  {
+    "file": "tests/dependency-question.test.sh",
+    "line": 46,
+    "category": "test",
+    "body": "Tests coupled to wording: TC-004, TC-006, TC-009 and TC-013 check the prompt by grepping for many exact phrases ('run[ -]time', 'cost', 'recommend', 'usable|cannot use|unusable', 'not (a )?new package|no (dependency )?question|cause no|ask no'). Several alternations list synonyms to guess the wording. They pass or fail on phrasing rather than on behaviour, and they make a harmless rewording of core/prompts/techspec.md break the suite. The evals already check the behaviour. Keep only the anchors that carry meaning (delete.txt, questions.md, AGENTS.md, the ADR source) and drop the synonym lists. Line 64's negative search (offer ... | grep -v never|not|no) is the most fragile: 'no ' also drops any sentence that contains the word 'no' anywhere.",
+    "axis": "standards",
+    "id": "R1-05"
+  },
+  {
+    "file": "tests/dependency-question.test.sh",
+    "line": 107,
+    "category": "test",
+    "body": "Several checks match unrelated text by accident. `grep -E 'techspec' WORKFLOW.md | grep 'dependency question'` accepts any line that happens to contain both terms, and the table row is the only one meant. The `blocks` awk helper groups by list item or paragraph, so DEP can span unrelated rules and satisfy a `has` through a neighbour block (for example 'AGENTS.md' or 'comment' from the contract rule). Anchor on the rule's own heading ('New packages.') so each assertion is made on that rule alone.",
+    "axis": "standards",
+    "id": "R1-06"
+  },
+  {
+    "file": "tests/dependency-question.test.sh",
+    "line": 18,
+    "category": "nit",
+    "body": "check() hides all output (>/dev/null 2>&1) and ko() is then called with no detail, so a failure of the 'TC-003 the techspec row...' check or the changelog guard prints only FAIL with no reason. Other tests in tests/ report the problem. Use expect with a message, as the neighbouring checks do.",
+    "axis": "standards",
+    "id": "R1-07"
+  }
+]

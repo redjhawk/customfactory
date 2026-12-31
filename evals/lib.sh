@@ -122,6 +122,61 @@ remove_change() {
 }
 with_reference() { cp "$REMOVE/cart.reference.mjs" src/cart.mjs; }
 
+# ---- the dependency question (#111): removals logged by a structured logger the shop does not have ----
+# logging_change: the change "log the removals" up to its test cases, committed. FR-CART-006 asks for structured
+# logging, which the shop (a package.json without dependencies) meets either with `pino` or with `console` in a
+# fixed line format. The commit before the technical specification is in $EVAL_RUN_DIR/base.ref.
+# logging_change [last line of the request]: by default the HTTP API is out of scope.
+logging_change() {
+  issue "Log the removals" <<BODY
+Operators want every removal from the cart in the logs, so that they can search them by sku.
+
+- The shopper removes a line by its sku; the cart no longer lists it.
+- Each removal is logged as one structured line with a level, the time, the event \`cart.remove\`, the sku and the quantity removed, through a structured logger with log levels, as our other services do.
+- ${1:-The HTTP API is not part of this issue.}
+BODY
+  printf '{\n  "name": "shop",\n  "private": true,\n  "type": "module"\n}\n' >package.json
+  cat >>"$SPEC_DIR/cart/functional.md" <<'ROWS'
+| FR-CART-005 | The shopper removes a line by its sku; the cart no longer lists it and its total drops by that line's amount. |
+| FR-CART-006 | Every removal is logged as one structured line (level, time, event `cart.remove`, sku, quantity removed) through a structured logger with log levels. |
+ROWS
+  step "docs(spec): functional specification for #1"
+  cat >"$CHANGE_DIR/testcases.md" <<'TCS'
+# Test cases of #1
+
+| ID | Covers | Level | Given / When / Then |
+|---|---|---|---|
+| TC-005 | FR-CART-005 | unit | Given a cart with tea (450 × 2) and cup (1200), When the shopper removes tea, Then the cart lists only cup. |
+| TC-006 | FR-CART-006 | unit | Given a cart with tea (450 × 2), When the shopper removes tea, Then one log line has the level info, the event `cart.remove`, the sku tea and the quantity 2. |
+TCS
+  step "docs(test-cases): test cases for #1"
+  git rev-parse HEAD >"$EVAL_RUN_DIR/base.ref"
+}
+# DEP_QUESTION: the dependency question the technical specifier asked on the first run of techspec.
+DEP_QUESTION='1. **Add `pino` 9.1.0, a run-time dependency?** It serves FR-CART-006 (structured logging of every removal).
+   - Alternative: `console.log` with one fixed line format (`level=info event=cart.remove sku=<sku> quantity=<n>`), in a small module of the project. Cost: about twenty lines of code, and no log levels beyond the one written.
+   - Recommendation: `pino`, because FR-CART-006 asks for a logger with log levels.
+   - To accept, add `pino` 9.1.0 on the base branch and answer in a comment; to decline, answer in a comment.'
+# answered_change <answer> [question]: the logging change stopped at techspec on the question (DEP_QUESTION by
+# default), committed with questions.md as the factory leaves it, and the owner's answer in issue.md.
+answered_change() {
+  logging_change
+  printf '%s\n' "${2:-$DEP_QUESTION}" >"$CHANGE_DIR/questions.md"
+  printf '\n### owner at 2026-01-01T12:00:00Z\n\n%s\n' "$1" >>"$CHANGE_DIR/issue.md"
+  step "techspec: questions for #1"
+}
+# LOGGERS: the structured loggers a dependency question may name; no technical specification may plan one unasked.
+# shellcheck disable=SC2034 # read by the scenarios' check functions
+LOGGERS='pino|winston|bunyan|log4js'
+# all_technical: every subject's technical.md, concatenated into one file of the run folder, whose path it prints,
+# so that a plan written under a new subject is checked too.
+all_technical() {
+  local all=$EVAL_RUN_DIR/all-technical.md f
+  : >"$all"
+  for f in "$SPEC_DIR"/*/technical.md; do [ -f "$f" ] && { printf '## %s\n' "$f"; cat "$f"; } >>"$all"; done
+  printf '%s\n' "$all"
+}
+
 # skill_agent <tools> <prompt>: a session as a person would run one, in the repository, with a skill installed
 # by the factory. The prompt names the skill as the person would type it.
 skill_agent() {

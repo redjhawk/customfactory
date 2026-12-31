@@ -37,7 +37,7 @@ Every stop is a comment on the issue that says why, and a label. **Any comment o
 
 | Label | Reason | What happened | What to do |
 |---|---|---|---|
-| `factory:needs-input` | `questions` | the specification needs functional decisions | answer the numbered questions in a comment |
+| `factory:needs-input` | `questions` | the specification needs functional decisions, or the technical specification needs a new package (see [Answering a dependency question](#answering-a-dependency-question)) | answer the numbered questions in a comment |
 | | `declined` | the request crosses the project's boundary or an accepted decision | change the request, or confirm in a comment that it should be built |
 | | `gate` | a stage's output failed its gate twice (the supervisor first tries a repair) | read the gate's output in the comment; say how to proceed, or fix the cause on the base branch |
 | | `test-problem` | the developer reported, a second time, that a locked test is wrong | say who is right: the test or the specification |
@@ -58,6 +58,14 @@ Every stop is a comment on the issue that says why, and a label. **Any comment o
 | `factory:waiting` | `base-bug` | the whole suite fails on the base branch too; an issue was opened to fix it | nothing: it takes no place while it waits, and resumes when that issue is closed and a place is free (also with `FACTORY_MAX_ACTIVE=0`) |
 | `factory:waiting-limit` | `usage-limit` | the AI account hit a limit | nothing: it resumes after the reset |
 | `factory:failed` | `error` | anything else (a crash, a failed command) | nothing at first: the supervisor retries three times, then repairs; read the run's log if it gives up |
+
+### Answering a dependency question
+
+When the technical specification needs a package the project does not have (or another version of one), `techspec` stops with a dependency question: the package and its version, the `FR-` IDs it serves, the alternative with what the project already has and its cost, a recommendation, and any project rule it goes against. Dependency manifests are yours: agents never edit them.
+
+- To accept: add the package on the base branch, then answer in a comment (for example `accepted, use pino 9.1.0`). The technical specification plans with it.
+- To decline: answer in a comment without adding the package (for example `use console`). The technical specification plans the alternative.
+- Any other answer (a third option, no answer to that question) gets a new dependency question that quotes it.
 
 ### A check the factory could not read
 

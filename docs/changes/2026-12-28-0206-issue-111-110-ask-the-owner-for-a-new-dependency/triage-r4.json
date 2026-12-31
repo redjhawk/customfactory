@@ -1,0 +1,9 @@
+[
+  {
+    "id": "R4-01",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Confirmed: core/prompts/techspec.md:13 tells every no-package plan to 'say nothing about packages or dependency manifests'. That stops plans from naming packages the project already declares and uses. functional.md:43 says that when no new package is needed 'the technical specification is written as today', so this changes behaviour for every no-package run. The eval only needs the plan to name no manifest or install command to change (evals/scenarios/techspec-plans-within-paths/scenario.sh:13), and no test pins the sentence, so it can be narrowed safely.",
+    "followup": "none"
+  }
+]

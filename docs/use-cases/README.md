@@ -274,6 +274,21 @@ Specification: `docs/specifications/update-supersede/functional.md`
 - [UC-SUPERSEDE-003](update-supersede/UC-SUPERSEDE-003-nothing-else-is-closed.md): a run that opens no update, or finds nothing outdated, closes nothing (FR-SUPERSEDE-006, 007, 009)
 - [UC-SUPERSEDE-004](update-supersede/UC-SUPERSEDE-004-learn-the-supersede-rules-from-the-documentation.md): learn the supersede rules from the documentation (FR-SUPERSEDE-010)
 
+## Dependency question
+
+Specification: `docs/specifications/dependency-question/functional.md`
+
+- [UC-DEPQ-001](dependency-question/UC-DEPQ-001-plan-needs-a-new-package-and-the-run-stops.md): the plan needs a new package and the run stops with a question (FR-DEPQ-001, 002, 004)
+- [UC-DEPQ-002](dependency-question/UC-DEPQ-002-question-quotes-the-project-rule-it-conflicts-with.md): the question quotes the project rule the package conflicts with (FR-DEPQ-003)
+- [UC-DEPQ-003](dependency-question/UC-DEPQ-003-owner-accepts-and-the-plan-uses-the-package.md): the owner accepts and the plan uses the package (FR-DEPQ-004, 006, 009, 011)
+- [UC-DEPQ-004](dependency-question/UC-DEPQ-004-owner-declines-and-the-plan-uses-the-alternative.md): the owner declines and the plan uses the alternative (FR-DEPQ-007, 009, 011)
+- [UC-DEPQ-005](dependency-question/UC-DEPQ-005-unclear-answer-leads-to-a-new-question.md): an unclear answer leads to a new question (FR-DEPQ-008)
+- [UC-DEPQ-006](dependency-question/UC-DEPQ-006-no-new-package-no-question.md): no new package, no question (FR-DEPQ-005, 011)
+- [UC-DEPQ-007](dependency-question/UC-DEPQ-007-dependency-and-contract-questions-share-one-stop.md): dependency and contract questions share one stop (FR-DEPQ-001, 010)
+- [UC-DEPQ-008](dependency-question/UC-DEPQ-008-accepted-package-is-missing-on-the-base-branch.md): the accepted package is not on the base branch (FR-DEPQ-004, 006)
+- [UC-DEPQ-009](dependency-question/UC-DEPQ-009-learn-the-dependency-question-from-the-documentation.md): learn the dependency question from the documentation (FR-DEPQ-012)
+- [UC-DEPQ-010](dependency-question/UC-DEPQ-010-evaluation-checks-the-dependency-question.md): the evaluation checks the dependency question (FR-DEPQ-001, 002, 004, 013)
+
 ## Keep every requirement
 
 Specification: `docs/specifications/keep-requirements/functional.md`
