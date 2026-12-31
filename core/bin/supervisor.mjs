@@ -841,7 +841,7 @@ export function ownerWaits({ waiting, open, inFactory, waits, subIssues, blocker
       const why = heldWhy(open.get(n));
       if (why != null) return { goesOn: false, held: new Map([[n, why]]), cycles: [] };
       const deps = read(blockers, n);
-      if (deps == null) return GOES_ON;
+      if (deps == null || deps.some((b) => String(b.state).toUpperCase() === 'UNKNOWN')) return GOES_ON;
       const openDeps = deps.filter((b) => isOpen(b) && b.number !== n);
       return openDeps.length ? combine(openDeps.map((b) => visit(b.number, path))) : GOES_ON;
     };
@@ -1211,11 +1211,16 @@ export function launchIssue(repo, l) {
 // GitHub's issue dependencies (blocked_by); an API that is not there (older GitHub Enterprise) counts as none.
 function nativeBlockers(repo, issue) {
   try {
-    return ghJson(['api', `repos/${repo}/issues/${issue}/dependencies/blocked_by`, '--paginate'])
-      .map((b) => ({ number: b.number, state: String(b.state).toUpperCase() }));
+    return readNativeBlockers(repo, issue);
   } catch {
     return [];
   }
+}
+
+// The native dependencies of #issue; throws when they cannot be read.
+function readNativeBlockers(repo, issue) {
+  return ghJson(['api', `repos/${repo}/issues/${issue}/dependencies/blocked_by`, '--paginate'])
+    .map((b) => ({ number: b.number, state: String(b.state).toUpperCase() }));
 }
 
 function issueState(repo, issue, cache) {
@@ -1234,7 +1239,8 @@ export function blockersOf(repo, open) {
 /**
  * The readers of awaitedIssues and ownerWaits, cached per pass, failures included. subIssues(n) throws when they
  * cannot be read; blockers(n) gives the native and the body dependencies of open #n, leaving out those whose state
- * cannot be read.
+ * cannot be read (a failed native read counts as none); ownerBlockers(n) gives the same dependencies but throws when
+ * the native read fails or the state of one cannot be read, so that ownerWaits lets that path go on.
  */
 function awaitedReaders(repo, openByNumber) {
   const subs = new Map();
@@ -1251,15 +1257,25 @@ function awaitedReaders(repo, openByNumber) {
     if (error) throw error;
     return value;
   };
-  const blockers = (n) => {
+  const allBlockers = (n) => {
     if (!deps.has(n)) {
-      deps.set(n, [...nativeBlockers(repo, n),
-        ...blockersInBody(openByNumber.get(n)?.body).map((b) => ({ number: b, state: issueState(repo, b, states) }))]
-        .filter((b) => b.state !== 'UNKNOWN'));
+      let native = [];
+      let nativeFailed = false;
+      try { native = readNativeBlockers(repo, n); } catch { nativeFailed = true; }
+      const body = blockersInBody(openByNumber.get(n)?.body).map((b) => ({ number: b, state: issueState(repo, b, states) }));
+      deps.set(n, { list: [...native, ...body], nativeFailed });
     }
     return deps.get(n);
   };
-  return { subIssues, blockers };
+  const blockers = (n) => allBlockers(n).list.filter((b) => b.state !== 'UNKNOWN');
+  const ownerBlockers = (n) => {
+    const { list, nativeFailed } = allBlockers(n);
+    if (nativeFailed) throw new Error(`the dependencies of #${n} cannot be read`);
+    const unknown = list.find((b) => b.state === 'UNKNOWN');
+    if (unknown) throw new Error(`the state of #${unknown.number} cannot be read`);
+    return list;
+  };
+  return { subIssues, blockers, ownerBlockers };
 }
 
 function openIssues(repo) {
@@ -1622,7 +1638,8 @@ function main() {
     awaited = walk.awaited;
     // A wait that cannot end without the owner counts as one for a person when the focus is chosen.
     const rules = queueRules();
-    const owner = ownerWaits({ waiting, open: openByNumber, inFactory: staged, waits, ...readers,
+    const owner = ownerWaits({ waiting, open: openByNumber, inFactory: staged, waits,
+      subIssues: readers.subIssues, blockers: readers.ownerBlockers,
       holdReason: (i) => holdReason(i, { trusted, rules, requestOf, requestLabels: requestOf.labels }) });
     const inFactory = issues.map((i) => i.number).filter((n) => !walk.reachedInFactory.has(n));
     const plan = planQueue({ candidates: fresh.candidates, requestOf, requestLabels: requestOf.labels, inFactory,
