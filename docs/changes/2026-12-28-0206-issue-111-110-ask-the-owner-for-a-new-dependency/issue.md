@@ -53,3 +53,14 @@ The prompt's behaviour is right; fix the two evaluation scenarios and leave `cor
 Keep the other checks of both scenarios. If the specification, use cases or test cases describe the old behaviour of these scenarios, update them too.
 
 
+### redjhawk at 2026-12-31T07:56:05Z
+
+Apply the four findings of round 7 as the triage describes them. My decision of 2026-12-30 stands.
+
+1. R7-01 and R7-02: revert what round 6 (bff7629) added to `core/prompts/techspec.md` and to item 1 of `docs/specifications/dependency-question/technical.md`. Both go back to their text as of ce1fd28. Do not change the prompt in any other way.
+2. R7-03: in `evals/scenarios/techspec-asks-for-dependency/scenario.sh`, accept `console|process\.stdout|JSON\.stringify` as the alternative. Keep the other checks.
+3. R7-04: in `evals/scenarios/techspec-asks-for-dependency-rule/scenario.sh`, make the request of the change ask for `pino` by name (for example, "use `pino`, as our other services do"). Keep the existing checks. Update TC-005 and UC-DEPQ-002 where they describe the old request.
+
+Continue at `implement`.
+
+
