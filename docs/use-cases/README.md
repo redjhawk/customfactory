@@ -336,6 +336,21 @@ Specification: `docs/specifications/awaited-issue-first/functional.md`
 - [UC-AWAITED-009](awaited-issue-first/UC-AWAITED-009-unreadable-issue-on-the-walk.md): an unreadable issue on the walk makes nothing behind it awaited (FR-AWAITED-014)
 - [UC-AWAITED-010](awaited-issue-first/UC-AWAITED-010-learn-the-awaited-issue-rules-from-the-documentation.md): learn the awaited issue rules from the documentation (FR-AWAITED-016 to 019)
 
+## Closing a split issue
+
+Specification: `docs/specifications/split-issue-closing/functional.md`
+
+- [UC-SPLITCLOSE-001](split-issue-closing/UC-SPLITCLOSE-001-last-component-merged-by-hand-closes-the-split-issue.md): the last component merged by hand closes the split issue and waiting issues resume (FR-SPLITCLOSE-001 to 003, 005, 009, 013)
+- [UC-SPLITCLOSE-002](split-issue-closing/UC-SPLITCLOSE-002-run-that-merges-the-last-component-closes-the-split-issue.md): a run that merges the last component closes the split issue at once (FR-SPLITCLOSE-004, 005, 011)
+- [UC-SPLITCLOSE-003](split-issue-closing/UC-SPLITCLOSE-003-component-closed-without-a-merge-is-listed-as-such.md): a component closed without a merge is listed as such (FR-SPLITCLOSE-002, 003, 005, 009)
+- [UC-SPLITCLOSE-004](split-issue-closing/UC-SPLITCLOSE-004-no-component-merged-waits-for-the-owner.md): with no component merged the split issue waits for the owner (FR-SPLITCLOSE-008)
+- [UC-SPLITCLOSE-005](split-issue-closing/UC-SPLITCLOSE-005-unfinished-and-other-issues-are-left-alone.md): unfinished split issues and other issues are left alone (FR-SPLITCLOSE-001, 006)
+- [UC-SPLITCLOSE-006](split-issue-closing/UC-SPLITCLOSE-006-reopened-split-issue-stays-open-until-new-work.md): a reopened split issue stays open until it has new work (FR-SPLITCLOSE-005, 007)
+- [UC-SPLITCLOSE-007](split-issue-closing/UC-SPLITCLOSE-007-held-and-already-stuck-split-issues-are-closed.md): held and already stuck split issues are closed (FR-SPLITCLOSE-001, 003, 012)
+- [UC-SPLITCLOSE-008](split-issue-closing/UC-SPLITCLOSE-008-unreadable-information-or-interrupted-closing.md): unreadable information or an interrupted closing (FR-SPLITCLOSE-004, 010, 011)
+- [UC-SPLITCLOSE-009](split-issue-closing/UC-SPLITCLOSE-009-preview-split-issue-closing-with-dry-run.md): preview the closing with `--dry-run` (FR-SPLITCLOSE-014)
+- [UC-SPLITCLOSE-010](split-issue-closing/UC-SPLITCLOSE-010-learn-split-issue-closing-from-the-documentation.md): learn how split issues close from the documentation (FR-SPLITCLOSE-015 to 019)
+
 ## Setup
 
 - [UC-SETUP-001](setup/UC-SETUP-001-prepare-runner-flat-configuration.md): prepare the runner for a flat configuration (FR-SETUP-001)
