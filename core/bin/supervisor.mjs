@@ -768,6 +768,27 @@ export function awaitedReason(issue, trusted) {
   return label ? `label ${label}` : null;
 }
 
+/**
+ * The cause of an open issue never in the factory that the owner holds back (its `not launched` reason), or null.
+ * Not implemented yet (#276).
+ */
+export function holdReason(_issue, _context) {
+  return null;
+}
+
+/**
+ * The stopped waiting issues whose wait cannot end without the owner: { blocked: Set, held: [{ waiter, held, why }],
+ * cycles: [{ members, waiters }] }. Not implemented yet (#276).
+ */
+export function ownerWaits(_args) {
+  return { blocked: new Set(), held: [], cycles: [] };
+}
+
+/** The summary lines that name the cause of each wait of ownerWaits. Not implemented yet (#276). */
+export function ownerWaitLines(_result) {
+  return [];
+}
+
 /** The text a `not launched` line of an awaited issue ends with: `; #A, #B wait for it`. */
 export const waitersSuffix = (waiters) => `; ${waiters.map((n) => `#${n}`).join(', ')} wait for it`;
 
