@@ -409,5 +409,73 @@ check "TC-027 a change without a specification passes and prints nothing about r
 d=$(req_case tc027-other); in_case "$d" drop_line docs/specifications/other/functional.md FR-OTHER-001; out=$(req_gate "$d")
 check "TC-027 a requirement of a specification the change did not touch is not checked" passes_clean "$out"
 
+echo "the red gate and the test cases checked by review (#272)"
+# red_case <name> <testcases.md> [test file] [no-tests]: a copy of the template on ai-dev/issue-7 with that testcases.md,
+# src/cart.test.ts holding the test file when given, no-tests.md when the fourth argument is set, and a failing suite
+# (a red phase). Runs the red gate there as the tests stage does (run_gate gate_red), in a fresh shell under
+# set -euo pipefail like factory.sh; prints its output, then rc=<status>.
+red_case() {
+  local d=$WORK/red-$1
+  cp -a "$RT" "$d"
+  (
+    cd "$d"
+    G switch -q -c ai-dev/issue-7
+    mkdir -p "$REQ_CHANGE"; printf '%s' "$2" >"$REQ_CHANGE/testcases.md"
+    [ -z "${3:-}" ] || printf '%s\n' "$3" >src/cart.test.ts
+    [ -z "${4:-}" ] || echo "Only prose changes." >"$REQ_CHANGE/no-tests.md"
+    touch FAIL
+    env -u FACTORY_HOME bash -c 'set -euo pipefail
+      FACTORY_BIN=$PWD/.factory/core/bin; source "$FACTORY_BIN/lib.sh"; load_config; source "$FACTORY_BIN/gates.sh"
+      ISSUE=7 CHANGE_DIR=$1; rc=0; run_gate gate_red 2>&1 || rc=$?; echo "rc=$rc"' _ "$REQ_CHANGE"
+  )
+}
+unreferenced() { grep 'not referenced' <<<"$1" || true; }   # the gate's lines for unreferenced cases
+red_passes() { grep -qx 'rc=0' <<<"$1" && grep -qxF 'red confirmed; tests locked in tests.lock' <<<"$1"; }
+CASES_INTRO=$'# Test cases\n\nMarker: a case line `Checked by: review` means review checks it and no test must reference it.\n\n'
+
+cases=$CASES_INTRO$'### TC-002 Adds an item\n- Covers: FR-CART-001\n- Then: the cart holds the item.\n\n'
+cases+=$'### TC-001 The guide describes the cart\n- Covers: FR-CART-001\n- Checked by: review\n- Then: the guide says how to add an item.\n\n'
+cases+=$'### TC-003 Removes an item\n- Covers: FR-CART-002\n- Then: the cart is empty.\n'
+out=$(red_case tc272-001 "$cases" 'test("TC-002 adds", () => {}); test("TC-003 removes", () => {})')
+check "#272 TC-001 a case marked Checked by: review in the middle of testcases.md, referenced by no test, passes the red gate" red_passes "$out"
+check "#272 TC-001 and the gate's output names neither that case nor any unreferenced case" \
+  bash -c '! grep -q "TC-001" <<<"$1" && ! grep -q "not referenced" <<<"$1"' _ "$out"
+
+cases=$CASES_INTRO$'### TC-001 The guide describes the cart\n- Checked by: review\n- Then: the guide says how to add an item.\n\n'
+cases+=$'### TC-002 Adds an item\n- Then: the cart holds the item.\n\n### TC-003 Removes an item\n- Then: the cart is empty.\n'
+out=$(red_case tc272-002 "$cases" 'test("TC-002 adds", () => {})')
+check "#272 TC-002 an unmarked case referenced by no test still fails the red gate" failed "$out"
+eq "#272 TC-002 and it is the only case named, with the gate's message" "$(unreferenced "$out")" \
+  "test case TC-003 is not referenced by any changed test"
+
+cases=$CASES_INTRO$'### TC-001 The guide describes the cart\n- Checked by: review\n- Then: the guide says how to add an item.\n\n'
+cases+=$'### TC-002 Adds an item\n- Then: the cart holds the item.\n\n'
+cases+=$'### TC-003 Explains the cart\n- Then: the text is checked by review, as the guide says.\n\n'
+cases+=$'### TC-004 Lists the items\n- Then: a sentence that says Checked by: review exempts nothing.\n'
+out=$(red_case tc272-002-prose "$cases" 'test("TC-001 guide", () => {}); test("TC-002 adds", () => {})')
+eq "#272 TC-002 the phrase in a case's prose exempts nothing, and a marked case a test references is accepted" "$(unreferenced "$out")" \
+  "test case TC-003 is not referenced by any changed test
+test case TC-004 is not referenced by any changed test"
+
+cases=$CASES_INTRO$'### TC-001 The specification names the release\n- Checked by: review\n\n### TC-002 The guide names the release\n- Checked by: review\n'
+out=$(red_case tc272-003 "$cases" "" no-tests)
+check "#272 TC-003 every case marked, no-tests.md and no test file: the red gate passes, skipping the red phase" \
+  bash -c 'grep -qx "rc=0" <<<"$1" && grep -qxF "no-tests.md present: red phase skipped" <<<"$1"' _ "$out"
+out=$(red_case tc272-003-none "$cases")
+check "#272 TC-003 the same cases without no-tests.md and with no test file fail with no test file changed" \
+  bash -c '! grep -qx "rc=0" <<<"$1" && grep -qxF "no test file changed" <<<"$1"' _ "$out"
+
+d=$(req_case tc272-004); out=$(req_gate "$d")
+check "#272 TC-004 a documentation-only run (no-tests.md, no tests.lock in the TDD red commit) passes the green gate" \
+  bash -c 'grep -qx "rc=0" <<<"$1" && ! grep -q "tests.lock missing" <<<"$1"' _ "$out"
+d=$(req_case tc272-004-added); echo 'test("added later", () => {})' >"$d/src/late.test.ts"; out=$(req_gate "$d")
+check "#272 TC-004 a test file added after the TDD red commit of a documentation-only run fails the green gate" \
+  fails_with "$out" "test files changed after the TDD red commit:"
+
+# TC-005 and TC-006 are in tests/static.test.sh. TC-007 to TC-016 carry `Checked by: review`: the reviewers and the
+# evaluation scenarios check them, and no automated test asserts them. Their IDs are named here only for a red gate
+# installed before #272, which wants every ID in a changed test: TC-007 TC-008 TC-009 TC-010 TC-011 TC-012 TC-013
+# TC-014 TC-015 TC-016.
+
 printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
 [ "$FAILS" -eq 0 ]

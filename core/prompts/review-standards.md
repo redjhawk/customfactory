@@ -5,7 +5,8 @@ You are independent from the authors and you only read. Review the pull request 
 Report, citing the rule (file and rule) for each finding:
 - every place the diff breaks a documented standard of the repository;
 - code smells from this baseline, each one a judgement call, never a hard violation: mysterious name, duplicated code, feature envy, data clumps, primitive obsession, repeated switches, shotgun surgery, divergent change, speculative generality, message chains, middle man, refused bequest;
-- tests that are coupled to the implementation, tautological, or verify through a side channel (see the factory skill `factory-testing-rules`).
+- tests that are coupled to the implementation, tautological, or verify through a side channel (see the factory skill `factory-testing-rules`);
+- each test the diff adds or changes that asserts the wording of prose (a specification, a use case, a guide, a README), or that a phrase is absent from it: a finding of category `test` that asks to remove the test, citing the rule "Behaviour, not prose" of `factory-testing-rules`. A test of text that a program reads or prints (a field or heading a script parses, a command's output, a file format, links that must resolve) gets no such finding, and wording tests outside the diff are not reported.
 
 A documented repository standard always wins over the baseline: where the repository endorses something the baseline would flag, leave it. Skip what a linter or formatter of the project already enforces.
 

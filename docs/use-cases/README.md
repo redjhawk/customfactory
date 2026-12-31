@@ -26,6 +26,17 @@ Specification: `docs/specifications/testing-rules/functional.md`
 - [UC-TESTRULES-003](testing-rules/UC-TESTRULES-003-evaluation-shows-the-rules-applied.md): the skill's evaluation shows a test author applying the rules (FR-TESTRULES-004 to 007)
 - [UC-TESTRULES-004](testing-rules/UC-TESTRULES-004-project-gets-the-updated-skill.md): a project gets the skill with both rules (FR-TESTRULES-008, 009)
 
+## No tests that pin the wording of prose
+
+Specification: `docs/specifications/prose-tests/functional.md`
+
+- [UC-PROSETEST-001](prose-tests/UC-PROSETEST-001-documentation-only-change-gets-no-test.md): a documentation-only change gets no test and reaches review (FR-PROSETEST-005, 006, 011)
+- [UC-PROSETEST-002](prose-tests/UC-PROSETEST-002-behaviour-and-documentation-tests-the-behaviour-only.md): a change with behaviour and documentation is tested for its behaviour only (FR-PROSETEST-005, 007, 008)
+- [UC-PROSETEST-003](prose-tests/UC-PROSETEST-003-reviewer-reports-a-test-that-pins-the-wording.md): the standards reviewer reports a test that pins the wording of prose (FR-PROSETEST-009)
+- [UC-PROSETEST-004](prose-tests/UC-PROSETEST-004-reviewer-leaves-a-test-of-machine-read-text-alone.md): the standards reviewer leaves a test of machine-read text alone (FR-PROSETEST-010)
+- [UC-PROSETEST-005](prose-tests/UC-PROSETEST-005-learn-the-rule-from-the-testing-skill.md): learn the rule from the testing skill in any project (FR-PROSETEST-001 to 004)
+- [UC-PROSETEST-006](prose-tests/UC-PROSETEST-006-evaluations-check-the-prose-test-rule.md): evaluations check the rule on its examples (FR-PROSETEST-012)
+
 ## Changelog checks
 
 Specification: `docs/specifications/changelog-checks/functional.md`
