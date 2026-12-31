@@ -36,12 +36,6 @@
 // first. The factory's own work belongs to an AI
 // request (type:ai-request), a request with the priority the factory gave it at creation, which the owner may change:
 // a base bug goes ahead of everything, and at the same priority owner requests go before AI requests.
-// The free places go, in this order, to issues whose wait has ended, update retries, base bugs, awaited issues, then
-// the rest of the queue: an awaited issue is an issue never launched that an issue stopped in the factory waits for,
-// directly, through a chain of stopped issues, as an open sub-issue of a split issue or as an open dependency of an
-// awaited issue; neither the request in focus nor a higher priority holds it back, but factory-hold, an excluding
-// label, its request's priority, an open dependency or an untrusted author do (its line names the issues waiting); the
-// awaited issues go by their request's priority then the lowest number, and do not put their request in focus.
 // Before it relaunches anything, a probe agent checks that the runner can run agents with Bash. When it
 // cannot, one factory-infra issue says so and nothing is relaunched; the issue is closed once the probe
 // passes. The supervisor itself never edits code: it comments, dispatches, labels, and opens or closes the infra issue.
@@ -572,54 +566,46 @@ export function gateByPriority(candidates, requestOf, requestLabels) {
 /**
  * The candidates of a pass: gated by priority, then by their blockers, then (byRequest) by the request in focus. Each
  * step takes only the survivors of the one before, so an issue gets one reason, a priority reason first.
- * waits: the issues in the factory that wait for a person (waitsForPerson). awaited: the awaited issues
- * (awaitedIssues), which the request in focus never holds and which put no request in focus.
- * Returns { candidates, left: [{number, why}], notes, ranks, focus, kinds, waitingRequests, awaited: Set of the ready
- * awaited candidates }.
+ * waits: the issues in the factory that wait for a person (waitsForPerson).
+ * Returns { candidates, left: [{number, why}], notes, ranks, focus, kinds, waitingRequests }.
  */
-export function planQueue({ candidates, requestOf, requestLabels, inFactory, blockers, byRequest, waits = new Set(),
-  awaited = new Map() }) {
+export function planQueue({ candidates, requestOf, requestLabels, inFactory, blockers, byRequest, waits = new Set() }) {
   const gate = gateByPriority(candidates, requestOf, requestLabels);
   const deps = unblocked(gate.candidates, blockers);
   const isAi = (r) => r != null && requestLabels(r).includes(AI_REQUEST_LABEL);
   // A base bug is the work of an AI request labelled base-bug; requestLabels gives the labels of an issue in the factory.
   const candidateLabels = new Map(candidates.map((i) => [i.number, i.labels]));
   const isBaseBug = (n) => (candidateLabels.get(n) ?? requestLabels(n)).includes(BASE_BUG_LABEL) && isAi(requestOf(n));
-  const exempt = (n) => isBaseBug(n) || awaited.has(n);
   let ready = deps.ready;
   let held = [];
   let focus = null;
   let waitingRequests = [];
   if (byRequest) {
     const rankOfRequest = (r) => priorityOf(requestLabels(r)).rank;
-    ({ focus, waitingRequests } = chooseFocus(ready, inFactory, requestOf, rankOfRequest, isAi, exempt, waits));
-    ({ ready, held } = holdOthers(ready, focus, requestOf, exempt));
+    ({ focus, waitingRequests } = chooseFocus(ready, inFactory, requestOf, rankOfRequest, isAi, isBaseBug, waits));
+    ({ ready, held } = holdOthers(ready, focus, requestOf, isBaseBug));
   }
   const kinds = new Map(ready.map((i) => [i.number,
     isBaseBug(i.number) ? 'base-bug' : isAi(requestOf(i.number)) ? 'ai-request' : 'owner']));
   const left = [...gate.excluded, ...deps.blocked, ...held].sort((a, b) => a.number - b.number);
-  return { candidates: ready, left, notes: gate.notes, ranks: gate.ranks, focus, kinds, waitingRequests,
-    awaited: new Set(ready.filter((i) => awaited.has(i.number)).map((i) => i.number)) };
+  return { candidates: ready, left, notes: gate.notes, ranks: gate.ranks, focus, kinds, waitingRequests };
 }
 
 /**
- * Launch order: base bugs first; then awaited issues (planQueue's awaited), by their request's priority then the lowest
- * number; then the rest, by the priority of the candidate's request (ranks; issues of no request last), then owner
- * requests' candidates before AI requests', then its place in its request's sub-issue list, then the agent's ranking
- * (numbers that are not candidates are ignored), then age. kinds: planQueue's 'base-bug'|'ai-request'|'owner'.
+ * Launch order: base bugs first; then the priority of the candidate's request (ranks; issues of no request last), then
+ * owner requests' candidates before AI requests', then its place in its request's sub-issue list, then the agent's
+ * ranking (numbers that are not candidates are ignored), then age. kinds: planQueue's 'base-bug'|'ai-request'|'owner'.
  */
-export function launchQueue(candidates, ranking = [], order = new Map(), ranks = new Map(), kinds = new Map(),
-  awaited = new Set()) {
+export function launchQueue(candidates, ranking = [], order = new Map(), ranks = new Map(), kinds = new Map()) {
   const rank = new Map();
   for (const n of ranking ?? []) if (!rank.has(n)) rank.set(n, rank.size);
-  const group = (i) => (kinds.get(i.number) === 'base-bug' ? 0 : awaited.has(i.number) ? 1 : 2);
+  const base = (i) => (kinds.get(i.number) === 'base-bug' ? 0 : 1);
   const prio = (i) => ranks.get(i.number) ?? 3;
   const ai = (i) => (kinds.get(i.number) === 'ai-request' ? 1 : 0);
   const pos = (i) => rank.get(i.number) ?? Infinity;
   const place = (i) => order.get(i.number) ?? Infinity;
-  return [...candidates].sort((a, b) => group(a) - group(b) || (group(a) === 1 ? prio(a) - prio(b) || a.number - b.number
-    : prio(a) - prio(b) || ai(a) - ai(b) || place(a) - place(b) || pos(a) - pos(b) ||
-      a.createdAt.localeCompare(b.createdAt) || a.number - b.number));
+  return [...candidates].sort((a, b) => base(a) - base(b) || prio(a) - prio(b) || ai(a) - ai(b) || place(a) - place(b) ||
+    pos(a) - pos(b) || a.createdAt.localeCompare(b.createdAt) || a.number - b.number);
 }
 
 /**
@@ -723,53 +709,6 @@ export function waitsForPerson(decisions) {
   };
   return new Set(decisions.filter((d) => waits(d, new Set())).map((d) => d.issue));
 }
-
-/**
- * The awaited issues: open issues never in the factory that stopped waiting issues wait for, directly or through a
- * chain. waiting: Map(stopped waiting issue → the issue it waits for). open: Map(number → open issue). inFactory: Set
- * of the open issues with a stage label. subIssues(n) and blockers(n) give [{number, state}] or throw. From each
- * stopped waiting issue the walk follows further stopped waiting issues, a split issue (one with sub-issues) to its
- * open sub-issues, and an awaited issue to its open dependencies. A read that throws ends the walk there (onError(n, e)).
- * Returns { awaited: Map(issue → its waiters, ascending), reachedInFactory: Set of the issues in the factory it ends at }.
- */
-export function awaitedIssues({ waiting, open, inFactory, subIssues, blockers, onError = () => {} }) {
-  const awaited = new Map();
-  const reachedInFactory = new Set();
-  const isOpen = (x) => String(x.state).toUpperCase() === 'OPEN';
-  for (const [w, first] of waiting) {
-    const seen = new Set();
-    const visit = (n) => {
-      if (seen.has(n) || !open.has(n)) return;
-      seen.add(n);
-      if (inFactory.has(n)) {
-        if (waiting.has(n)) visit(waiting.get(n));
-        else reachedInFactory.add(n);
-        return;
-      }
-      let subs;
-      try { subs = subIssues(n); } catch (e) { onError(n, e); return; }
-      if (subs.length) { for (const s of subs.filter(isOpen)) visit(s.number); return; }
-      if (!awaited.has(n)) awaited.set(n, []);
-      if (!awaited.get(n).includes(w)) awaited.get(n).push(w);
-      let deps;
-      try { deps = blockers(n); } catch (e) { onError(n, e); return; }
-      for (const b of deps.filter(isOpen)) visit(b.number);
-    };
-    visit(first);
-  }
-  for (const ws of awaited.values()) ws.sort((a, b) => a - b);
-  return { awaited, reachedInFactory };
-}
-
-/** Why an awaited issue that launchCandidates leaves out silently is not launched, or null. */
-export function awaitedReason(issue, trusted) {
-  if (!trusted.includes(issue.author)) return 'author not trusted';
-  const label = issue.labels.find((l) => (EXCLUDED_LABELS.includes(l) && l !== HOLD_LABEL) || l === TICKETS_LABEL);
-  return label ? `label ${label}` : null;
-}
-
-/** The text a `not launched` line of an awaited issue ends with: `; #A, #B wait for it`. */
-export const waitersSuffix = (waiters) => `; ${waiters.map((n) => `#${n}`).join(', ')} wait for it`;
 
 /** The summary lines of the requests that wait for people: `request #A waits for the owner (#X, #Y); next: request #B|none`. */
 export function waitLines(waitingRequests, focus) {
@@ -1077,9 +1016,8 @@ function repairIssue(repo, issue, d) {
 /** The comment the supervisor posts on an issue it launches. It carries both markers, so the factory workflow ignores it. */
 export function launchComment(l) {
   const next = l.next.length ? `\n\nQueue after it, as ranked now: ${l.next.map((n) => `#${n}`).join(', ')}.` : '';
-  const waiters = l.waiters?.length ? `\n\nWaiting for it: ${l.waiters.map((n) => `#${n}`).join(', ')}.` : '';
   return `${FACTORY_MARKER}\n<!-- factory-supervisor ${JSON.stringify({ action: 'launch' })} -->\n` +
-    `The supervisor starts the agent factory on this issue: ${l.why.replace(/[.\s]*$/, '.')}${waiters}${next}\n\n` +
+    `The supervisor starts the agent factory on this issue: ${l.why.replace(/[.\s]*$/, '.')}${next}\n\n` +
     `_Add the \`${HOLD_LABEL}\` label to keep an issue out of the queue._${runLink()}\n`;
 }
 
@@ -1119,26 +1057,6 @@ export function blockersOf(repo, open) {
   const states = new Map(open.map((i) => [i.number, 'OPEN']));
   return (i) => [...nativeBlockers(repo, i.number),
     ...blockersInBody(i.body).map((n) => ({ number: n, state: issueState(repo, n, states) }))];
-}
-
-/**
- * The readers of awaitedIssues, cached per pass. subIssues(n) throws when they cannot be read; blockers(n) gives the
- * native and the body dependencies of open #n, leaving out those whose state cannot be read.
- */
-function awaitedReaders(repo, openByNumber) {
-  const subs = new Map();
-  const states = new Map([...openByNumber.keys()].map((n) => [n, 'OPEN']));
-  const subIssues = (n) => {
-    if (!subs.has(n)) {
-      subs.set(n, ghJson(['api', `repos/${repo}/issues/${n}/sub_issues?per_page=100`]) // at most 100 per issue
-        .map((s) => ({ number: s.number, state: String(s.state).toUpperCase() })));
-    }
-    return subs.get(n);
-  };
-  const blockers = (n) => [...nativeBlockers(repo, n),
-    ...blockersInBody(openByNumber.get(n)?.body).map((b) => ({ number: b, state: issueState(repo, b, states) }))]
-    .filter((b) => b.state !== 'UNKNOWN');
-  return { subIssues, blockers };
 }
 
 function openIssues(repo) {
@@ -1482,42 +1400,22 @@ function main() {
   let kinds = new Map();
   let aiLines = [];
   let focusLines = [];
-  let awaited = new Map();
-  let awaitedReady = new Set();
-  const awaitedLines = [];
   const requestOrder = new Map();
   if (free > 0) {
     aiLines = aiRequestLines(open);
     const requestOf = lookupRequests();
-    // The awaited issues go ahead of the request in focus; an issue in the factory they lead to counts for no request.
-    const openByNumber = new Map(open.map((i) => [i.number, i]));
-    const walk = awaitedIssues({
-      waiting: new Map(decisions.filter((d) => d.waitingOn != null).map((d) => [d.issue, d.waitingOn])),
-      open: openByNumber,
-      inFactory: new Set(open.filter((i) => i.labels.some(isStageLabel)).map((i) => i.number)),
-      ...awaitedReaders(repo, openByNumber),
-      onError: (n, e) => awaitedLines.push(`awaited: #${n} not followed, ${firstLine(e)}`),
-    });
-    awaited = walk.awaited;
-    const inFactory = issues.map((i) => i.number).filter((n) => !walk.reachedInFactory.has(n));
+    const inFactory = issues.map((i) => i.number);
     const plan = planQueue({ candidates: fresh.candidates, requestOf, requestLabels: requestOf.labels, inFactory,
-      blockers: blockersOf(repo, open), byRequest: (process.env.FACTORY_QUEUE_BY_REQUEST ?? '').trim() !== 'off', waits,
-      awaited });
+      blockers: blockersOf(repo, open), byRequest: (process.env.FACTORY_QUEUE_BY_REQUEST ?? '').trim() !== 'off', waits });
     focusLines = waitLines(plan.waitingRequests, plan.focus);
     candidates = plan.candidates;
     ranks = plan.ranks;
     kinds = plan.kinds;
     notes = plan.notes;
-    awaitedReady = plan.awaited;
     // Issue numbers are unique, so the places of every request's sub-issues fit in one map.
     const requests = new Set(candidates.map((i) => requestOf(i.number)).filter((r) => r != null));
     for (const r of requests) for (const [n, place] of subIssueOrder(repo, r)) requestOrder.set(n, place);
-    // An awaited issue that launchCandidates leaves out without a line gets one.
-    const listedNumbers = new Set([...listed.candidates, ...listed.skipped].map((i) => i.number));
-    const silent = [...awaited.keys()].filter((n) => !listedNumbers.has(n))
-      .map((n) => ({ number: n, why: awaitedReason(openByNumber.get(n), trusted) })).filter((l) => l.why);
-    left = [...left, ...plan.left, ...silent].sort(byNumber)
-      .map((l) => (awaited.has(l.number) ? { ...l, why: l.why + waitersSuffix(awaited.get(l.number)) } : l));
+    left = [...left, ...plan.left].sort(byNumber);
   }
   let queueLine = `queue: ${busy} of ${max} in development` +
     (limited ? ', waiting for the usage limit' : '');
@@ -1531,8 +1429,8 @@ function main() {
   let launches = [];
   if (candidates.length > 0) {
     const ranking = candidates.length > 1 ? rank(candidates, process.env.FACTORY_RANK_MODEL || 'claude-sonnet-5-5') : null;
-    const queue = launchQueue(candidates, ranking?.order, requestOrder, ranks, kinds, awaitedReady);
-    launches = queue.slice(0, free).map((i) => ({ issue: i.number, labels: i.labels, waiters: awaited.get(i.number) ?? [],
+    const queue = launchQueue(candidates, ranking?.order, requestOrder, ranks, kinds);
+    launches = queue.slice(0, free).map((i) => ({ issue: i.number, labels: i.labels,
       why: ranking?.reasons.get(i.number) ?? (candidates.length === 1 ? 'it is the only candidate'
         : ranking ? 'it is next in the queue' : 'the ranking failed, so the queue goes by age'),
       next: queue.slice(free).map((x) => x.number) }));
@@ -1554,7 +1452,7 @@ function main() {
 
   const lines = [`supervisor ${now}${dryRun ? ' (dry run)' : ''}, ${probeLine}`,
     ...decisions.map((d) => `#${d.issue}\t${d.action}\t${d.busy ? 'busy' : 'free'}\t${d.reason ?? ''}\t${d.why}`),
-    ...updateRetryLines(decisions, retries, installed), queueLine, ...aiLines, ...focusLines, ...awaitedLines,
+    ...updateRetryLines(decisions, retries, installed), queueLine, ...aiLines, ...focusLines,
     ...launches.map((l) => (l.failed ? `#${l.issue}\tlaunch failed\tlaunch of #${l.issue} failed: ${l.failed}` : `#${l.issue}\tlaunch\t${l.why}`)),
     ...left.map((l) => `#${l.number}\tnot launched\t${l.why}`), ...notes.map((l) => `#${l.number}\tnote\t${l.why}`), ...requestLines];
   console.log(lines.join('\n'));

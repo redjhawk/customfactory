@@ -204,15 +204,16 @@ comment_has() { # comment_has <n> <text>: a comment posted on #n in the last pas
   posted_on "$1" | grep -qF -- "$2" || printf 'no comment posted on #%s with "%s"; posted:\n%s\n' "$1" "$2" "$(posted_on "$1")"
 }
 
-# Fixture F1: #229 waits for #228 (waiting-issue), #228 waits for #151, a split issue (factory:tickets) of request #281
-# whose only open sub-issue is #242, never launched. Request #140 (must) owns #228, #229 and ready #230.
+# Fixture F1: #229 waits for #228 (waiting-issue), #228 waits for #151, an issue of request #281 the factory split by
+# component (factory:split, the stage label stage_split sets; no run, no stop), whose only open sub-issue is #242, never
+# launched. Request #140 (must) owns #228, #229 and ready #230.
 # f1 [priority labels of #281, comma-separated: priority:could by default, "" for none] [more labels of #242] [author of
 # #242] [body of #242]
 f1() {
   local prio=${1-priority:could} lab=${2:-} author=${3:-owner} body=${4:-}
   new_fixture
   issues "$(iss 140 type:request,priority:must)" "$(iss 281 "type:request${prio:+,$prio}")" "$(iss 228 "$WAITING")" \
-    "$(iss 229 "$WAITING")" "$(iss 151 type:use-case,factory:tickets)" "$(iss 242 "type:use-case${lab:+,$lab}" "$author" "$body")" \
+    "$(iss 229 "$WAITING")" "$(iss 151 type:use-case,factory:split)" "$(iss 242 "type:use-case${lab:+,$lab}" "$author" "$body")" \
     "$(iss 230 type:use-case)"
   subs '{"140": [228, 229, 230], "281": [151], "151": [242]}'
   waits 228 151
@@ -231,7 +232,7 @@ add not_dispatched 230
 add comment_has 242 '#228'
 add comment_has 242 '#229'
 add no_line_with 242 'comes first'
-expect "TC-001 F1, #242 of a could request out of focus, one place: #242 is launched, its comment names #228 and #229, #230 is not launched" "$p"
+expect "TC-001 F1 (#151 labelled factory:split), #242 of a could request out of focus, one place: #242 is launched, its comment names #228 and #229, #230 is not launched" "$p"
 
 # #229 waits for #228, #228 waits for #243 of request #281, never launched, no split issue.
 new_fixture
@@ -621,7 +622,7 @@ echo "a launched awaited issue does not take the focus"
 fx_036() {
   new_fixture
   issues "$(iss 140 type:request,priority:should)" "$(iss 281 type:request,priority:must)" "$(iss 228 "$WAITING")" "$(iss 229 "$WAITING")" \
-    "$(iss 151 type:use-case,factory:tickets)" "$(iss 242 type:use-case,factory:implement)" "$(iss 230 type:use-case)" "$(iss 245 type:use-case)"
+    "$(iss 151 type:use-case,factory:split)" "$(iss 242 type:use-case,factory:implement)" "$(iss 230 type:use-case)" "$(iss 245 type:use-case)"
   subs '{"140": [228, 229, 230], "281": [151, 245], "151": [242]}'
   waits 228 151
   waits 229 228
