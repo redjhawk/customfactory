@@ -902,6 +902,34 @@ export function closeLines(results) {
   return [...results].sort((a, b) => a.number - b.number).map(line).filter(Boolean);
 }
 
+// ---- closing split issues (#290, docs/specifications/split-issue-closing) ----
+// Stubs: not implemented yet.
+
+/** components: [{ number, title, state, createdAt, pulls: [pull request numbers] }]. Not implemented. */
+export function classifyComponents() {
+  return { open: false, finished: false, merged: 0, total: 0 };
+}
+
+/** The body of the split closing comment. Not implemented. */
+export function splitClosingComment() {
+  return '';
+}
+
+/** The split closing comments of trusted authors. Not implemented. */
+export function splitClosingMarkers() {
+  return [];
+}
+
+/** The decision for one split issue. Not implemented. */
+export function splitPlan() {
+  return { action: 'none', comment: false };
+}
+
+/** The summary lines of the split issues' closing: results [{ number, action, merged, total, reason }]. Not implemented. */
+export function splitLines() {
+  return [];
+}
+
 // ---- side effects ----
 
 function gh(args, input) {

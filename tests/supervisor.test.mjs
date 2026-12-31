@@ -13,6 +13,7 @@ import {
   requestFocus, unblocked, blockersOf, limitRows, jobMinutes, parseTimeLimit, waitLines, waitsForPerson, relaunchText,
   descendantsDone, releaseOf, closingComment, closingMarker, closePlan,
   installedVersion, parseVersion, planUpdateRetries,
+  classifyComponents, splitClosingComment, splitLines,
 } from '../core/bin/supervisor.mjs';
 
 const NOW = '2026-11-22T12:00:00Z';
@@ -2281,4 +2282,76 @@ test('#251 TC-029 an update retry whose start was refused takes no place and is 
   const d = decide(gaveUp213('1.4.0', { comments: [mergeStop(290, 'merge-failed', '1.4.0'), gaveUpUnder(100, '1.4.0'),
     updateRetried(5, '1.4.0', '1.6.0'), updateRetryFailed(4, '1.6.0')] }));
   assert.deepEqual([d.action, d.busy, d.to], ['update-retry', false, '1.6.0']);
+});
+
+// ---- #290: closing a split issue once its components are finished (docs/specifications/split-issue-closing) ----
+// A component sub-issue: { number, title, state, createdAt, pulls } where pulls are the merged pull requests linked as
+// closing it.
+const component = (number, title, state, pulls = []) => ({ number, title, state, createdAt: '2026-12-01T00:00:00Z', pulls });
+// The visible lines of a comment: no blank line, no HTML comment.
+const visible = (body) => body.split('\n').filter((l) => l.trim() !== '' && !/^\s*<!--.*-->\s*$/.test(l));
+const componentLines = (body) => visible(body).filter((l) => l.startsWith('#'));
+
+test('#290 TC-002 the split closing comment lists the components in ascending number order, given 13, 11, 12', () => {
+  const body = splitClosingComment([component(13, 'Tools', 'CLOSED', [23]), component(11, 'Core', 'CLOSED', [21]),
+    component(12, 'Docs', 'CLOSED', [22, 24])]);
+  assert.deepEqual(componentLines(body).map((l) => l.split(' ')[0]), ['#11', '#12', '#13']);
+});
+
+test('#290 TC-002 a component closed by two merged pull requests reads "merged in #22, #24"', () => {
+  const body = splitClosingComment([component(13, 'Tools', 'CLOSED', [23]), component(11, 'Core', 'CLOSED', [21]),
+    component(12, 'Docs', 'CLOSED', [22, 24])]);
+  assert.deepEqual(componentLines(body), ['#11 Core, merged in #21', '#12 Docs, merged in #22, #24', '#13 Tools, merged in #23']);
+});
+
+test('#290 TC-006 a component closed by hand without a pull request, or whose pull requests are unmerged or only mention it, is finished and not merged', () => {
+  // Unmerged and mentioning pull requests are not merged pull requests linked as closing it: their pulls are empty.
+  const components = [component(11, 'Core', 'CLOSED'), component(12, 'Docs', 'CLOSED'), component(13, 'Tools', 'CLOSED')];
+  assert.deepEqual(classifyComponents(components), { open: false, finished: true, merged: 0, total: 3 });
+});
+
+test('#290 TC-006 a component closed as not planned is finished; one closed by a merged pull request is merged', () => {
+  const components = [component(11, 'Core', 'CLOSED', [21]), component(12, 'Docs', 'CLOSED')];
+  assert.deepEqual(classifyComponents(components), { open: false, finished: true, merged: 1, total: 2 });
+});
+
+test('#290 TC-006 an open component makes the split issue unfinished', () => {
+  const components = [component(11, 'Core', 'CLOSED', [21]), component(12, 'Docs', 'OPEN')];
+  assert.deepEqual(classifyComponents(components), { open: true, finished: false, merged: 1, total: 2 });
+});
+
+test('#290 TC-021 the four outcomes give the literal summary lines, by issue number', () => {
+  const lines = splitLines([
+    { number: 13, action: 'failed', reason: 'R' },
+    { number: 10, action: 'close', merged: 2, total: 3 },
+    { number: 12, action: 'unreadable', reason: 'R' },
+    { number: 11, action: 'keep-open' },
+  ]);
+  assert.deepEqual(lines, [
+    '#10 split issue closed, 2 of 3 components merged',
+    '#11 split issue kept open, no component merged, waiting for the owner',
+    '#12 split issue not checked, R',
+    '#13 split issue not closed, R',
+  ]);
+});
+
+test('#290 TC-021 a split issue left unchanged (none) or reopened (skip) gives no summary line', () => {
+  assert.deepEqual(splitLines([{ number: 10, action: 'none' }, { number: 11, action: 'skip' }]), []);
+});
+
+test('#290 TC-022 with every component merged the first line is "Every component of this change is merged."', () => {
+  const body = splitClosingComment([component(11, 'Core', 'CLOSED', [21]), component(12, 'Docs', 'CLOSED', [22]),
+    component(13, 'Tools', 'CLOSED', [23])]);
+  assert.equal(visible(body)[0], 'Every component of this change is merged.');
+});
+
+test('#290 TC-022 with 1 of 3 components merged the first line is "Every component of this change is finished; 1 of 3 merged."', () => {
+  const body = splitClosingComment([component(11, 'Core', 'CLOSED', [21]), component(12, 'Docs', 'CLOSED'),
+    component(13, 'Tools', 'CLOSED')]);
+  assert.equal(visible(body)[0], 'Every component of this change is finished; 1 of 3 merged.');
+});
+
+test('#290 TC-022 a component closed without a merge reads "closed without a merge"', () => {
+  const body = splitClosingComment([component(11, 'Core', 'CLOSED', [21]), component(12, 'Docs', 'CLOSED')]);
+  assert.deepEqual(componentLines(body), ['#11 Core, merged in #21', '#12 Docs, closed without a merge']);
 });
