@@ -183,7 +183,7 @@ no_owner_wait() { # no "waits for the owner" line
 }
 # The cause lines of the summary (`#W waits for #H: ...`, `#A, #B wait for each other`, `#A waits for itself`, `#W waits
 # for #A, #B, which wait for each other`), in their order, joined by `|`.
-causes() { grep -E '^#[0-9]+(, #[0-9]+)* waits? for (#[0-9]+|itself)' "$FIX/out" | tr '\n' '|' | sed 's/|$//'; }
+causes() { grep -E '^#[0-9]+(, #[0-9]+)* waits? for (#[0-9]+|itself|each other)' "$FIX/out" | tr '\n' '|' | sed 's/|$//'; }
 causes_are() { [ "$(causes)" = "$1" ] || { printf "cause lines '%s', expected '%s'; " "$(causes)" "$1"; summary; }; }
 no_causes() { causes_are ''; }
 
