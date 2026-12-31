@@ -321,6 +321,21 @@ Specification: `docs/specifications/waiting-issue-place/functional.md`
 - [UC-WAITPLACE-004](waiting-issue-place/UC-WAITPLACE-004-preview-the-waiting-places-with-dry-run.md): preview the waiting places with `--dry-run` (FR-WAITPLACE-002, 007, 012)
 - [UC-WAITPLACE-005](waiting-issue-place/UC-WAITPLACE-005-learn-the-waiting-rules-from-the-documentation.md): learn the waiting rules from the documentation (FR-WAITPLACE-013 to 018)
 
+## Awaited issue first
+
+Specification: `docs/specifications/awaited-issue-first/functional.md`
+
+- [UC-AWAITED-001](awaited-issue-first/UC-AWAITED-001-issue-that-stopped-issues-wait-for-is-launched-first.md): the issue that stopped issues wait for is launched first (FR-AWAITED-001, 003, 004, 007, 012)
+- [UC-AWAITED-002](awaited-issue-first/UC-AWAITED-002-held-awaited-issue-is-not-launched.md): an awaited issue the owner holds is not launched and names the issues waiting for it (FR-AWAITED-005, 006)
+- [UC-AWAITED-003](awaited-issue-first/UC-AWAITED-003-open-dependency-of-an-awaited-issue-is-awaited-too.md): the open dependency of an awaited issue is awaited too (FR-AWAITED-001, 005)
+- [UC-AWAITED-004](awaited-issue-first/UC-AWAITED-004-dependency-between-unlaunched-issues-moves-nothing.md): a dependency between unlaunched issues moves nothing ahead (FR-AWAITED-002)
+- [UC-AWAITED-005](awaited-issue-first/UC-AWAITED-005-order-of-the-free-places.md): the free places go to awaited issues after base bugs and before the rest (FR-AWAITED-007 to 009)
+- [UC-AWAITED-006](awaited-issue-first/UC-AWAITED-006-launched-awaited-issue-does-not-take-the-focus.md): a launched awaited issue does not take the focus (FR-AWAITED-013)
+- [UC-AWAITED-007](awaited-issue-first/UC-AWAITED-007-order-holds-without-request-queue-and-stops-at-no-places.md): the order holds without the request queue, and no place means no launch (FR-AWAITED-010, 011)
+- [UC-AWAITED-008](awaited-issue-first/UC-AWAITED-008-preview-awaited-issues-with-dry-run.md): preview the awaited issues with `--dry-run` (FR-AWAITED-009, 015)
+- [UC-AWAITED-009](awaited-issue-first/UC-AWAITED-009-unreadable-issue-on-the-walk.md): an unreadable issue on the walk makes nothing behind it awaited (FR-AWAITED-014)
+- [UC-AWAITED-010](awaited-issue-first/UC-AWAITED-010-learn-the-awaited-issue-rules-from-the-documentation.md): learn the awaited issue rules from the documentation (FR-AWAITED-016 to 019)
+
 ## Setup
 
 - [UC-SETUP-001](setup/UC-SETUP-001-prepare-runner-flat-configuration.md): prepare the runner for a flat configuration (FR-SETUP-001)

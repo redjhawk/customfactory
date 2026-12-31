@@ -1,0 +1,44 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Confirmed: stage_split sets `factory:split` (core/bin/factory.sh:398), isStageLabel counts it (supervisor.mjs:439), so main puts the split issue in inFactory (supervisor.mjs:1497) and awaitedIssues stops at supervisor.mjs:744-747, adding it to reachedInFactory without reading its sub-issues. The issue's own example (#151 split, sub-issue #242) is therefore not met (FR-AWAITED-001, decision rule 2).",
+    "followup": "none"
+  },
+  {
+    "id": "R1-02",
+    "blocking": true,
+    "fix": "tests",
+    "reason": "Confirmed: fixture F1 labels the split issue `factory:tickets` (tests/supervisor-awaited-issue.test.sh:207,215,624), which is not a stage label, so the suite never exercises a split issue as the factory makes it (`factory:split`) and passes while R1-01's bug stands.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "Readability only: the comparator at supervisor.mjs:615-622 is correct; the nested ternary with group numbers 0/1/2 is harder to read but behaves as specified.",
+    "followup": "note",
+    "todo": "**Problem:** the launchQueue comparator (core/bin/supervisor.mjs:615-622) nests a ternary on `group(a) === 1` inside an `||` chain with magic group numbers and repeats `prio(a) - prio(b)` and `a.number - b.number`.\n\n**Suggested work:** name the groups (`BASE_BUG`, `AWAITED`, `REST`) or split into two named comparators (`byAwaited`, `byRest`)."
+  },
+  {
+    "id": "R1-04",
+    "blocking": false,
+    "reason": "Style suggestion; awaitedIssues (supervisor.mjs:735-762) is about 25 lines with two try/catch reads and behaves correctly apart from R1-01.",
+    "followup": "note",
+    "todo": "**Problem:** awaitedIssues (core/bin/supervisor.mjs:735) repeats the try/catch/onError pattern for subIssues and blockers.\n\n**Suggested work:** extract a small `safeRead(read, n)` helper that returns null and calls onError on failure."
+  },
+  {
+    "id": "R1-05",
+    "blocking": false,
+    "reason": "Naming and structure suggestion for main() (supervisor.mjs:~1497); no behaviour defect named.",
+    "followup": "note",
+    "todo": "**Problem:** main() (core/bin/supervisor.mjs:~1497) gains the awaited walk, silent lines and waiter suffix mapping without unit coverage, and holds both `awaited` (Map) and `awaitedReady` (Set), easy to confuse.\n\n**Suggested work:** move the silent-line and suffix mapping into a tested helper next to awaitedReason, and rename the Map to `awaitedWaiters`."
+  },
+  {
+    "id": "R1-06",
+    "blocking": false,
+    "reason": "Nit: the header paragraph at supervisor.mjs:39-44 is one long sentence; content is correct.",
+    "followup": "note",
+    "todo": "**Problem:** the header comment paragraph about awaited issues (core/bin/supervisor.mjs:39-44) is a single chained sentence.\n\n**Suggested work:** split it into short sentences matching the rest of the header."
+  }
+]
