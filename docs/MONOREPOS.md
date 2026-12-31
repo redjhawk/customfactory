@@ -57,7 +57,7 @@ No label is needed on the issue. The factory finds the components from the techn
 1. merges the specifications and the contract in a pull request of their own, before any code;
 2. opens one sub-issue per component (`type:technical`, labelled for the factory). Each sub-issue is an ordinary one-component run from the test cases, on its own branch. The sub-issues do not wait for each other.
 3. Each one's test cases include **contract tests** derived from the contract's examples. Neither side can edit the contract. A side that finds a gap stops (`contract`, below) and reports it on the parent issue, so that every side follows the same fix.
-4. The parent issue closes when the last component is merged.
+4. The parent issue, the **split issue** (label `factory:split`), closes by itself. The split issue closes once every component sub-issue is finished and at least one is merged, also when you merged the last one by hand (a one-way door or sensitive files): the supervisor's next pass closes it, and a factory run that merges the last component closes it at once. A component closed without a merge (as not planned, or by hand with no merged pull request) counts as finished, and the closing comment lists it as closed without a merge. With no component merged, the split issue stays open with no comment and waits for the owner, and the supervisor's summary says so on every pass. A split issue you reopen after the factory closed it stays open until it has a new sub-issue and all its sub-issues are finished again.
 
 **Small changes.** The label `factory:small` still skips the use cases, but not the technical specification, which binds the change to its component ([COSTS.md](COSTS.md)).
 

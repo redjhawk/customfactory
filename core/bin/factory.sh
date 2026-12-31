@@ -1636,22 +1636,20 @@ Fix the cause (branch protection, a required review or check) and run the factor
   git push -q origin --delete "$BRANCH" >/dev/null 2>&1 || true
   set_stage_label "done"
   echo "PR #$pr merged into \`$FACTORY_BASE_BRANCH\`." | issue_comment
-  close_split_parent
+  close_split_parent "$pr"
 }
 
-# close_split_parent: the last component of a split change to be merged closes the parent issue.
+# close_split_parent <pr>: once this component's pull request is merged, the supervisor's rule closes the split issue
+# when every component is finished (docs/specifications/split-issue-closing). A failure is only logged: the run keeps
+# its outcome, and the supervisor's next pass closes the split issue.
 close_split_parent() {
-  local parent open
+  local parent out
   parent=$(state_get split_parent)
   [ -n "$parent" ] || return 0
-  open=$(gh api "repos/$REPO/issues/$parent/sub_issues?per_page=100" 2>/dev/null |
-    jq -r --argjson me "$ISSUE" '[.[] | select(.state == "open" and .number != $me) | "#\(.number)"] | join(" ")') || return 0
-  if [ -z "$open" ]; then
-    printf '%s\n%s\n' "$FACTORY_MARKER" "Every component of this change is merged; the last one was #$ISSUE." | gh issue comment "$parent" --body-file - >/dev/null 2>&1 || true
-    gh issue close "$parent" >/dev/null 2>&1 || log "could not close #$parent"
-  else
-    log "#$parent still has open components: $open"
-  fi
+  out=$(GITHUB_REPOSITORY="$REPO" FACTORY_TRUSTED_ACTORS="$TRUSTED_ACTORS" \
+    node "$FACTORY_BIN/supervisor.mjs" --close-split "$parent" --component "$ISSUE" --pr "$1" 2>&1) ||
+    log "could not check the split issue #$parent: $out"
+  [ -z "$out" ] || log "$out"
 }
 
 # ---- main loop ----

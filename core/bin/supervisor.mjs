@@ -51,10 +51,17 @@
 // (by git ancestry in the checkout), with a `Released in vX.Y.Z` comment and the milestone of that version; with no
 // release at all it closes with a comment that says so. Its summary lists the requests closed and those waiting.
 //
+// It closes finished split issues (docs/specifications/split-issue-closing): an open issue labelled factory:split
+// whose component sub-issues are all closed, at least one by a merged pull request, is closed at once with a comment
+// that lists the components; with none merged it stays open for the owner. A reopened split issue stays open until it
+// has a component its latest closing comment does not list. A factory run that merges a component calls
+// `--close-split <split issue> --component <its issue> --pr <pull request>` for the same closing.
+//
 // A relaunch is a comment by the owner's token without the <!-- agent-factory --> marker, so the factory workflow
 // starts on it as on an owner comment; the factory does not pass it to the agents (lib.sh).
 //
 //   node scripts/factory/supervisor.mjs [--dry-run]
+//   node scripts/factory/supervisor.mjs --close-split <split issue> [--component <n> --pr <p>] [--dry-run]
 
 import { execFileSync, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -903,31 +910,79 @@ export function closeLines(results) {
 }
 
 // ---- closing split issues (#290, docs/specifications/split-issue-closing) ----
-// Stubs: not implemented yet.
+// A split issue (an open issue with the stage label factory:split) is closed once every component sub-issue is closed
+// (finished) and at least one was closed by a merged pull request (merged), with a split closing comment whose marker
+// lists the components. A reopened split issue stays open until it has a component its latest such comment does not list.
+export const SPLIT_LABEL = 'factory:split';
+const SPLIT_CLOSED_RE = /<!-- factory-split-closed (\{.*?\}) -->/;
+// The comment of the run's closing before #290: it lists every component opened before it.
+const LEGACY_SPLIT_RE = /Every component of this change is merged; the last one was #\d+\./;
 
-/** components: [{ number, title, state, createdAt, pulls: [pull request numbers] }]. Not implemented. */
-export function classifyComponents() {
-  return { open: false, finished: false, merged: 0, total: 0 };
+/**
+ * components: [{ number, title, state: 'OPEN'|'CLOSED', createdAt, pulls: [pull request numbers] }], pulls being the
+ * merged pull requests linked as closing it. Returns { open, finished, merged: k, total: n }.
+ */
+export function classifyComponents(components) {
+  const open = components.some((c) => c.state !== 'CLOSED');
+  return { open, finished: components.length > 0 && !open, merged: components.filter((c) => c.pulls?.length).length,
+    total: components.length };
 }
 
-/** The body of the split closing comment. Not implemented. */
-export function splitClosingComment() {
-  return '';
+/** The body of the split closing comment, the components in ascending number order. */
+export function splitClosingComment(components) {
+  const sorted = [...components].sort((a, b) => a.number - b.number);
+  const { merged, total } = classifyComponents(sorted);
+  const first = merged === total ? 'Every component of this change is merged.'
+    : `Every component of this change is finished; ${merged} of ${total} merged.`;
+  const lines = sorted.map((c) => `#${c.number} ${c.title}, ${c.pulls?.length ? `merged in ${c.pulls.map((p) => `#${p}`).join(', ')}`
+    : 'closed without a merge'}`);
+  return `${first}\n\n${lines.join('\n')}\n\n${FACTORY_MARKER}\n` +
+    `<!-- factory-split-closed ${JSON.stringify({ components: sorted.map((c) => c.number) })} -->\n`;
 }
 
-/** The split closing comments of trusted authors. Not implemented. */
-export function splitClosingMarkers() {
-  return [];
+/** The split closing comments of trusted authors, oldest first: [{ at, components: [numbers] | null, legacy }]. */
+export function splitClosingMarkers(comments, trusted) {
+  return comments.filter((c) => trusted.includes(c.author)).map((c) => {
+    const body = c.body ?? '';
+    const at = Date.parse(c.createdAt);
+    const m = marker(body, SPLIT_CLOSED_RE);
+    if (m && Array.isArray(m.components)) return { at, components: m.components, legacy: false };
+    return LEGACY_SPLIT_RE.test(body) ? { at, components: null, legacy: true } : null;
+  }).filter(Boolean).sort((a, b) => a.at - b.at);
 }
 
-/** The decision for one split issue. Not implemented. */
-export function splitPlan() {
-  return { action: 'none', comment: false };
+/** True when the marker lists every component (a legacy one: every component created at or before it). */
+export function splitCovers(m, components) {
+  if (!m) return false;
+  return components.every((c) => (m.legacy ? Date.parse(c.createdAt) <= m.at : m.components.includes(c.number)));
 }
 
-/** The summary lines of the split issues' closing: results [{ number, action, merged, total, reason }]. Not implemented. */
-export function splitLines() {
-  return [];
+/**
+ * The decision for one split issue: { action: 'none'|'keep-open'|'skip'|'close', comment }. closedAfterLatest: the
+ * split issue was closed after its latest split closing comment (read only when that comment lists every component).
+ */
+export function splitPlan(components, markers, closedAfterLatest) {
+  const c = classifyComponents(components);
+  if (!c.finished) return { action: 'none', comment: false };
+  if (c.merged === 0) return { action: 'keep-open', comment: false };
+  if (splitCovers(markers.at(-1), components)) {
+    return closedAfterLatest ? { action: 'skip', comment: false } : { action: 'close', comment: false };
+  }
+  return { action: 'close', comment: true };
+}
+
+/** The summary lines of the split issues' closing, by issue number: results [{ number, action, merged, total, reason }]. */
+export function splitLines(results) {
+  const line = (r) => {
+    switch (r.action) {
+      case 'close': return `#${r.number} split issue closed, ${r.merged} of ${r.total} components merged`;
+      case 'keep-open': return `#${r.number} split issue kept open, no component merged, waiting for the owner`;
+      case 'unreadable': return `#${r.number} split issue not checked, ${r.reason}`;
+      case 'failed': return `#${r.number} split issue not closed, ${r.reason}`;
+      default: return null;
+    }
+  };
+  return [...results].sort((a, b) => a.number - b.number).map(line).filter(Boolean);
 }
 
 // ---- side effects ----
@@ -1345,6 +1400,73 @@ function closeFinishedRequests(repo, open, trusted, dryRun) {
   return closeLines(results);
 }
 
+// ---- closing split issues: reads and writes ----
+
+/**
+ * Reads, plans and writes for one split issue: comment (when the plan asks), then close; nothing under dryRun.
+ * run: { component, pr } when a factory run merged pull request `pr` of sub-issue `component`, which then counts as
+ * closed by it even before GitHub has processed the merge. Returns { number, action, merged, total, reason }.
+ */
+function closeSplitIssue(repo, number, trusted, dryRun, run = null) {
+  let components;
+  let plan;
+  try {
+    // GitHub allows at most 100 sub-issues per issue: one page holds them all.
+    components = ghJson(['api', `repos/${repo}/issues/${number}/sub_issues?per_page=100`]).map((s) => ({ number: s.number, title: s.title ?? '',
+      state: run?.component === s.number ? 'CLOSED' : String(s.state).toUpperCase(), createdAt: s.created_at, pulls: [] }));
+    if (classifyComponents(components).finished) {
+      for (const c of components) {
+        c.pulls = pullRequestsOf(repo, c.number).map((p) => p.number);
+        if (run?.component === c.number && run.pr != null && !c.pulls.includes(run.pr)) c.pulls.push(run.pr);
+      }
+    }
+    // The comments and events matter only to a finished split issue with a merged component.
+    const { finished, merged } = classifyComponents(components);
+    const markers = finished && merged > 0 ? splitClosingMarkers(comments(repo, number), trusted) : [];
+    const latest = markers.at(-1);
+    plan = splitPlan(components, markers, splitCovers(latest, components) && closedAfter(repo, number, latest.at));
+  } catch (e) {
+    return { number, action: 'unreadable', reason: firstLine(e) };
+  }
+  const { merged, total } = classifyComponents(components);
+  if (plan.action === 'close' && !dryRun) {
+    try {
+      if (plan.comment) gh(['issue', 'comment', String(number), '-R', repo, '--body-file', '-'], splitClosingComment(components));
+      gh(['issue', 'close', String(number), '-R', repo]);
+    } catch (e) {
+      return { number, action: 'failed', reason: firstLine(e) };
+    }
+  }
+  return { number, action: plan.action, merged, total };
+}
+
+/** Checks every open split issue (held or not) and closes the finished ones. Returns the summary lines. */
+function closeFinishedSplitIssues(repo, open, trusted, dryRun) {
+  const results = open.filter((i) => i.labels.includes(SPLIT_LABEL)).map((i) => closeSplitIssue(repo, i.number, trusted, dryRun));
+  return splitLines(results);
+}
+
+// node supervisor.mjs --close-split <split issue> [--component <n> --pr <p>]: the closing of a factory run that merged
+// a component. Exits 0 whatever the result; the result line goes to stderr.
+function closeSplitMode(argv) {
+  const opt = (name) => {
+    const i = argv.indexOf(name);
+    return i >= 0 && /^\d+$/.test(argv[i + 1] ?? '') ? Number(argv[i + 1]) : null;
+  };
+  const number = opt('--close-split');
+  try {
+    if (number == null) throw new Error('--close-split needs an issue number');
+    const repo = process.env.GITHUB_REPOSITORY || ghJson(['repo', 'view', '--json', 'nameWithOwner']).nameWithOwner;
+    const trusted = (process.env.FACTORY_TRUSTED_ACTORS || repo.split('/')[0]).split(',');
+    const component = opt('--component');
+    const run = component == null ? null : { component, pr: opt('--pr') };
+    const result = closeSplitIssue(repo, number, trusted, argv.includes('--dry-run'), run);
+    console.error(splitLines([result])[0] ?? `#${number} split issue: ${result.action === 'skip' ? 'reopened, left open' : 'not finished'}`);
+  } catch (e) {
+    console.error(`split issue not checked, ${firstLine(e)}`);
+  }
+}
+
 function maxActive() {
   const n = Number(process.env.FACTORY_MAX_ACTIVE || DEFAULTS.maxActive);
   return Number.isInteger(n) && n >= 0 ? n : DEFAULTS.maxActive;
@@ -1382,6 +1504,7 @@ function oneWayPulls(repo, all, trusted) {
 }
 
 function main() {
+  if (process.argv.includes('--close-split')) return closeSplitMode(process.argv.slice(2));
   const dryRun = process.argv.includes('--dry-run');
   const repo = process.env.GITHUB_REPOSITORY || ghJson(['repo', 'view', '--json', 'nameWithOwner']).nameWithOwner;
   const trusted = (process.env.FACTORY_TRUSTED_ACTORS || repo.split('/')[0]).split(',');
@@ -1579,12 +1702,15 @@ function main() {
   // Closing finished requests needs no free place, probe or agent: it runs on every pass.
   let requestLines;
   try { requestLines = closeFinishedRequests(repo, open, trusted, dryRun); } catch (e) { requestLines = [`requests: not checked, ${firstLine(e)}`]; }
+  let splitIssueLines;
+  try { splitIssueLines = closeFinishedSplitIssues(repo, open, trusted, dryRun); } catch (e) { splitIssueLines = [`split issues: not checked, ${firstLine(e)}`]; }
 
   const lines = [`supervisor ${now}${dryRun ? ' (dry run)' : ''}, ${probeLine}`,
     ...decisions.map((d) => `#${d.issue}\t${d.action}\t${d.busy ? 'busy' : 'free'}\t${d.reason ?? ''}\t${d.why}`),
     ...updateRetryLines(decisions, retries, installed), queueLine, ...aiLines, ...focusLines, ...awaitedLines,
     ...launches.map((l) => (l.failed ? `#${l.issue}\tlaunch failed\tlaunch of #${l.issue} failed: ${l.failed}` : `#${l.issue}\tlaunch\t${l.why}`)),
-    ...left.map((l) => `#${l.number}\tnot launched\t${l.why}`), ...notes.map((l) => `#${l.number}\tnote\t${l.why}`), ...requestLines];
+    ...left.map((l) => `#${l.number}\tnot launched\t${l.why}`), ...notes.map((l) => `#${l.number}\tnote\t${l.why}`), ...requestLines,
+    ...splitIssueLines];
   console.log(lines.join('\n'));
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\`\`\`\n${lines.join('\n')}\n\`\`\`\n`);
 }
