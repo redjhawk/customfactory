@@ -1,0 +1,18 @@
+[
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 844,
+    "category": "simplify",
+    "body": "The same rule (an unreadable dependency state lets the path go on) is now written twice: here, as a `deps.some(... 'UNKNOWN')` test in ownerWaits, and in `ownerBlockers`, which throws on an UNKNOWN state so that `read()` returns null and the line above already returns GOES_ON. The supervisor never passes UNKNOWN entries to ownerWaits, so one of the two is dead there. Keep one: either let ownerBlockers return the list and keep this check, or keep the throw and drop this line (the pure function's tests then need the throwing reader).",
+    "axis": "standards",
+    "id": "R2-01"
+  },
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 1213,
+    "category": "readability",
+    "body": "`nativeBlockers` is now a try/catch around `readNativeBlockers`, and `allBlockers` has its own try/catch around the same call. Check that `nativeBlockers` still has a caller; if it has none, delete it, and if it has one, the pair `nativeBlockers`/`readNativeBlockers` plus `blockers`/`ownerBlockers` is a lot of near-duplicate names for one read. Consider a single reader returning `{list, nativeFailed}` and let each caller derive its view.",
+    "axis": "standards",
+    "id": "R2-02"
+  }
+]
