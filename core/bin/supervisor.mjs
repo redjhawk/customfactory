@@ -744,9 +744,9 @@ export function awaitedIssues({ waiting, open, inFactory, subIssues, blockers, o
       if (seen.has(n) || !open.has(n)) return;
       seen.add(n);
       if (inFactory.has(n) && waiting.has(n)) { visit(waiting.get(n)); return; }
+      if (inFactory.has(n)) reachedInFactory.add(n);
       let subs;
       try { subs = subIssues(n); } catch (e) { onError(n, e); return; }
-      if (inFactory.has(n)) reachedInFactory.add(n);
       if (subs.length) { for (const s of subs.filter(isOpen)) visit(s.number); return; }
       if (inFactory.has(n)) return;
       if (!awaited.has(n)) awaited.set(n, []);
