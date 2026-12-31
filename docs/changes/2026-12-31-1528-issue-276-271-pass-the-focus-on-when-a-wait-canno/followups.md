@@ -25,3 +25,15 @@ Non-blocking review findings. Issues were opened only for those with a named con
 **Problem:** the `{ goesOn, held, cycles }` results are built inline in four places in `ownerWaits` (`core/bin/supervisor.mjs:804-842`), and one `GOES_ON` instance is shared across uses.
 
 **Suggested work:** add small constructors such as `goesOn()` and `stops({ held, cycles })`, and freeze `GOES_ON` or build a new one each time.
+
+## R2-01 Problem:** the rule that an unreadable dependency state lets the path go on is written twi
+
+**Problem:** the rule that an unreadable dependency state lets the path go on is written twice: `ownerBlockers` throws on an `UNKNOWN` state (`core/bin/supervisor.mjs:1274-1275`), and `ownerWaits` also checks `deps.some(... 'UNKNOWN')` (`core/bin/supervisor.mjs:844`).
+
+**Suggested work:** keep one of them. Either drop the `UNKNOWN` check in `ownerWaits` and leave the throw in `ownerBlockers`, or have `ownerBlockers` return the list (still throwing when the native read fails) and keep the check.
+
+## R2-02 Problem:** `nativeBlockers` and `readNativeBlockers` (`core/bin/supervisor.mjs:1212-1224`)
+
+**Problem:** `nativeBlockers` and `readNativeBlockers` (`core/bin/supervisor.mjs:1212-1224`), plus `blockers`, `ownerBlockers` and `allBlockers` in `awaitedReaders` (`core/bin/supervisor.mjs:1260-1277`), are near-duplicate names for one read of the dependencies.
+
+**Suggested work:** use a single reader that returns `{ list, nativeFailed }` and let `blockersOf`, `blockers` and `ownerBlockers` each work out their own view from it.

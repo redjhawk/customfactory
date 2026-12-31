@@ -1,0 +1,16 @@
+[
+  {
+    "id": "R2-01",
+    "blocking": false,
+    "followup": "note",
+    "reason": "Confirmed: ownerBlockers (supervisor.mjs:1271-1277) throws on an UNKNOWN state, so read() returns null and line 844 already returns GOES_ON; the UNKNOWN test on line 844 never fires from the supervisor, and no test passes UNKNOWN to ownerWaits. Both paths give the same result (rule 6), so the duplication is harmless.",
+    "todo": "**Problem:** the rule that an unreadable dependency state lets the path go on is written twice: `ownerBlockers` throws on an `UNKNOWN` state (`core/bin/supervisor.mjs:1274-1275`), and `ownerWaits` also checks `deps.some(... 'UNKNOWN')` (`core/bin/supervisor.mjs:844`).\n\n**Suggested work:** keep one of them. Either drop the `UNKNOWN` check in `ownerWaits` and leave the throw in `ownerBlockers`, or have `ownerBlockers` return the list (still throwing when the native read fails) and keep the check."
+  },
+  {
+    "id": "R2-02",
+    "blocking": false,
+    "followup": "note",
+    "reason": "`nativeBlockers` still has a caller, `blockersOf` (supervisor.mjs:1235), so it is not dead code. The remaining point is naming and structure only: four similar reader names for one read.",
+    "todo": "**Problem:** `nativeBlockers` and `readNativeBlockers` (`core/bin/supervisor.mjs:1212-1224`), plus `blockers`, `ownerBlockers` and `allBlockers` in `awaitedReaders` (`core/bin/supervisor.mjs:1260-1277`), are near-duplicate names for one read of the dependencies.\n\n**Suggested work:** use a single reader that returns `{ list, nativeFailed }` and let `blockersOf`, `blockers` and `ownerBlockers` each work out their own view from it."
+  }
+]
