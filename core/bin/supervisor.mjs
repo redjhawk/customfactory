@@ -42,6 +42,8 @@
 // awaited issue; neither the request in focus nor a higher priority holds it back, but factory-hold, an excluding
 // label, its request's priority, an open dependency or an untrusted author do (its line names the issues waiting); the
 // awaited issues go by their request's priority then the lowest number, and do not put their request in focus.
+// Every pass lists the issues not launched with their reason, by issue number; when no place is free or the usage
+// limit is awaited, the ready issues say `no free place` or `waiting for the usage limit`, and no agent ranks them.
 // Before it relaunches anything, a probe agent checks that the runner can run agents with Bash. When it
 // cannot, one factory-infra issue says so and nothing is relaunched; the issue is closed once the probe
 // passes. The supervisor itself never edits code: it comments, dispatches, labels, and opens or closes the infra issue.
@@ -1393,7 +1395,7 @@ function main() {
   const fresh = recentlyLaunched(listed.candidates, byIssue, now);
   let busy = decisions.filter((d) => d.busy).length + fresh.skipped.length;
 
-  // New issues only when there is a free place and no issue waits for the usage limit.
+  // New issues are launched only when there is a free place and no issue waits for the usage limit.
   const max = maxActive();
   const limited = decisions.some((d) => d.limitUntil > Date.parse(now));
   let free = limited ? 0 : Math.max(0, max - busy);
@@ -1486,8 +1488,10 @@ function main() {
   let awaitedReady = new Set();
   const awaitedLines = [];
   const requestOrder = new Map();
-  if (free > 0) {
-    aiLines = aiRequestLines(open);
+  // The queue is planned in every pass, so that the issues not launched are listed also when nothing can be launched.
+  const launchable = free > 0;
+  {
+    if (launchable) aiLines = aiRequestLines(open);
     const requestOf = lookupRequests();
     // The awaited issues go ahead of the request in focus; an issue in the factory they lead to counts for no request.
     const openByNumber = new Map(open.map((i) => [i.number, i]));
@@ -1503,20 +1507,25 @@ function main() {
     const plan = planQueue({ candidates: fresh.candidates, requestOf, requestLabels: requestOf.labels, inFactory,
       blockers: blockersOf(repo, open), byRequest: (process.env.FACTORY_QUEUE_BY_REQUEST ?? '').trim() !== 'off', waits,
       awaited });
-    focusLines = waitLines(plan.waitingRequests, plan.focus);
-    candidates = plan.candidates;
-    ranks = plan.ranks;
-    kinds = plan.kinds;
     notes = plan.notes;
-    awaitedReady = plan.awaited;
-    // Issue numbers are unique, so the places of every request's sub-issues fit in one map.
-    const requests = new Set(candidates.map((i) => requestOf(i.number)).filter((r) => r != null));
-    for (const r of requests) for (const [n, place] of subIssueOrder(repo, r)) requestOrder.set(n, place);
+    // With no free place (or the usage limit awaited) the ready issues are not launched: each gets a line instead.
+    const ready = launchable ? []
+      : plan.candidates.map((i) => ({ number: i.number, why: limited ? 'waiting for the usage limit' : 'no free place' }));
+    if (launchable) {
+      focusLines = waitLines(plan.waitingRequests, plan.focus);
+      candidates = plan.candidates;
+      ranks = plan.ranks;
+      kinds = plan.kinds;
+      awaitedReady = plan.awaited;
+      // Issue numbers are unique, so the places of every request's sub-issues fit in one map.
+      const requests = new Set(candidates.map((i) => requestOf(i.number)).filter((r) => r != null));
+      for (const r of requests) for (const [n, place] of subIssueOrder(repo, r)) requestOrder.set(n, place);
+    }
     // An awaited issue that launchCandidates leaves out without a line gets one.
     const listedNumbers = new Set([...listed.candidates, ...listed.skipped].map((i) => i.number));
     const silent = [...awaited.keys()].filter((n) => !listedNumbers.has(n))
       .map((n) => ({ number: n, why: awaitedReason(openByNumber.get(n), trusted) })).filter((l) => l.why);
-    left = [...left, ...plan.left, ...silent].sort(byNumber)
+    left = [...left, ...plan.left, ...ready, ...silent].sort(byNumber)
       .map((l) => (awaited.has(l.number) ? { ...l, why: l.why + waitersSuffix(awaited.get(l.number)) } : l));
   }
   let queueLine = `queue: ${busy} of ${max} in development` +
