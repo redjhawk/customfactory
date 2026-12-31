@@ -78,7 +78,7 @@ test("calculateTotal sums line items", () => {
 });
 ```
 
-<!-- The examples below are the factory's own, not from mattpocock/skills. -->
+<!-- The two examples below are the factory's own, not from mattpocock/skills. -->
 
 **Dependent tests**: A test relies on data another test left behind, so it fails run alone or in another order.
 
@@ -112,25 +112,5 @@ test("the 2.0.0 entry lists the fix", () => {
 test("the 2.0.0 entry lists the fix", () => {
   const section = readChangelog().split(/^## /m).find((s) => s.startsWith("2.0.0"));
   expect(section).toContain("Fixed");
-});
-```
-
-**Prose tests**: A test pins the wording of a document written for people, so the next rewording breaks it, though no behaviour changed. The reviewers check prose; tests check text that a program reads or prints.
-
-```typescript
-// BAD: Searches a specification for a sentence
-test("the spec explains the refund window", () => {
-  expect(readFile("docs/spec.md")).toContain("Refunds are accepted for 30 days.");
-});
-
-// GOOD: Checks the message the command prints
-test("refund after the window is refused with its reason", () => {
-  const result = run("shop refund --order 42 --days 31");
-  expect(result.stderr).toBe("refund refused: the 30-day window has passed\n");
-});
-
-// GOOD: Checks a field a script parses
-test("the release reads the step of a fragment", () => {
-  expect(parseFragment("Step: minor\n\n### Changes\n- x\n").step).toBe("minor");
 });
 ```

@@ -139,24 +139,13 @@ contract_files() {
   [ -z "$FACTORY_API_CONTRACT" ] || changed_files "$FACTORY_API_CONTRACT"
 }
 
-# review_checked_cases: the test cases of testcases.md that review checks, one id per line. A case is the section from
-# a heading holding its TC id to the next heading; it is marked by a line that is exactly `Checked by: review`.
-review_checked_cases() {
-  awk '/^#{1,6} / { id = ""; if (match($0, /TC-[0-9][0-9][0-9]/)) id = substr($0, RSTART, RLENGTH); next }
-    id != "" && /^[[:space:]]*(-[[:space:]]+)?Checked by: review[[:space:]]*$/ { print id; id = "" }' \
-    "$CHANGE_DIR/testcases.md"
-}
-
-# TDD red: every test case not checked by review is automated and the suite fails before the implementation exists.
+# TDD red: every test case is automated and the suite fails before the implementation exists.
 gate_red() {
   if [ -f "$CHANGE_DIR/no-tests.md" ]; then echo "no-tests.md present: red phase skipped"; return 0; fi
   local files id missing=0
   files=$(test_files)
   [ -n "$files" ] || { echo "no test file changed"; return 1; }
-  local reviewed
-  reviewed=$(review_checked_cases 2>/dev/null || true)
   for id in $(grep -oE 'TC-[0-9]{3}' "$CHANGE_DIR/testcases.md" | sort -u); do
-    ! grep -qxF "$id" <<<"$reviewed" || continue
     # shellcheck disable=SC2086
     grep -q "$id" $files || { echo "test case $id is not referenced by any changed test"; missing=1; }
   done

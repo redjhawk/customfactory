@@ -48,6 +48,7 @@ entry_rules() {
 }
 new_rules() { rules "$1" | grep -vxF -f <(printf '%s\n' "$BASE_RULES"); }
 count_is() { local n; n=$(grep -c . <<<"$2"); [ "$n" = "$1" ] || { echo "expected $1, found $n:"; printf '%s\n' "$2"; return 1; }; }
+count_at_least() { local n; n=$(grep -c . <<<"$2"); [ "$n" -ge "$1" ] || { echo "expected at least $1, found $n:"; printf '%s\n' "$2"; return 1; }; }
 has_both_rules() { count_is 1 "$(independent_rules "$1")" && count_is 1 "$(entry_rules "$1")"; }
 has_base_rules() {
   local r all; all=$(rules "$1")
@@ -60,7 +61,9 @@ t "TC-001 exactly one bolded rule says each test prepares its own data, apart fr
 t "TC-002 exactly one bolded rule says a test finds its changelog or history entry by what identifies it, never the latest, first or topmost" \
   count_is 1 "$(entry_rules "$SKILL")"
 forbidden='factory |\.factory|tests/run\.sh|tests stage|stage agent|AGENTS\.md|core/|supervisor|CHANGELOG\.md|node --test|npm |pytest|go test|cargo '
-t "TC-003 the skill has two new rules" count_is 2 "$(new_rules "$SKILL")"
+# Later changes may add rules of their own (#272): the two of #130 are counted, not every rule beyond the base ones.
+t "TC-003 the skill has the two new rules beside the base rules, and later changes may add more" \
+  count_at_least 2 "$(new_rules "$SKILL")"
 t "TC-003 the new rules name no factory file, stage, command or tool" \
   bash -c '! grep -iE -- "$1" <<<"$2"' _ "$forbidden" "$(new_rules "$SKILL")"
 t "TC-004 every rule the skill had before is still there, unchanged" has_base_rules "$SKILL"
