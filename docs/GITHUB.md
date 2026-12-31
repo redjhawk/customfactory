@@ -37,7 +37,7 @@ All optional (Settings → Secrets and variables → Actions → Variables):
 |---|---|---|
 | `FACTORY_BASE_BRANCH` | `main` | the branch the workflows check out and the factory merges into (keep it equal to `.factory/config.sh`) |
 | `FACTORY_RUNNER` | `ubuntu-latest` | the runner label of the factory's jobs |
-| `FACTORY_MAX_ACTIVE` | `1` | issues in development at a time; `0` stops new launches, keeps relaunches |
+| `FACTORY_MAX_ACTIVE` | `1` | issues in development at a time; issues that wait for another issue do not count; `0` stops new launches, keeps relaunches |
 | `FACTORY_SUPERVISOR` | on | `off` stops the supervisor entirely |
 | `FACTORY_SUPERVISOR_LOOP` | on | `off` keeps the supervisor on events and on GitHub's schedule, without the job that waits 13 minutes to dispatch the next run (see costs below) |
 | `FACTORY_QUEUE_LABEL` | none | a label an issue must carry to be launched, e.g. `ready-for-agent` |
