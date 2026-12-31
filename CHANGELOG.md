@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.10.0 — 2026-12-31
+
+### Changes
+
+- The changelog guard of the offline tests no longer reports a Node test that reads its own fixture `CHANGELOG.md` from a temporary directory: a directory from `mkdtempSync` or `mkdtemp` wrapped in another call (`realpathSync(mkdtempSync(...))`), assigned on a separate line from its declaration, or a path under `os.tmpdir()`. A read of the repository's changelog is still refused.
+- The changelog guard's tests now cover an `mkdtempSync` import, or an unused temporary directory, before a read of the repository's `CHANGELOG.md`: neither exempts the read, so a later widening of the temporary-directory detection cannot bring back that false negative unnoticed.
+- An issue that waits for another issue, or for a base bug, no longer takes a place in development, so it cannot stop the queue. It resumes when that issue closes and a place is free, before new work; with `FACTORY_MAX_ACTIVE=0` it still resumes.
+- The supervisor launches first the issue that stopped issues wait for, following chains and the sub-issues of a split issue, also when it belongs to a request that is not in focus.
+
 ## 1.9.0 — 2026-12-30
 
 ### Changes
