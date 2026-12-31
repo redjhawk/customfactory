@@ -1,0 +1,29 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": false,
+    "reason": "The review-standards prompt states the absence case explicitly (\"or that a phrase is absent from it\"), and TC-013 is a `Checked by: review` case; the scenario proves the main example of the issue (a test that searches functional.md for a sentence). Covering the corner case in the eval would strengthen it, but nothing is unmet or wrong.",
+    "followup": "note",
+    "todo": "**Problem:** `evals/scenarios/review-standards-wording-test/scenario.sh:18` plants only a presence check (`assert.match`), so the eval does not show the standards reviewer reporting a test that a phrase is absent (TC-013 corner case, FR-PROSETEST-009).\n\n**Suggested work:** add a second planted test, e.g. `assert.doesNotMatch(spec, /in dollars/)`, and make `check` require a `test` finding asking to remove it too."
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "The comment at tests/gates.test.sh:475-478 is a deliberate bootstrap for the red gate of the installed factory, which predates `Checked by: review` and wants every TC id in a changed test; it changes no test behaviour. It is dead text after this change but harmless.",
+    "followup": "note",
+    "todo": "**Problem:** `tests/gates.test.sh:475-478` enumerates TC-007..TC-016 only to satisfy a red gate installed before #272.\n\n**Suggested work:** once the installed factory has the new red gate, shorten the comment to say that the review-checked cases are listed in testcases.md, without enumerating IDs."
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "In core/bin/gates.sh:157, a failing awk yields an empty exemption list, so every case must then be referenced: the gate fails closed (stricter), never open, and testcases.md missing already affects the grep on the next line. The suppression only makes the failure message less clear.",
+    "followup": "note",
+    "todo": "**Problem:** `core/bin/gates.sh:157` runs `review_checked_cases 2>/dev/null || true`, hiding an awk failure behind misleading 'not referenced' lines.\n\n**Suggested work:** drop `2>/dev/null || true`, or report a missing testcases.md explicitly before the loop."
+  },
+  {
+    "id": "R1-04",
+    "blocking": false,
+    "reason": "The change was needed because #272 adds a third non-base rule, so `count_is 2` would fail. The rules of #130 are still proven exactly: TC-001 and TC-002 each assert exactly one matching rule, and TC-004 keeps the base rules; the second TC-003 check still covers every new rule.",
+    "followup": "none"
+  }
+]

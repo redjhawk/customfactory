@@ -702,6 +702,35 @@ blocks=$(awk '/^```/ {inb = !inb; if (!inb) {if (b ~ /❓/) n++; b = ""}; next} 
 [ "$blocks" = 1 ] || p+="$SKILL has $blocks message blocks with a ❓, not exactly one"$'\n'
 expect "#192 TC-004 the skill has one closing-confirmation paragraph (❓ Shared understanding with its ➡️, no ➡️ without ❓) and one message block" "$p"
 
+echo "evaluation scenarios of the rule that no test pins the wording of prose (#272)"
+# The four scenarios of the technical specification, each with the prompt it covers; only their declarations are read.
+p=""
+n_tests=0 n_standards=0
+for entry in tests-docs-only-no-tests:prompt:tests tests-behaviour-not-guide:prompt:tests \
+  review-standards-wording-test:prompt:review-standards review-standards-machine-read-text:prompt:review-standards; do
+  s=${entry%%:*} cover=${entry#*:} f=evals/scenarios/${entry%%:*}/scenario.sh
+  [ -f "$f" ] || { p+="$f does not exist"$'\n'; continue; }
+  sed -n 's/^COVERS="\(.*\)"/\1/p' "$f" | tr ' ' '\n' | grep -qx "$cover" || p+="$s does not cover $cover"$'\n'
+  for fn in setup act check; do grep -q "^$fn() {" "$f" || p+="$f has no $fn()"$'\n'; done
+  case $cover in prompt:tests) n_tests=$((n_tests + 1)) ;; *) n_standards=$((n_standards + 1)) ;; esac
+done
+[ "$n_tests" -ge 2 ] || p+="$n_tests of the new scenarios cover prompt:tests, not at least 2"$'\n'
+[ "$n_standards" -ge 2 ] || p+="$n_standards of the new scenarios cover prompt:review-standards, not at least 2"$'\n'
+expect "#272 TC-005 two new scenarios cover prompt:tests and two prompt:review-standards, each with setup, act and check" "$p"
+
+# The fragment until the daily release removes it; its format only, never its wording. With no fragment, the check
+# fails only on the change's own branch (it adds the change folder of #272), so it keeps passing after the release.
+p=""
+F272=changelog.d/272.md
+if [ -f "$F272" ]; then
+  msg=$(bash tools/release.sh check "$F272" 2>&1) || p+="tools/release.sh check refuses $F272: $msg"$'\n'
+  [ "$(head -n 1 "$F272")" = 'Step: minor' ] || p+="$F272 does not start with 'Step: minor'"$'\n'
+elif base=$(git merge-base origin/main HEAD 2>/dev/null) &&
+  [ -n "$(git diff --name-only "$base" HEAD -- 'docs/changes/*-issue-272-*' 2>/dev/null)" ]; then
+  p+="the branch of #272 adds no $F272"$'\n'
+fi
+expect "#272 TC-006 the change's fragment changelog.d/272.md is a Step: minor fragment that tools/release.sh check accepts" "$p"
+
 # tests/run.sh runs every test file by its glob, so a change that adds one never edits the locked runner, and
 # changes developed in parallel do not conflict over its list.
 echo "the offline test runner"
