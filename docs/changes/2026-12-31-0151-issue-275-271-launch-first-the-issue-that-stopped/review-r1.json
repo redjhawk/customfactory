@@ -1,0 +1,50 @@
+[
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 744,
+    "category": "bug",
+    "body": "FR-AWAITED-001 says an issue is awaited when it is reached \"from a split issue to its open sub-issues\". Issue #275 describes the case: \"#151 was split by component: it closes only when its open sub-issue #242, never launched, is merged\". The walk does not handle that case. When the factory splits an issue by component (`stage_split` in core/bin/factory.sh:398, `set_stage_label split`), the issue gets the `factory:split` label. `isStageLabel` counts `factory:split` as a stage label because it is neither `factory:small` nor `factory:tickets`, so `main` puts #151 in the walk's `inFactory` set. In `awaitedIssues`, `if (inFactory.has(n))` then runs first: #151 is not in `waiting`, so it goes into `reachedInFactory` and the walk stops before `subIssues(151)` is read. #242 is never awaited, and the request in focus keeps holding it back. This is the exact situation the issue was opened for. There is a second effect: #151 is dropped from the focus `inFactory` of its request. Suggested fix: before the in-factory check, treat an issue with sub-issues as a split issue whether or not it carries a stage label (for example, read `subIssues(n)` for an in-factory issue that is not in `waiting`, or check the `factory:split` label), and expand its open sub-issues. Do not add a split issue to `reachedInFactory`.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "tests/supervisor-awaited-issue.test.sh",
+    "line": 215,
+    "category": "test",
+    "body": "TC-001..TC-004, TC-039 and TC-041 claim to cover FR-AWAITED-001 (\"from a split issue to its open sub-issues\"). Their fixture F1 labels the split issue #151 `factory:tickets`, which is not a stage label. A real split by component carries `factory:split` (core/bin/factory.sh:398), and that is the case in the issue's example. With #151 labelled `factory:split`, the implementation stops the walk at #151 and launches #230 instead of #242. The suite still passes, so it does not prove the requirement for split issues as the factory makes them. Suggested fix: add a case, or change F1, so that #151 carries `factory:split` and expect #242 to be launched.",
+    "axis": "spec",
+    "id": "R1-02"
+  },
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 622,
+    "category": "readability",
+    "body": "launchQueue comparator mixes a ternary on `group(a) === 1` inside an `||` chain, with magic group numbers 0/1/2 and a second copy of the tail of the key list. Split into named comparators (e.g. `byAwaited`, `byRest`) or define `const AWAITED = 1` and compute the key tuple once; this makes the two orderings easier to read and avoids duplicating `prio(a) - prio(b)` and `a.number - b.number`.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 728,
+    "category": "simplify",
+    "body": "awaitedIssues is a long function with a nested closure holding two try/catch blocks and mutation of three outer collections. Consider extracting the sub-issue and dependency reads into a small `safe(read, n)` helper to remove the repeated try/catch/onError pattern.",
+    "axis": "standards",
+    "id": "R1-04"
+  },
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 1497,
+    "category": "readability",
+    "body": "main() grows by another block (walk, inFactory filter, silent lines, suffix mapping) inside the `free > 0` branch. The 'silent' awaited lines and the waitersSuffix mapping could be one tested helper (e.g. `awaitedLeft(...)`) next to awaitedReason, as main() has no unit coverage; also `planQueue` receives `awaited` and returns a filtered `awaited` Set while main keeps both `awaited` and `awaitedReady`, which are easy to confuse. Rename (e.g. `awaitedWaiters` for the Map, `awaitedReady` for the Set).",
+    "axis": "standards",
+    "id": "R1-05"
+  },
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 39,
+    "category": "nit",
+    "body": "The new header paragraph is one 6-line sentence with chained clauses; split it into short sentences, as the surrounding header comment does, so it is readable.",
+    "axis": "standards",
+    "id": "R1-06"
+  }
+]

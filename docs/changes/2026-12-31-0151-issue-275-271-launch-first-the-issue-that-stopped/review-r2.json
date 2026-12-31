@@ -1,0 +1,10 @@
+[
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 749,
+    "category": "bug",
+    "body": "Requirement (WORKFLOW.md, Awaited issues): \"An issue in the factory that stopped issues wait for, a split issue included, does not count for its own request when the supervisor chooses the focus.\" The R1-01 fix now reads subIssues(n) for every issue in the factory that waits for nothing, before adding it to reachedInFactory (line 748, then 749). If that read throws, visit returns early, so a running issue that stopped issues wait for is left out of reachedInFactory and counts for its request's focus again; it also prints a new `awaited: #N not followed` line for an issue that round 1 ended the walk on without any read. Before this change such an issue was always in reachedInFactory. Suggested fix: add n to reachedInFactory when inFactory.has(n), before the try/catch around subIssues(n), so a failed read only stops the walk going past it. Not blocking: it only happens when a sub-issues read fails.",
+    "axis": "spec",
+    "id": "R2-01"
+  }
+]
