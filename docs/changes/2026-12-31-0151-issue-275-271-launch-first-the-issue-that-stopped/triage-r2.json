@@ -1,0 +1,10 @@
+[
+  {
+    "id": "R2-01",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Confirmed in core/bin/supervisor.mjs:747-749: the walk calls subIssues(n) before `if (inFactory.has(n)) reachedInFactory.add(n)`, so when the read throws for an issue in the factory that stopped issues wait for, visit returns early and that issue is left out of reachedInFactory. It then counts for its own request's focus, which breaks the WORKFLOW.md rule this change adds (an issue in the factory that stopped issues wait for, a split issue included, does not count for its own request). Because this regression comes from the round 1 fix and needs only a one-line move, it blocks.",
+    "followup": "none",
+    "todo": "In `awaitedIssues` (core/bin/supervisor.mjs:747-749), add `n` to `reachedInFactory` when `inFactory.has(n)` before the try/catch around `subIssues(n)`, so a failed read only ends the walk past it."
+  }
+]
