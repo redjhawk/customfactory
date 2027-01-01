@@ -10,7 +10,7 @@ functional_files() { changed_files "$SPEC_DIR/*/functional.md"; }
 # Two forms, both valid everywhere: issue-numbered FR-<SUBJECT>-<issue>-NN (new ones) and sequential FR-<SUBJECT>-NNN
 # (earlier ones), likewise for UC- and TS-. An identifier is always read as a whole token (ID_TOKEN), so
 # FR-X-235-01 is never cut at -235 and is not part of FR-X-235-010; only its end (ID_TAIL) says it is an identifier.
-ID_TOKEN='(FR|UC|TS)-[A-Z][A-Z0-9-]*[A-Z0-9]'
+ID_TOKEN='(FR|UC|TS)-[A-Z0-9][A-Z0-9-]*[A-Z0-9]'
 ID_TAIL='-([0-9]+-[0-9]{2,}|[0-9]{3})$'
 
 # id_tokens < text: each identifier of the text, whole, one per line.
@@ -24,7 +24,7 @@ DEFINITION_MARKUP='^[[:space:]]*(\|[[:space:]]*|[-*][[:space:]]+(\*\*)?|#+[[:spa
 # definition_line <prefixes> <line>: when the line defines an ID with one of the prefixes ("FR" or "FR|TS"), sets
 # DEF_ID to it and DEF_REST to the rest of the line; returns 1 otherwise.
 definition_line() {
-  local re="$DEFINITION_MARKUP(($1)-[A-Z][A-Z0-9-]*[A-Z0-9])"
+  local re="$DEFINITION_MARKUP(($1)-[A-Z0-9][A-Z0-9-]*[A-Z0-9])"
   [[ $2 =~ $re ]] || return 1
   DEF_ID=${BASH_REMATCH[3]} DEF_REST=${2:${#BASH_REMATCH[0]}}
   [[ $DEF_ID =~ $ID_TAIL ]]
