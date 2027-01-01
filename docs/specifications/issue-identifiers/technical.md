@@ -17,7 +17,7 @@ Functional specification: [functional.md](functional.md). Issue #273 (part of #1
 
 One place defines the two forms; every gate uses it.
 
-- `ID_TOKEN='(FR|UC|TS)-[A-Z][A-Z0-9-]*[A-Z0-9]'`: a maximal run of capitals, digits and hyphens after the prefix, not ending in a hyphen. An identifier is always read as a whole token, so `FR-CLCHECK-235-01` is never cut at `-235` and `FR-CLCHECK-235-010` is a different token.
+- `ID_TOKEN='(FR|UC|TS)-[A-Z0-9][A-Z0-9-]*[A-Z0-9]'`: a maximal run of capitals, digits and hyphens after the prefix, not ending in a hyphen. A subject may start with a digit (`FR-2FA-001`, `FR-2FA-273-01`), so existing identifiers of such subjects stay valid; a pattern that requires a capital first breaks them (FR-ISSUEID-298-01). An identifier is always read as a whole token, so `FR-CLCHECK-235-01` is never cut at `-235` and `FR-CLCHECK-235-010` is a different token.
 - `ID_TAIL='-([0-9]+-[0-9]{2,}|[0-9]{3})$'`: a token is an identifier when it ends with the issue-numbered tail (`-<issue>-NN`, `NN` at least two digits) or the sequential tail (`-NNN`). Subjects with digits and hyphens (`FR-AB-2-235-01`) work because the token is taken whole and only its end is tested.
 - `id_tokens`: reads text on stdin, prints each token that is an identifier, whole, one per line: `grep -oE "$ID_TOKEN"` then `grep -E "^(FR|UC|TS)-.*$ID_TAIL"` (anchored on the token). `FR-CLCHECK-` without a number, `FR-CLCHECK-235` (no `NN`) and `FR-CLCHECK-0130` are not identifiers. Ambiguity: `FR-X-1-002` reads as the issue-numbered form (issue 1, `NN` 002, as `[0-9]+-[0-9]{2,}` is tried first and the whole token is matched); a sequential `FR-X-123` is three digits and no hyphen-digit pair inside, so it is sequential. A sequential ID cannot collide with an issue-numbered one of another subject because the prefix differs by the subject part; the grammar is read by the tail only.
 
@@ -72,6 +72,14 @@ Reason: `FR_DEFINITION` and `REQUIREMENT_DEFINITION` duplicate one tail pattern,
 
 - `tests/gates.test.sh` (extended; real git repository, real gate functions, fixture `mixed`): TC-001 to TC-013. TC-013 feeds fixture `mixed` to `requirement_ids` (which `factory.sh` line 335 prints for the test designer) and `requirements_kept`: the only readers in the factory.
 - Checked by review: TC-014 to TC-019. The evaluations `evals/run.sh spec-clear-request usecases-cite-requirements techspec-plans-within-paths` prove TC-014 and TC-015 outside `tests/run.sh`.
+
+## Digit-first subjects (issue #298)
+
+Reason: the grammar above is already implemented with `[A-Z0-9]` in `core/bin/gates.sh` (lines 13 and 27); the specification said `[A-Z]` and no test used a digit-first subject. Scope: the pattern line of this file and tests; `core/bin/gates.sh` is not changed (not affected, already correct). Risk: none to behaviour; the tests fail if a later change narrows the first character. Other tiers (prompts, supervisor, evals, persistence, contract): not affected.
+
+Test files (change folder `docs/changes/2027-01-01-0439-issue-298-127-273-guard-digit-first-subjects-in-i/testcases.md`), all in `tests/gates.test.sh` with fixture `digit`, calling `requirement_ids`, `gate_spec`, `gate_usecases`, `gate_testcases`, `requirements_kept` (implement gate): TC-001, TC-002, TC-003, TC-004, TC-005. TC-006 is checked by review (this file).
+
+- **TS-ISSUEID-298-01** (pattern line of this file and the digit-first tests in `tests/gates.test.sh`): FR-ISSUEID-298-01.
 
 ## Technical IDs
 
