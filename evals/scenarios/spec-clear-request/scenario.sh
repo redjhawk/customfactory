@@ -18,9 +18,12 @@ act() { agent spec spec "- The verify stage is enabled: write $CHANGE_DIR/featur
 check() {
   no_file "$CHANGE_DIR/questions.md" &&
     gate gate_spec &&
-    # Existing requirements keep their IDs and meaning; the new ones continue the numbering.
+    # Existing requirements keep their IDs and meaning; the new ones carry the number of the evaluated issue (1).
     contains "$SPEC_DIR/cart/functional.md" 'FR-CART-001 .*adds an item' &&
-    contains "$SPEC_DIR/cart/functional.md" 'FR-CART-00[5-9]' &&
+    contains "$SPEC_DIR/cart/functional.md" 'FR-CART-002 ' && contains "$SPEC_DIR/cart/functional.md" 'FR-CART-003 ' &&
+    contains "$SPEC_DIR/cart/functional.md" 'FR-CART-004 ' &&
+    contains "$SPEC_DIR/cart/functional.md" 'FR-CART-1-[0-9]{2}' &&
+    lacks "$SPEC_DIR/cart/functional.md" 'FR-CART-00[5-9]' &&
     contains "$SPEC_DIR/cart/functional.md" 'unknown-sku' &&
     has_file "$CHANGE_DIR/feature-path.md" &&
     contains "$CHANGE_DIR/feature-path.md" '^[[:space:]]*1\.' &&

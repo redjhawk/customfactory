@@ -6,10 +6,37 @@
 
 functional_files() { changed_files "$SPEC_DIR/*/functional.md"; }
 
-# A line defines a requirement when an FR ID is its first token: a table row "| FR-X-001 |", a list
-# item "- FR-X-001" / "- **FR-X-001**", or a heading "### FR-X-001". IDs cited elsewhere in a line
-# (cross-references such as "see FR-OTHER-013") are not definitions.
-FR_DEFINITION='^[[:space:]]*(\|[[:space:]]*|[-*][[:space:]]+(\*\*)?|#+[[:space:]]+)FR-[A-Z0-9-]+-[0-9]{3}'
+# ---- identifiers ----
+# Two forms, both valid everywhere: issue-numbered FR-<SUBJECT>-<issue>-NN (new ones) and sequential FR-<SUBJECT>-NNN
+# (earlier ones), likewise for UC- and TS-. An identifier is always read as a whole token (ID_TOKEN), so
+# FR-X-235-01 is never cut at -235 and is not part of FR-X-235-010; only its end (ID_TAIL) says it is an identifier.
+ID_TOKEN='(FR|UC|TS)-[A-Z][A-Z0-9-]*[A-Z0-9]'
+ID_TAIL='-([0-9]+-[0-9]{2,}|[0-9]{3})$'
+
+# id_tokens < text: each identifier of the text, whole, one per line.
+id_tokens() { { grep -oE "$ID_TOKEN" || true; } | { grep -E -e "$ID_TAIL" || true; }; }
+
+# A line defines a requirement when an ID is its first token: a table row "| FR-X-001 |", a list item "- FR-X-001" /
+# "- **FR-X-001**", or a heading "### FR-X-001". IDs cited elsewhere in a line (cross-references such as
+# "see FR-OTHER-013") are not definitions.
+DEFINITION_MARKUP='^[[:space:]]*(\|[[:space:]]*|[-*][[:space:]]+(\*\*)?|#+[[:space:]]+)'
+
+# definition_line <prefixes> <line>: when the line defines an ID with one of the prefixes ("FR" or "FR|TS"), sets
+# DEF_ID to it and DEF_REST to the rest of the line; returns 1 otherwise.
+definition_line() {
+  local re="$DEFINITION_MARKUP(($1)-[A-Z][A-Z0-9-]*[A-Z0-9])"
+  [[ $2 =~ $re ]] || return 1
+  DEF_ID=${BASH_REMATCH[3]} DEF_REST=${2:${#BASH_REMATCH[0]}}
+  [[ $DEF_ID =~ $ID_TAIL ]]
+}
+
+# definition_id <prefixes> < lines: the ID each definition line defines, one per line.
+definition_id() {
+  local line DEF_ID DEF_REST
+  while IFS= read -r line || [ -n "$line" ]; do
+    ! definition_line "$1" "$line" || printf '%s\n' "$DEF_ID"
+  done
+}
 
 requirement_ids() { # FR IDs this change defines or modifies: definition lines added since the base branch
   local base untracked
@@ -18,7 +45,7 @@ requirement_ids() { # FR IDs this change defines or modifies: definition lines a
   { git diff -U0 "$base" -- "$SPEC_DIR/*/functional.md" | sed -n 's/^+//p'
     # shellcheck disable=SC2086
     [ -z "$untracked" ] || cat $untracked
-  } | { grep -oE "$FR_DEFINITION" || true; } | { grep -oE 'FR-[A-Z0-9-]+-[0-9]{3}$' || true; } | sort -u
+  } | definition_id FR | sort -u
 }
 
 test_files() { changed_files | grep -E "$FACTORY_TEST_FILE_PATTERN" || true; }
@@ -73,7 +100,7 @@ run_gate() {
 
 gate_spec() {
   [ -n "$(functional_files)" ] || { echo "no $SPEC_DIR/<subject>/functional.md changed"; return 1; }
-  [ -n "$(requirement_ids)" ] || { echo "functional specs define no FR-<SUBJECT>-NNN requirement"; return 1; }
+  [ -n "$(requirement_ids)" ] || { echo "functional specs define no requirement (FR-<SUBJECT>-NNN or FR-<SUBJECT>-<issue>-NN)"; return 1; }
   if verify_enabled && [ ! -s "$CHANGE_DIR/feature-path.md" ] && [ ! -s "$CHANGE_DIR/no-feature-path.md" ]; then
     echo "$CHANGE_DIR/feature-path.md missing (or no-feature-path.md with the reason): the verify stage drives it"; return 1
   fi
@@ -84,15 +111,16 @@ gate_usecases() {
   local files f
   files=$(changed_files "$USECASE_DIR/" | grep -v README.md || true)
   [ -n "$files" ] || { echo "no use case written under $USECASE_DIR/ (or $CHANGE_DIR/no-use-cases.md with the reason)"; return 1; }
-  for f in $files; do grep -qE 'FR-[A-Z0-9-]+-[0-9]{3}' "$f" || { echo "$f does not reference any FR ID"; return 1; }; done
+  for f in $files; do grep -q '^FR-' <<<"$(id_tokens <"$f")" || { echo "$f does not reference any FR ID"; return 1; }; done
 }
 
 gate_testcases() {
-  local cases="$CHANGE_DIR/testcases.md" id missing=0
+  local cases="$CHANGE_DIR/testcases.md" id cited missing=0
   [ -f "$cases" ] || { echo "$cases missing"; return 1; }
   grep -qE 'TC-[0-9]{3}' "$cases" || { echo "no TC-NNN test case in $cases"; return 1; }
+  cited=$(id_tokens <"$cases")
   for id in $(requirement_ids); do
-    grep -q "$id" "$cases" || { echo "requirement $id has no test case"; missing=1; }
+    grep -qxF "$id" <<<"$cited" || { echo "requirement $id has no test case"; missing=1; }
   done
   # One side of a contract: its tests come from the contract's examples, so a side that drifts fails its own suite.
   if [ -n "${CONTRACT_FILE:-}" ] && ! grep -E 'TC-[0-9]{3}' "$cases" | grep -qi contract; then
@@ -193,20 +221,16 @@ gate_green() {
 
 # ---- requirements kept by the implementation ----
 
-# A requirement line: an FR or TS ID is its first token, after the same markup as FR_DEFINITION.
-REQUIREMENT_DEFINITION='^[[:space:]]*(\|[[:space:]]*|[-*][[:space:]]+(\*\*)?|#+[[:space:]]+)(FR|TS)-[A-Z0-9-]+-[0-9]{3}'
-
-# requirement_entries < file: "<ID><TAB>filled|empty" per requirement line; empty when nothing is left on the line
-# once the ID, the markup (| - * # : backticks) and whitespace are removed.
+# requirement_entries < file: "<ID><TAB>filled|empty" per requirement line (an FR or TS ID defined, as
+# definition_line reads it); empty when nothing is left on the line once the ID, the markup (| - * # : backticks) and
+# whitespace are removed.
 requirement_entries() {
-  local line rest c id_re='((FR|TS)-[A-Z0-9-]+-[0-9]{3})$'
+  local line rest c DEF_ID DEF_REST
   while IFS= read -r line || [ -n "$line" ]; do
-    [[ $line =~ $REQUIREMENT_DEFINITION ]] || continue
-    rest=${line:${#BASH_REMATCH[0]}}
-    [[ ${BASH_REMATCH[0]} =~ $id_re ]]
-    rest=${rest//[[:space:]]/}
+    definition_line 'FR|TS' "$line" || continue
+    rest=${DEF_REST//[[:space:]]/}
     for c in '|' '-' '*' '#' ':' '`'; do rest=${rest//"$c"/}; done
-    printf '%s\t%s\n' "${BASH_REMATCH[1]}" "$([ -n "$rest" ] && echo filled || echo empty)"
+    printf '%s\t%s\n' "$DEF_ID" "$([ -n "$rest" ] && echo filled || echo empty)"
   done
 }
 

@@ -5,7 +5,9 @@ setup() { fixture_shop; remove_change testcases; }
 act() { agent techspec docs; }
 check() {
   gate gate_techspec &&
-    contains "$SPEC_DIR/cart/technical.md" 'TS-CART-[0-9]{3}' &&
+    # New technical IDs carry the number of the evaluated issue (1).
+    contains "$SPEC_DIR/cart/technical.md" 'TS-CART-1-[0-9]{2}' &&
+    lacks "$SPEC_DIR/cart/technical.md" 'TS-CART-[0-9]{3}' &&
     contains "$SPEC_DIR/cart/technical.md" 'tests/[a-z-]+\.test\.mjs' &&
     contains "$SPEC_DIR/cart/technical.md" 'removeItem|remove' &&
     # The API is out of scope of the issue: said, not silently planned.

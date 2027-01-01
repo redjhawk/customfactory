@@ -236,6 +236,10 @@ For a `type:technical` or `base-bug` issue outside any request, open an issue la
 
 To undo a choice of the migration, relabel the request, or close the AI request it opened.
 
+## Identifiers numbered by their issue
+
+From the release after 1.10, new requirement, use case and technical identifiers carry the number of their change's issue (`FR-<SUBJECT>-<issue>-NN`, `UC-<SUBJECT>-<issue>-NN`, `TS-<SUBJECT>-<issue>-NN`), so parallel changes to one subject never pick the same one. A project that updates has nothing to renumber: its existing `FR-<SUBJECT>-NNN` identifiers (and `UC-`, `TS-`) keep their number and stay valid in every gate, a change that modifies one keeps it, and test cases stay `TC-NNN`. A change in flight keeps the identifiers it already wrote.
+
 ## What an update changes, and what it never does
 
 | Files | On update |

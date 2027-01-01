@@ -2,7 +2,7 @@
 
 Write the use cases for the requirements of this change (the subjects named in the issue and in the `functional.md` files the specification stage wrote).
 
-- One file per use case under `<docs>/use-cases/<subject>/UC-<SUBJECT>-NNN-<slug>.md`, following the existing ones. Each has: actor, preconditions, main flow (numbered steps), alternative and error flows, postconditions, and the `FR-` IDs it covers.
+- One file per use case under `<docs>/use-cases/<subject>/UC-<SUBJECT>-<issue>-NN-<slug>.md` for a new one (the issue number of the run context, `NN` from `01` in this change and subject), following the existing ones; an existing use case, in either form, keeps its ID and file name. Each has: actor, preconditions, main flow (numbered steps), alternative and error flows, postconditions, and the `FR-` IDs it covers.
 - Link new use cases from `<docs>/use-cases/README.md` (create it when it does not exist).
 - Every requirement with user-visible behaviour belongs to at least one use case.
 - Prerequisites. When this change builds on another issue whose change is not on the base branch yet (the issue says it is blocked by it, or what it needs only that issue builds), do not ask the owner and do not specify around it: write `<change folder>/blocked.md` with `Category: issue` on its first line and the issue (`#N`) and what is missing below, and stop. The factory waits for that issue to be closed and resumes this stage on the merged base branch.
