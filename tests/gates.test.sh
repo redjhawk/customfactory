@@ -684,5 +684,105 @@ check "#273 TC-013 requirements_kept names FR-AB-2-235-01 and FR-CLCHECK-235-01 
 requirement FR-CLCHECK-235-01 was deleted from docs/specifications/clcheck/functional.md"
 # TC-014 to TC-019 of #273 carry `Checked by: review`: the reviewers and the evaluations check them.
 
+echo "subjects that start with a digit (#298)"
+# Fixture digit: a copy of fixture mixed whose main also holds the subject <S> (2FA; TFA for the comparison of TC-005)
+# with FR-<S>-001 ... FR-<S>-003. Each case copies it to the change branch of issue 235 and adds FR-<S>-273-01.
+for s in 2FA TFA; do
+  cp -a "$MT" "$WORK/dg-template-$s"
+  (
+    cd "$WORK/dg-template-$s"
+    mkdir -p "docs/specifications/${s,,}"
+    { printf '# Two-factor sign-in\n\n'; for n in 001 002 003; do fr "FR-$s-$n" "Requirement $n."; done; } >"docs/specifications/${s,,}/functional.md"
+    G add -A; G commit -q -m "the subject $s"; G update-ref refs/remotes/origin/main main
+  )
+done
+dg_fun() { printf 'docs/specifications/%s/functional.md' "${1,,}"; } # dg_fun <S>: the functional specification of <S>
+# dg_case <S> <name>: a copy of fixture digit for subject <S> on ai-dev/issue-235, with its change folder. Prints it.
+dg_case() {
+  local d=$WORK/dg-$1-$2
+  cp -a "$WORK/dg-template-$1" "$d"
+  (cd "$d" && G switch -q -c ai-dev/issue-235 && mkdir -p "$(id_dir 235)")
+  echo "$d"
+}
+DF=$(dg_fun 2FA)
+
+d=$(dg_case 2FA tc001); fr FR-2FA-273-01 "Send a code." >>"$d/$DF"
+eq "#298 TC-001 the spec gate passes on a change adding FR-2FA-273-01, printing nothing" "$(id_run "$d" gate_spec)" "rc=0"
+eq "#298 TC-001 and reads FR-2FA-273-01, whole, as the requirement the change defines" "$(id_ids "$d")" "FR-2FA-273-01 "
+d=$(dg_case 2FA tc001-edit); set_line "$d/$DF" FR-2FA-001 "$(fr FR-2FA-001 "Requirement 001, reworded.")"
+eq "#298 TC-001 the spec gate passes on a change editing the text of FR-2FA-001 only" "$(id_run "$d" gate_spec)" "rc=0"
+eq "#298 TC-001 and reads FR-2FA-001 as the requirement the change modifies" "$(id_ids "$d")" "FR-2FA-001 "
+d=$(dg_case 2FA tc001-prose); printf -- '- Related: see FR-2FA-273-01.\n' >>"$d/$DF"
+check "#298 TC-001 an added line citing FR-2FA-273-01 in prose defines nothing: the spec gate fails, saying so" \
+  fails_saying "$(id_run "$d" gate_spec)" "functional specs define no requirement"
+
+DUC=docs/use-cases/2fa/UC-2FA-273-01-send-a-code.md
+n=0
+for cites in "Covers FR-2FA-273-01." "Covers FR-2FA-001." "Covers FR-2FA-001 and FR-2FA-273-01."; do
+  n=$((n + 1)); d=$(dg_case 2FA "tc002-$n"); mkdir -p "$d/docs/use-cases/2fa"
+  printf '# UC-2FA-273-01 Send a code\n\n%s\n' "$cites" >"$d/$DUC"
+  eq "#298 TC-002 the use case gate passes on a use case saying '$cites'" "$(id_run "$d" gate_usecases)" "rc=0"
+done
+d=$(dg_case 2FA tc002-uc); mkdir -p "$d/docs/use-cases/2fa"
+printf '# Send a code\n\nFollows UC-2FA-273-01.\n' >"$d/$DUC"
+eq "#298 TC-002 a use case citing only UC-2FA-273-01 cites no FR ID and fails the use case gate" "$(id_run "$d" gate_usecases)" \
+  "$DUC does not reference any FR ID"$'\nrc=1'
+
+d=$(dg_case 2FA tc003); set_line "$d/$DF" FR-2FA-001 "$(fr FR-2FA-001 "Requirement 001, reworded.")"
+fr FR-2FA-273-01 "Send a code." >>"$d/$DF"
+cases_of "$d" "Covers: FR-2FA-001, FR-2FA-273-01."
+eq "#298 TC-003 the test case gate passes when the cases cite FR-2FA-001 and FR-2FA-273-01" "$(id_run "$d" gate_testcases)" "rc=0"
+cases_of "$d" "Covers: FR-2FA-001."
+eq "#298 TC-003 with the cases citing FR-2FA-001 only, the test case gate names FR-2FA-273-01 alone" \
+  "$(id_run "$d" gate_testcases)" $'requirement FR-2FA-273-01 has no test case\nrc=1'
+cases_of "$d" "Covers: FR-2FA-001, FR-2FA-273-010."
+eq "#298 TC-003 a case citing FR-2FA-273-010 does not cover FR-2FA-273-01" \
+  "$(id_run "$d" gate_testcases)" $'requirement FR-2FA-273-01 has no test case\nrc=1'
+
+# dg_green <S> <name>: a change of #235 adding FR-<S>-273-01 next to FR-<S>-001, at the start of the implement stage.
+dg_green() {
+  local d
+  d=$(dg_case "$1" "$2")
+  fr "FR-$1-273-01" "Send a code." >>"$d/$(dg_fun "$1")"
+  red_commit "$d"
+  echo "$d"
+}
+for id in FR-2FA-001 FR-2FA-273-01; do
+  d=$(dg_green 2FA "tc004-del-$id"); in_case "$d" drop_line "$DF" "$id"
+  check "#298 TC-004 deleting $id fails the implement gate, naming only it" \
+    fails_naming_only "$(id_run "$d" gate_green)" "requirement $id was deleted from $DF"
+  d=$(dg_green 2FA "tc004-empty-$id"); in_case "$d" set_line "$DF" "$id" "- **$id**:"
+  check "#298 TC-004 emptying $id fails the implement gate, naming only it" \
+    fails_naming_only "$(id_run "$d" gate_green)" "requirement $id was emptied in $DF"
+done
+d=$(dg_green 2FA tc004-intact)
+check "#298 TC-004 with FR-2FA-001 and FR-2FA-273-01 intact, the implement gate passes" passes_clean "$(id_run "$d" gate_green)"
+d=$(dg_green 2FA tc004-other); in_case "$d" set_line "$DF" FR-2FA-002 "$(fr FR-2FA-002 "Requirement 002, reworded.")"
+check "#298 TC-004 with only FR-2FA-002 reworded, the implement gate passes" passes_clean "$(id_run "$d" gate_green)"
+
+# dg_chain <S>: a change of #235 to subject <S> rewording FR-<S>-001 and adding FR-<S>-273-01, with a use case, a
+# technical specification and test cases, through the spec, use case, test case and implement gates in order; the test
+# case gate runs first with a case missing, the implement gate last with FR-<S>-273-01 deleted and FR-<S>-001 emptied.
+# Prints each gate's output.
+dg_chain() {
+  local s=$1 d f
+  d=$(dg_case "$s" tc005); f=$(dg_fun "$s")
+  set_line "$d/$f" "FR-$s-001" "$(fr "FR-$s-001" "Requirement 001, reworded.")"
+  fr "FR-$s-273-01" "Send a code." >>"$d/$f"
+  mkdir -p "$d/docs/use-cases/${s,,}"
+  printf '# UC-%s-273-01 Send a code\n\nCovers FR-%s-273-01.\n' "$s" "$s" >"$d/docs/use-cases/${s,,}/UC-$s-273-01-send-a-code.md"
+  printf -- '# Technical specification\n\n- **TS-%s-273-01**: Send it (FR-%s-001, FR-%s-273-01).\n' "$s" "$s" "$s" >"$d/docs/specifications/${s,,}/technical.md"
+  id_run "$d" gate_spec; id_run "$d" gate_usecases
+  cases_of "$d" "Covers: FR-$s-001."; id_run "$d" gate_testcases
+  cases_of "$d" "Covers: FR-$s-001, FR-$s-273-01."; id_run "$d" gate_testcases
+  id_run "$d" gate_techspec
+  red_commit "$d"; id_run "$d" gate_green
+  in_case "$d" drop_line "$f" "FR-$s-273-01"; in_case "$d" set_line "$f" "FR-$s-001" "- **FR-$s-001**:"
+  id_run "$d" gate_green
+}
+eq "#298 TC-005 a digit-first subject gives the same exit codes and messages as a capital-first one through the gates" \
+  "$(dg_chain 2FA)" "$(dg_chain TFA | sed 's/TFA/2FA/g; s/tfa/2fa/g')"
+# TC-006 is checked by review: the technical specification of issue-identifiers documents the subject grammar of gates.sh.
+
 printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
 [ "$FAILS" -eq 0 ]
