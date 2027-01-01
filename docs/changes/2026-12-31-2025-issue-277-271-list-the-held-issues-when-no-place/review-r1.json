@@ -1,0 +1,26 @@
+[
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 1491,
+    "category": "readability",
+    "body": "The `if (free > 0) {` was replaced by a bare `{ ... }` block with `if (launchable)` inside. The block now has no purpose and adds a level of indentation. Remove the braces and de-indent the body, which also shrinks the diff.",
+    "axis": "standards",
+    "id": "R1-01"
+  },
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 1491,
+    "category": "nit",
+    "body": "`const launchable = free > 0;` is a new name for an expression that is used twice in the same few lines, and the surrounding code uses `free` directly. Either use `free > 0` or group the launchable-only assignments under one `if`. As written, the two `if (launchable)` checks split one concern in two places.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 1511,
+    "category": "simplify",
+    "body": "`const ready = launchable ? [] : plan.candidates.map(...)` followed by `if (launchable) {...}` tests the same condition twice. Use one `if (launchable) {...} else {...}` with the ready lines built in the else branch.",
+    "axis": "standards",
+    "id": "R1-03"
+  }
+]
