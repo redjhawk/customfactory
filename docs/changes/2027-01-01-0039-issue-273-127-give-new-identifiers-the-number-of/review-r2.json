@@ -1,0 +1,10 @@
+[
+  {
+    "file": "docs/specifications/issue-identifiers/technical.md",
+    "line": 20,
+    "category": "spec",
+    "body": "Round 1's blocking finding R1-01 (FR-ISSUEID-009 / issue rule 2: existing identifiers stay valid everywhere) is fixed in core/bin/gates.sh:13 and :27. Both patterns now start with `[A-Z0-9]`, so a subject that starts with a digit, like `FR-2FA-001`, is read again. The technical specification was not updated to match: it still documents `ID_TOKEN='(FR|UC|TS)-[A-Z][A-Z0-9-]*[A-Z0-9]'`, the pattern that caused the regression. A later change that follows the spec would bring the bug back. No test in tests/gates.test.sh uses a digit-first subject either (grep `(FR|UC|TS)-[0-9]` finds nothing), so nothing guards against that. Suggested fix: change line 20 to `(FR|UC|TS)-[A-Z0-9][A-Z0-9-]*[A-Z0-9]` and say that a subject may start with a digit, as sequential IDs always could. Add a digit-first case (for example `FR-2FA-001`) to the gate tests the next time tests may change.",
+    "axis": "spec",
+    "id": "R2-01"
+  }
+]

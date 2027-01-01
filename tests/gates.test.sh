@@ -477,5 +477,212 @@ check "#272 TC-004 a test file added after the TDD red commit of a documentation
 # installed before #272, which wants every ID in a changed test: TC-007 TC-008 TC-009 TC-010 TC-011 TC-012 TC-013
 # TC-014 TC-015 TC-016.
 
+echo "identifiers numbered by their issue (#273)"
+# Fixture mixed: a copy of the template whose main holds the subject CLCHECK with FR-CLCHECK-001 ... FR-CLCHECK-012. Each
+# case copies it to a change branch of issue 235 (or another issue) and adds its own lines.
+CF=docs/specifications/clcheck/functional.md CT=docs/specifications/clcheck/technical.md
+fr() { printf -- '- **%s**: %s\n' "$1" "$2"; } # fr <ID> <text>: a requirement line
+MT=$WORK/id-template
+cp -a "$RT" "$MT"
+(
+  cd "$MT"
+  mkdir -p docs/specifications/clcheck
+  { printf '# Changelog check\n\n'; for n in $(seq -f '%03g' 1 12); do fr "FR-CLCHECK-$n" "Requirement $n."; done; } >"$CF"
+  G add -A; G commit -q -m "the subject CLCHECK"; G update-ref refs/remotes/origin/main main
+)
+id_dir() { printf 'docs/changes/2027-01-01-0000-issue-%s-clcheck' "$1"; } # id_dir <issue>: the change folder
+# id_case <name> [issue]: a copy of fixture mixed on ai-dev/issue-<issue> (235 by default), with its change folder. Prints it.
+id_case() {
+  local d=$WORK/id-$1
+  cp -a "$MT" "$d"
+  (cd "$d" && G switch -q -c "ai-dev/issue-${2:-235}" && mkdir -p "$(id_dir "${2:-235}")")
+  echo "$d"
+}
+# red_commit <folder>: commits the change's specifications, then no-tests.md as the TDD red commit of #235: the state when
+# the implement stage starts.
+red_commit() {
+  (cd "$1" && G add -A && G commit -q -m "docs(spec): functional specification for #235" &&
+    echo "Specifications only in this fixture." >"$(id_dir 235)/no-tests.md" &&
+    G add -A && G commit -q -m "test: failing tests for #235 (TDD red)")
+}
+# id_run <folder> <gate or gate function> [issue]: runs it there as factory.sh does (run_gate, a fresh shell under
+# set -euo pipefail), with that issue (235 by default) and its change folder; prints its output, then rc=<status>.
+id_run() {
+  (cd "$1" && env -u FACTORY_HOME bash -c 'set -euo pipefail
+    FACTORY_BIN=$PWD/.factory/core/bin; source "$FACTORY_BIN/lib.sh"; load_config; source "$FACTORY_BIN/gates.sh"
+    ISSUE=$1 CHANGE_DIR=$2; rc=0; run_gate "$3" 2>&1 || rc=$?; echo "rc=$rc"' _ "${3:-235}" "$(id_dir "${3:-235}")" "$2")
+}
+# id_ids <folder>: the requirements the change defines or modifies (requirement_ids), sorted, on one line.
+id_ids() { id_run "$1" requirement_ids | { grep -v '^rc=' || true; } | LC_ALL=C sort | tr '\n' ' '; }
+# cases_of <folder> <line>: the change's testcases.md, one case TC-001 holding that line.
+cases_of() { printf '# Test cases\n\n### TC-001 A case\n%s\n' "$2" >"$1/$(id_dir 235)/testcases.md"; }
+fails_saying() { failed "$1" && grep -qF -- "$2" <<<"$1"; } # fails_saying <output> <text>
+
+d=$(id_case tc001)
+{ fr FR-CLCHECK-235-01 "List the fragments."; fr FR-CLCHECK-235-02 "Name the missing one."; } >>"$d/$CF"
+eq "#273 TC-001 the spec gate passes on issue-numbered requirements only, printing nothing" "$(id_run "$d" gate_spec)" "rc=0"
+eq "#273 TC-001 and reads each of them whole as a requirement the change defines" "$(id_ids "$d")" "FR-CLCHECK-235-01 FR-CLCHECK-235-02 "
+n=0
+for form in '| FR-CLCHECK-235-01 | List the fragments. |' '### FR-CLCHECK-235-01: List the fragments.'; do
+  n=$((n + 1)); d=$(id_case "tc001-$n"); printf '%s\n' "$form" >>"$d/$CF"
+  eq "#273 TC-001 the line '$form' defines FR-CLCHECK-235-01, whole, and the spec gate passes" \
+    "$(id_ids "$d")$(id_run "$d" gate_spec)" "FR-CLCHECK-235-01 rc=0"
+done
+
+d=$(id_case tc002)
+{ fr FR-CLCHECK-013 "A sequential one."; fr FR-CLCHECK-235-01 "An issue-numbered one."; } >>"$d/$CF"
+eq "#273 TC-002 the spec gate passes on a change adding a sequential and an issue-numbered requirement" "$(id_run "$d" gate_spec)" "rc=0"
+d=$(id_case tc002-prose); printf -- '- Related: see FR-CLCHECK-235-01.\n' >>"$d/$CF"
+check "#273 TC-002 an added line citing FR-CLCHECK-235-01 in prose defines nothing: the spec gate fails, saying so" \
+  fails_saying "$(id_run "$d" gate_spec)" "functional specs define no requirement"
+d=$(id_case tc002-none); printf 'A note with no requirement.\n' >>"$d/$CF"
+check "#273 TC-002 a change adding no requirement fails the spec gate, saying so" \
+  fails_saying "$(id_run "$d" gate_spec)" "functional specs define no requirement"
+
+d=$(id_case tc003); set_line "$d/$CF" FR-CLCHECK-008 "$(fr FR-CLCHECK-008 "Requirement 008, reworded.")"
+eq "#273 TC-003 editing the text of FR-CLCHECK-008 modifies that requirement only" "$(id_ids "$d")" "FR-CLCHECK-008 "
+eq "#273 TC-003 and the spec gate passes" "$(id_run "$d" gate_spec)" "rc=0"
+cases_of "$d" "Covers: FR-CLCHECK-008."
+eq "#273 TC-003 the test case gate passes with a case citing FR-CLCHECK-008" "$(id_run "$d" gate_testcases)" "rc=0"
+cases_of "$d" "Covers: FR-CLCHECK-007."
+eq "#273 TC-003 and names FR-CLCHECK-008 when no case cites it" "$(id_run "$d" gate_testcases)" \
+  $'requirement FR-CLCHECK-008 has no test case\nrc=1'
+
+UCF=docs/use-cases/clcheck/UC-CLCHECK-235-01-list-the-fragments.md
+n=0
+for cites in "Covers FR-CLCHECK-235-01." "Covers FR-CLCHECK-008." "Covers FR-CLCHECK-008 and FR-CLCHECK-235-01."; do
+  n=$((n + 1)); d=$(id_case "tc004-$n"); mkdir -p "$d/docs/use-cases/clcheck"
+  printf '# UC-CLCHECK-235-01 List the fragments\n\n%s\n' "$cites" >"$d/$UCF"
+  eq "#273 TC-004 the use case gate passes on a use case saying '$cites'" "$(id_run "$d" gate_usecases)" "rc=0"
+done
+for cites in "Covers FR-CLCHECK- requirements." "Follows UC-CLCHECK-235-01."; do
+  n=$((n + 1)); d=$(id_case "tc004-$n"); mkdir -p "$d/docs/use-cases/clcheck"
+  printf '# List the fragments\n\n%s\n' "$cites" >"$d/$UCF"
+  eq "#273 TC-004 a use case saying only '$cites' cites no FR ID and fails the use case gate" "$(id_run "$d" gate_usecases)" \
+    "$UCF does not reference any FR ID"$'\nrc=1'
+done
+
+d=$(id_case tc005)
+{ fr FR-CLCHECK-235-01 "List the fragments."; fr FR-CLCHECK-235-02 "Name the missing one."; } >>"$d/$CF"
+cases_of "$d" "Covers: FR-CLCHECK-235-01."
+eq "#273 TC-005 a case citing FR-CLCHECK-235-01 does not cover FR-CLCHECK-235-02: the test case gate names only that one" \
+  "$(id_run "$d" gate_testcases)" $'requirement FR-CLCHECK-235-02 has no test case\nrc=1'
+cases_of "$d" "Covers: FR-CLCHECK-235-01, FR-CLCHECK-235-02."
+eq "#273 TC-005 and passes when the cases cite both" "$(id_run "$d" gate_testcases)" "rc=0"
+
+d=$(id_case tc006); fr FR-CLCHECK-235-01 "List the fragments." >>"$d/$CF"
+cases_of "$d" "Covers: FR-CLCHECK-235-010."
+eq "#273 TC-006 a case citing FR-CLCHECK-235-010 does not cover FR-CLCHECK-235-01" "$(id_run "$d" gate_testcases)" \
+  $'requirement FR-CLCHECK-235-01 has no test case\nrc=1'
+for cited in "Covers: FR-CLCHECK-235-01, and more." "Covers the listing (FR-CLCHECK-235-01)."; do
+  cases_of "$d" "$cited"
+  eq "#273 TC-006 a case saying '$cited' covers FR-CLCHECK-235-01" "$(id_run "$d" gate_testcases)" "rc=0"
+done
+d=$(id_case tc006-seq); fr FR-CLCHECK-013 "A sequential one." >>"$d/$CF"
+for cited in FR-CLCHECK-0130 FR-CLCHECK-013-01; do
+  cases_of "$d" "Covers: $cited."
+  eq "#273 TC-006 a case citing only $cited does not cover FR-CLCHECK-013" "$(id_run "$d" gate_testcases)" \
+    $'requirement FR-CLCHECK-013 has no test case\nrc=1'
+done
+
+d=$(id_case tc007); fr FR-CLCHECK-235-01 "List the fragments." >>"$d/$CF"
+cases_of "$d" "Covers: FR-CLCHECK-216-01 and FR-CLCHECK-235."
+eq "#273 TC-007 cases citing FR-CLCHECK-216-01 and FR-CLCHECK-235 do not cover FR-CLCHECK-235-01" \
+  "$(id_run "$d" gate_testcases)" $'requirement FR-CLCHECK-235-01 has no test case\nrc=1'
+
+# green_case <name>: a change of #235 adding FR-CLCHECK-235-01 and -02 and a technical specification with TS-CLCHECK-235-01,
+# all filled, at the start of the implement stage. Prints its folder.
+green_case() {
+  local d
+  d=$(id_case "$1")
+  { fr FR-CLCHECK-235-01 "List the fragments."; fr FR-CLCHECK-235-02 "Name the missing one."; } >>"$d/$CF"
+  printf -- '# Changelog check: technical specification\n\n- TS-CLCHECK-235-01: Read identifiers whole.\n' >"$d/$CT"
+  red_commit "$d"
+  echo "$d"
+}
+d=$(green_case tc008); in_case "$d" drop_line "$CF" FR-CLCHECK-235-02
+check "#273 TC-008 deleting FR-CLCHECK-235-02 fails the implement gate, naming it and not FR-CLCHECK-235-01" \
+  fails_naming_only "$(id_run "$d" gate_green)" "requirement FR-CLCHECK-235-02 was deleted from docs/specifications/clcheck/functional.md"
+
+d=$(green_case tc009); in_case "$d" set_line "$CF" FR-CLCHECK-235-02 '- **FR-CLCHECK-235-02**:'
+check "#273 TC-009 emptying FR-CLCHECK-235-02 fails the implement gate, naming it" \
+  fails_naming_only "$(id_run "$d" gate_green)" "requirement FR-CLCHECK-235-02 was emptied in docs/specifications/clcheck/functional.md"
+n=0
+for v in '| TS-CLCHECK-235-01 | |' '### TS-CLCHECK-235-01'; do
+  n=$((n + 1)); d=$(green_case "tc009-$n"); in_case "$d" set_line "$CT" TS-CLCHECK-235-01 "$v"
+  check "#273 TC-009 TS-CLCHECK-235-01 rewritten to '$v' fails the implement gate as emptied" \
+    fails_naming_only "$(id_run "$d" gate_green)" "requirement TS-CLCHECK-235-01 was emptied in docs/specifications/clcheck/technical.md"
+done
+
+d=$(green_case tc010); in_case "$d" drop_line "$CF" FR-CLCHECK-235-02; fr FR-CLCHECK-235-02 "Name the missing one." >>"$d/$CT"
+check "#273 TC-010 FR-CLCHECK-235-02 moved to the technical specification passes the requirement check" \
+  passes_clean "$(id_run "$d" gate_green)"
+d=$(green_case tc010-reword); in_case "$d" set_line "$CF" FR-CLCHECK-235-02 "$(fr FR-CLCHECK-235-02 "Name each missing fragment.")"
+check "#273 TC-010 FR-CLCHECK-235-02 reworded with its text kept passes the requirement check" \
+  passes_clean "$(id_run "$d" gate_green)"
+d=$(green_case tc010-prefix); in_case "$d" set_line "$CF" FR-CLCHECK-235-01 "$(fr FR-CLCHECK-235-010 "List the fragments.")"
+check "#273 TC-010 FR-CLCHECK-235-010 left in place of FR-CLCHECK-235-01 does not keep it: the check names it deleted" \
+  fails_naming_only "$(id_run "$d" gate_green)" "requirement FR-CLCHECK-235-01 was deleted from docs/specifications/clcheck/functional.md"
+
+# full_change <name> <UC ID> <TS ID> <FR ID>...: a complete change of #235 adding those requirements to CLCHECK, a use case
+# and a technical specification citing them, and test cases citing each, at the TDD red commit. Prints, in order, each
+# gate with its status.
+full_change() {
+  local d uc=$2 ts=$3 g res=""
+  d=$(id_case "$1"); shift 3
+  mkdir -p "$d/docs/use-cases/clcheck"
+  for g in "$@"; do fr "$g" "Requirement $g." >>"$d/$CF"; done
+  printf '# %s Check the fragments\n\nCovers %s.\n' "$uc" "$*" >"$d/docs/use-cases/clcheck/$uc-check-the-fragments.md"
+  printf -- '# Technical specification\n\n- **%s**: Read them whole (%s).\n' "$ts" "$*" >"$d/$CT"
+  cases_of "$d" "Covers: $*."
+  red_commit "$d"
+  for g in gate_spec gate_usecases gate_testcases gate_techspec gate_green; do
+    res+="$g:$(id_run "$d" "$g" | sed -n 's/^rc=//p') "
+  done
+  echo "$res"
+}
+ALL_PASS="gate_spec:0 gate_usecases:0 gate_testcases:0 gate_techspec:0 gate_green:0 "
+eq "#273 TC-011 a change mixing both forms passes every gate in order" \
+  "$(full_change tc011 UC-CLCHECK-235-01 TS-CLCHECK-235-01 FR-CLCHECK-013 FR-CLCHECK-235-01 FR-CLCHECK-235-02)" "$ALL_PASS"
+eq "#273 TC-011 exactly as the same change with sequential identifiers only" \
+  "$(full_change tc011-seq UC-CLCHECK-005 TS-CLCHECK-001 FR-CLCHECK-013 FR-CLCHECK-014 FR-CLCHECK-015)" "$ALL_PASS"
+
+# parallel <name> <first> <second>: issues <first> and <second> each add FR-CLCHECK-<n>-01 and UC-CLCHECK-<n>-01 on a
+# branch from the same main; <first> merges into main, then <second> merges main, keeping both sides of the conflict at
+# the end of functional.md. Prints how many times each requirement ID is in functional.md, then the status of the spec
+# and test case gates of <second> on the merged tree.
+parallel() {
+  local d n
+  d=$(id_case "$1" "$2")
+  for n in "$2" "$3"; do
+    (cd "$d" && G switch -q main && G switch -q -C "ai-dev/issue-$n" && mkdir -p docs/use-cases/clcheck "$(id_dir "$n")" &&
+      fr "FR-CLCHECK-$n-01" "Change $n adds this." >>"$CF" &&
+      printf '# UC-CLCHECK-%s-01 Change %s\n\nCovers FR-CLCHECK-%s-01.\n' "$n" "$n" "$n" >"docs/use-cases/clcheck/UC-CLCHECK-$n-01-change-$n.md" &&
+      printf '# Test cases\n\n### TC-001 Change %s\nCovers: FR-CLCHECK-%s-01.\n' "$n" "$n" >"$(id_dir "$n")/testcases.md" &&
+      G add -A && G commit -q -m "change $n")
+  done
+  (cd "$d" && G switch -q main && G merge -q --no-ff -m "merge #$2" "ai-dev/issue-$2" && G update-ref refs/remotes/origin/main main &&
+    G switch -q "ai-dev/issue-$3" && { G merge -q --no-commit main >/dev/null 2>&1 || true; } &&
+    { git show "main:$CF"; fr "FR-CLCHECK-$3-01" "Change $3 adds this."; } >"$CF" && G add -A && G commit -q -m "merge main into #$3")
+  printf '%s %s ' "$(grep -c "FR-CLCHECK-$2-01" "$d/$CF")" "$(grep -c "FR-CLCHECK-$3-01" "$d/$CF")"
+  printf 'spec:%s testcases:%s' "$(id_run "$d" gate_spec "$3" | sed -n 's/^rc=//p')" "$(id_run "$d" gate_testcases "$3" | sed -n 's/^rc=//p')"
+}
+eq "#273 TC-012 #216 merged, then #235 merging main: each identifier defined once, and the gates of #235 pass" \
+  "$(parallel tc012 216 235)" "1 1 spec:0 testcases:0"
+eq "#273 TC-012 #235 merged, then #216 merging main: each identifier defined once, and the gates of #216 pass" \
+  "$(parallel tc012-rev 235 216)" "1 1 spec:0 testcases:0"
+
+d=$(id_case tc013); set_line "$d/$CF" FR-CLCHECK-008 "$(fr FR-CLCHECK-008 "Requirement 008, reworded.")"
+{ fr FR-CLCHECK-013 "A sequential one."; fr FR-CLCHECK-235-01 "List the fragments."; fr FR-CLCHECK-235-02 "Name the missing one."; } >>"$d/$CF"
+mkdir -p "$d/docs/specifications/ab-2"; fr FR-AB-2-235-01 "A subject with a digit." >"$d/docs/specifications/ab-2/functional.md"
+eq "#273 TC-013 requirement_ids gives each identifier whole, in either form, with a subject holding a digit" "$(id_ids "$d")" \
+  "FR-AB-2-235-01 FR-CLCHECK-008 FR-CLCHECK-013 FR-CLCHECK-235-01 FR-CLCHECK-235-02 "
+red_commit "$d"
+in_case "$d" drop_line docs/specifications/ab-2/functional.md FR-AB-2-235-01; in_case "$d" drop_line "$CF" FR-CLCHECK-235-01
+check "#273 TC-013 requirements_kept names FR-AB-2-235-01 and FR-CLCHECK-235-01 whole when both are deleted" \
+  fails_naming_only "$(id_run "$d" gate_green)" "requirement FR-AB-2-235-01 was deleted from docs/specifications/ab-2/functional.md
+requirement FR-CLCHECK-235-01 was deleted from docs/specifications/clcheck/functional.md"
+# TC-014 to TC-019 of #273 carry `Checked by: review`: the reviewers and the evaluations check them.
+
 printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
 [ "$FAILS" -eq 0 ]

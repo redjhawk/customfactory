@@ -1,0 +1,22 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Confirmed: the old patterns (`FR-[A-Z0-9-]+-[0-9]{3}`) accepted a subject starting with a digit, but the new `ID_TOKEN` (core/bin/gates.sh:13) and the `definition_line` regex (core/bin/gates.sh:27) require `[A-Z]` first. So an existing ID like `FR-2FA-001` is no longer read by requirement_ids, gate_usecases, gate_testcases or requirement_entries. That breaks issue rule 2 and FR-ISSUEID-009 (existing identifiers stay valid everywhere, and the gates pass as before).",
+    "followup": "none"
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "The comment at core/bin/gates.sh:10-12 already explains how a token is read whole and checked only by its tail. A subject ending in digits, like `FR-V2-001`, still matches correctly because the tail `-001` is sequential. Spelling out the ambiguous readings would help the next maintainer, but leaving it out causes no concrete failure.",
+    "followup": "note",
+    "todo": "**Problem:** the comment above `ID_TOKEN`/`ID_TAIL` (core/bin/gates.sh:10-14) does not say which readings of an ambiguous token are accepted. For example, `FR-X-2026-01` counts as issue-numbered, and a subject ending in digits is fine because only the tail is tested.\n\n**Suggested work:** add one line to the comment that names these cases, so nobody loosens `ID_TAIL` later."
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "`grep -q '^FR-' <<<\"$(id_tokens <\"$f\")\"` at core/bin/gates.sh:114 is correct. It also avoids the pipefail/SIGPIPE trap that the suggested pipe would bring in. This is purely a matter of style.",
+    "followup": "none"
+  }
+]

@@ -1,0 +1,26 @@
+[
+  {
+    "file": "core/bin/gates.sh",
+    "line": 13,
+    "category": "bug",
+    "body": "Issue rule 2: \"Existing identifiers (`FR-<SUBJECT>-NNN` and the like) keep their form and number and stay valid everywhere.\" FR-ISSUEID-009: \"A specification that mixes both forms passes every gate exactly as it would if all its identifiers were sequential.\" The old patterns accepted any subject made of `[A-Z0-9-]+` (`FR-[A-Z0-9-]+-[0-9]{3}`), but the new `ID_TOKEN='(FR|UC|TS)-[A-Z][A-Z0-9-]*[A-Z0-9]'` needs the subject to start with a letter, and `definition_line` builds its regex the same way. So a project whose existing subject starts with a digit (for example `FR-2FA-001` or `TS-3DS-004`) used to pass and now gets: `requirement_ids` returns nothing, so `gate_spec` fails with \"define no requirement\"; `gate_usecases` says the use case \"does not reference any FR ID\"; `gate_testcases` sees no citation; and `requirement_entries` stops tracking those lines, so the implement gate no longer notices when one is deleted. That breaks a project after the update with no action it could take, which is against the compatibility rule of docs/RELEASING.md (\"keep projects and their changes in flight working\") and against the `Step: minor` of the fragment. Suggested fix: keep the old subject alphabet, for example `ID_TOKEN='(FR|UC|TS)-[A-Z0-9][A-Z0-9-]*[A-Z0-9]'`, and use the same character class in `definition_line`. Add a case to TC-013 with a subject that starts with a digit (`FR-2FA-001` and `FR-2FA-235-01`), so the tests show the old subjects are still read.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "core/bin/gates.sh",
+    "line": 13,
+    "category": "readability",
+    "body": "ID_TAIL accepts `-<digits>-<2+ digits>` or `-NNN`, while ID_TOKEN is greedy: a subject ending in digits (e.g. FR-V2-001) or a token like FR-X-2026-01 is ambiguous with a sequential ID. Suggest a one-line comment stating which readings are accepted, so the next maintainer does not loosen it.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "core/bin/gates.sh",
+    "line": 114,
+    "category": "nit",
+    "body": "`grep -q '^FR-' <<<\"$(id_tokens <\"$f\")\"` is a roundabout way to test for an FR ID. Consider `id_tokens <\"$f\" | grep -q '^FR-'` (mind pipefail/SIGPIPE with grep -q) or a named helper, for consistency with gate_testcases, which uses `grep -qxF` on a captured variable.",
+    "axis": "standards",
+    "id": "R1-03"
+  }
+]

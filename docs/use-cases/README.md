@@ -1,5 +1,17 @@
 # Use cases
 
+## Identifiers numbered by their issue
+
+Specification: `docs/specifications/issue-identifiers/functional.md`
+
+- [UC-ISSUEID-273-01](issue-identifiers/UC-ISSUEID-273-01-parallel-changes-to-one-subject-define-no-identifier-twice.md): parallel changes to one subject define no identifier twice (FR-ISSUEID-001, 002, 004)
+- [UC-ISSUEID-273-02](issue-identifiers/UC-ISSUEID-273-02-changed-requirement-keeps-its-identifier.md): a changed requirement keeps its identifier (FR-ISSUEID-003)
+- [UC-ISSUEID-273-03](issue-identifiers/UC-ISSUEID-273-03-gates-pass-on-a-specification-with-both-forms.md): gates pass on a specification with both forms (FR-ISSUEID-005, 006, 009, 010)
+- [UC-ISSUEID-273-04](issue-identifiers/UC-ISSUEID-273-04-requirement-without-a-test-case-is-named-by-its-whole-identifier.md): a requirement without a test case is named by its whole identifier (FR-ISSUEID-007)
+- [UC-ISSUEID-273-05](issue-identifiers/UC-ISSUEID-273-05-deleted-issue-numbered-requirement-fails-the-implement-gate.md): a deleted issue-numbered requirement fails the implement gate (FR-ISSUEID-008)
+- [UC-ISSUEID-273-06](issue-identifiers/UC-ISSUEID-273-06-evaluations-check-the-identifiers-the-agent-creates.md): evaluations check the identifiers the agent creates (FR-ISSUEID-011)
+- [UC-ISSUEID-273-07](issue-identifiers/UC-ISSUEID-273-07-learn-the-identifier-forms-from-the-documentation.md): learn the identifier forms from the documentation (FR-ISSUEID-012 to 014)
+
 ## AI requests
 
 Specification: `docs/specifications/ai-requests/functional.md`
