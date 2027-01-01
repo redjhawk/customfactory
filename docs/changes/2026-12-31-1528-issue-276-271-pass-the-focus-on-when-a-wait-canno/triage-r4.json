@@ -1,0 +1,22 @@
+[
+  {
+    "id": "R4-01",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Confirmed: `git diff origin/main...HEAD --stat` still adds about 105 files under `.rs-debug/` (bin/claude, bin/gh, bin/bwrap, bin/socat, bin/tick, a bare origin.git, gh.log, run-1000.log, clock-1000, repo, summary-1000.md). The change folder has no delete.txt, and the round 3 commit 04208b5 only touches core/docs/WORKFLOW.md, blocking.md and state.json. This is unrelated work mixed into the pull request, outside the editable paths. Fix: list every `.rs-debug/` path from the stat in `<change folder>/delete.txt`. If the pipeline refuses to delete paths outside the editable list, write blocked.md naming `.rs-debug/` so the owner removes it.",
+    "followup": "none"
+  },
+  {
+    "id": "R4-02",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Confirmed: blocking.md (930ba66) recorded the CI `test` job exiting 1 after `# pass 309 # fail 0`, so a step of tests/run.sh before the node tests fails (bash -n, shellcheck, hand-picked-issues, a tests/*.test.sh file or the changelog guard). Since then the only change outside the change folder is one wording change in core/docs/WORKFLOW.md (04208b5), and the developer named no failing step, so nothing shows the checks now pass. The developer must run tests/run.sh, name the failing step and fix it in core/; if the cause is in a locked test file (e.g. tests/supervisor-owner-waits.test.sh), report it in blocked.md instead of editing it.",
+    "followup": "none"
+  },
+  {
+    "id": "R4-03",
+    "blocking": false,
+    "reason": "Same finding as R4-01 (the `.rs-debug/` folder still in the diff, no delete.txt). R4-01 already blocks with the same fix.",
+    "followup": "none"
+  }
+]
