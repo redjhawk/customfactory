@@ -29,6 +29,7 @@ Several changes to the same subject can be in progress at once without two of th
 
 - **Issue-numbered identifier**: `FR-<SUBJECT>-<issue>-NN`, `UC-<SUBJECT>-<issue>-NN` or `TS-<SUBJECT>-<issue>-NN`, where `<issue>` is the number of the change's issue (digits, no leading zero, no `#`) and `NN` is a sequence of at least two digits.
 - **Sequential identifier**: the earlier form `FR-<SUBJECT>-NNN`, `UC-<SUBJECT>-NNN` or `TS-<SUBJECT>-NNN`, `NNN` three digits.
+- **Subject**: capitals, digits and hyphens, starting with a capital or a digit and not ending in a hyphen (`CLCHECK`, `AB-2`, `2FA`).
 - An identifier is always read whole: `FR-CLCHECK-235-01` is one identifier, never `FR-CLCHECK-235` followed by text, and `FR-CLCHECK-235-01` is not part of `FR-CLCHECK-235-010`.
 
 ## Behaviour
@@ -47,6 +48,7 @@ Several changes to the same subject can be in progress at once without two of th
 - **FR-ISSUEID-007**: The test case gate checks each requirement the change defines or modifies, in either form, by its whole identifier: it names each one with no test case (`requirement FR-CLCHECK-235-02 has no test case`), a test case citing `FR-CLCHECK-235-01` does not count for `FR-CLCHECK-235-02`, and one citing only `FR-CLCHECK-235-010` does not count for `FR-CLCHECK-235-01`.
 - **FR-ISSUEID-008**: The implement gate's requirement check treats each issue-numbered `FR-` and `TS-` requirement line as its own requirement, as it does for sequential ones: deleting or emptying `FR-CLCHECK-235-02` fails the gate with `requirement FR-CLCHECK-235-02 was deleted from <file>` (or `was emptied in <file>`), even while `FR-CLCHECK-235-01` remains.
 - **FR-ISSUEID-009**: A specification that mixes both forms passes every gate exactly as it would if all its identifiers were sequential.
+- **FR-ISSUEID-298-01**: A subject that starts with a digit is read like any other, in both forms: the spec gate counts `FR-2FA-001` and `FR-2FA-273-01` as requirements, the use case gate accepts a use case citing only one of them, the test case gate names each one that has no test case (`requirement FR-2FA-273-01 has no test case`), and the implement gate fails when the line of either is deleted or emptied (`requirement FR-2FA-001 was deleted from <file>`).
 - **FR-ISSUEID-010**: No other script, prompt or check of the factory that reads `FR-`, `UC-` or `TS-` identifiers rejects, truncates or merges issue-numbered identifiers.
 
 ### Evaluations
@@ -75,4 +77,6 @@ Several changes to the same subject can be in progress at once without two of th
 
 - The four acceptance examples of the issue hold: issue 235's two requirements are `FR-CLCHECK-235-01` and `FR-CLCHECK-235-02`; parallel changes 216 and 235 define no identifier twice after both merge; `FR-CLCHECK-008` keeps its number when changed; a specification with both forms passes every gate as today.
 - The offline tests include a subject that mixes both forms, and the gates pass on it.
-- Every `FR-ISSUEID-NNN` above is checked by an offline test, an evaluation or the review.
+- The offline tests include a subject that starts with a digit (`2FA`), in both forms, read by the spec, use case, test case and implement gates.
+- The technical specification of this subject documents the same subject grammar the gates use: a subject may start with a digit.
+- Every `FR-ISSUEID-` requirement above is checked by an offline test, an evaluation or the review.
