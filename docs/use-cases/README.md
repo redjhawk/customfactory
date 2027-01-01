@@ -11,6 +11,7 @@ Specification: `docs/specifications/issue-identifiers/functional.md`
 - [UC-ISSUEID-273-05](issue-identifiers/UC-ISSUEID-273-05-deleted-issue-numbered-requirement-fails-the-implement-gate.md): a deleted issue-numbered requirement fails the implement gate (FR-ISSUEID-008)
 - [UC-ISSUEID-273-06](issue-identifiers/UC-ISSUEID-273-06-evaluations-check-the-identifiers-the-agent-creates.md): evaluations check the identifiers the agent creates (FR-ISSUEID-011)
 - [UC-ISSUEID-273-07](issue-identifiers/UC-ISSUEID-273-07-learn-the-identifier-forms-from-the-documentation.md): learn the identifier forms from the documentation (FR-ISSUEID-012 to 014)
+- [UC-ISSUEID-298-01](issue-identifiers/UC-ISSUEID-298-01-digit-first-subject-is-read-like-any-other.md): a digit-first subject is read like any other (FR-ISSUEID-298-01)
 
 ## AI requests
 
