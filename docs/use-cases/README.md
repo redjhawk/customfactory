@@ -254,6 +254,17 @@ Specification: `docs/specifications/focus-waits-for-people/functional.md`
 - [UC-FOCUSWAIT-004](focus-waits-for-people/UC-FOCUSWAIT-004-see-why-the-focus-moved-and-preview-it.md): see why the focus moved, and preview it with `--dry-run` (FR-FOCUSWAIT-005, 007, 008)
 - [UC-FOCUSWAIT-005](focus-waits-for-people/UC-FOCUSWAIT-005-learn-the-focus-rules-from-the-documentation.md): learn the focus rules from the documentation (FR-FOCUSWAIT-009)
 
+## The focus moves on when a wait cannot end without the owner
+
+Specification: `docs/specifications/focus-owner-waits/functional.md`
+
+- [UC-OWNERWAIT-001](focus-owner-waits/UC-OWNERWAIT-001-focus-passes-on-when-the-awaited-issue-is-held.md): the focus passes on when the awaited issue is held (FR-OWNERWAIT-001, 005, 006)
+- [UC-OWNERWAIT-002](focus-owner-waits/UC-OWNERWAIT-002-focus-passes-on-when-issues-wait-for-each-other.md): the focus passes on when issues wait for each other (FR-OWNERWAIT-002, 005, 007)
+- [UC-OWNERWAIT-003](focus-owner-waits/UC-OWNERWAIT-003-wait-that-can-go-on-keeps-the-focus.md): a wait that can go on keeps the focus (FR-OWNERWAIT-003, 004, 009)
+- [UC-OWNERWAIT-004](focus-owner-waits/UC-OWNERWAIT-004-owner-removes-the-cause-and-the-wait-goes-on.md): the owner removes the cause and the wait goes on (FR-OWNERWAIT-010)
+- [UC-OWNERWAIT-005](focus-owner-waits/UC-OWNERWAIT-005-preview-the-waits-with-dry-run-and-without-the-request-queue.md): preview the waits with `--dry-run`, and see them without the request queue (FR-OWNERWAIT-006, 007, 008, 011)
+- [UC-OWNERWAIT-006](focus-owner-waits/UC-OWNERWAIT-006-learn-the-owner-waits-from-the-documentation.md): learn the waits that need the owner from the documentation (FR-OWNERWAIT-012 to 015)
+
 ## Merge of the base branch
 
 Specification: `docs/specifications/base-merge/functional.md`

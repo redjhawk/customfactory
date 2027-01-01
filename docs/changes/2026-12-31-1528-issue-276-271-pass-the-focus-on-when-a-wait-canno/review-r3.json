@@ -1,0 +1,26 @@
+[
+  {
+    "file": ".rs-debug/bin/claude",
+    "line": 1,
+    "category": "refactor-pr",
+    "body": "Round 2's implementation commit (ad3729d) adds 104 files under `.rs-debug/` and nothing else: stub `claude`, `gh`, `bwrap`, `socat` and `tick` scripts, a whole bare git repository (`.rs-debug/origin.git/` with its hooks, objects and refs for `ai-dev/issue-1000`), a nested `.rs-debug/repo`, and the logs `gh.log`, `run-1000.log` and `clock-1000`. These are scratch files left over from a local debug run of the test harness. Issue #276 does not ask for them, no test or script refers to `.rs-debug` (grep finds nothing outside the folder), and the folder is outside the paths the code stages may edit (`core/** skills/** templates/** tools/** tests/** evals/** examples/** install.sh changelog.d/*.md README.md docs/*.md`). Merged, they would ship a fake `claude` and `gh` and a second git repository inside the factory repository. Fix: list every `.rs-debug/` path in `delete.txt` so the folder is removed from the pull request, and keep debug runs in `$TMPDIR`.",
+    "axis": "spec",
+    "id": "R3-01"
+  },
+  {
+    "file": ".rs-debug/run-1000.log",
+    "line": 2,
+    "category": "bug",
+    "body": "Round 2 went back to implementation because the checks of #294 fail: `blocking.md` (930ba66) says the `test` job exits with code 1 after `# pass 309 # fail 0` (so a bash test file or a step other than `node --test` fails), and it reports a failing `evals` job. The round 2 implementation commit (ad3729d) deletes `blocking.md` but changes nothing in `core/`, `tests/` or `evals/`. Its only other content is the `.rs-debug/` scratch folder, whose log shows a debug run of an unrelated issue (#1000). Nothing in the diff since afb8a5e deals with the cause, so the checks can be expected to fail again, and the change cannot merge on a red CI. Fix: run `tests/run.sh` to find the failing bash test (a non-zero exit with no node failures points at a `tests/*.test.sh` file or at the runner), fix that cause in the code, and check the evals job's failing case before deleting `blocking.md`.",
+    "axis": "spec",
+    "id": "R3-02"
+  },
+  {
+    "file": ".rs-debug/bin/tick",
+    "line": 1,
+    "category": "standard",
+    "body": "The round 2 commit (ad3729d) added the whole `.rs-debug/` directory: fake `bwrap`, `claude`, `gh` and `socat` binaries, a bare `origin.git` with its objects and hooks, logs and a clock file. These are local debug artifacts of a run, not part of issue #276, and they are not under any path the code stages may edit (core, skills, templates, tools, tests, evals, examples, install.sh, changelog.d, README.md, docs/*.md). Remove `.rs-debug/` from the branch (list its files in delete.txt) and add it to `.gitignore` so a run does not commit it again.",
+    "axis": "standards",
+    "id": "R3-03"
+  }
+]

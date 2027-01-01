@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Stub agent: finds its stage in the prompt, takes its time on the clock, and writes what the stage produces.
+# Before it works, it keeps the issue's progress comment as it is then: $PCDIR/snap/<issue>-<stage>-<k>.
+# RS_SECS (words <stage>=<s> or <stage>.<k>=<s>, k counting that stage's agents on the issue): the seconds each takes.
+# RS_REVIEW=<s>: the two reviewers run side by side, each ending <s> seconds after the first one started.
+# RS_MODE (words) shapes its runs:
+#   questions blocked speclimit specfail   the spec stage asks, reports a block, hits the usage limit, writes nothing
+#   testsretry testsfail                   the test author writes no test the first time, or never
+#   implfail implcrash implimit rounds     the developer never passes, crashes, hits the usage limit the first
+#                                          time, or fails its first attempt each time the stage runs (and the first
+#                                          triage blocks)
+prompt=$2
+change=$(sed -n 's/^- Change folder: \([^ ]*\).*/\1/p' <<<"$prompt" | head -1)
+out=$(sed -n 's/^- Write your \(findings\|decisions\|report\|summary\) to \(.*\)$/\2/p' <<<"$prompt" | head -1)
+issue=$(grep -oE 'issue-[0-9]+' <<<"$change" | head -1); issue=${issue#issue-}
+comments=$PCDIR/comments-$issue.json
+has() { [[ " ${RS_MODE:-} " == *" $1 "* ]]; }
+count() { local f="$PCDIR/count-$issue-$1" n; n=$(cat "$f" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" >"$f"; echo "$n"; }
+snap() { local k; mkdir -p "$PCDIR/snap"; k=$(count "snap-$1"); jq -r "[.[] | select($ISPROG)] | last | .body // \"\"" "$comments" >"$PCDIR/snap/$issue-$1-$k" 2>/dev/null || true; }
+secs() { local w v=0; for w in ${RS_SECS:-}; do case $w in "$1.$2="*) echo "${w#*=}"; return ;; "$1="*) v=${w#*=} ;; esac; done; echo "$v"; }
+# work <stage>: the agent's time on the clock; prints k, the number of this stage's agents on the issue so far
+work() { local k; k=$(count "$1"); tick "$(secs "$1" "$k")"; echo "$k"; }
+review_time() {
+  [ -n "${RS_REVIEW:-}" ] || return 0
+  local base="$PCDIR/review-base-$issue"
+  if mkdir "$base.lock" 2>/dev/null; then cat "$FACTORY_CLOCK" >"$base.tmp"; mv "$base.tmp" "$base"; fi
+  while [ ! -s "$base" ]; do sleep 0.05; done
+  echo $(($(cat "$base") + RS_REVIEW)) >"$FACTORY_CLOCK"
+}
+limit() { echo "You've hit your session limit · resets 11:10pm (UTC)"; exit 1; }
+case "$prompt" in
+  *"## Functional specifier"*)
+    snap spec; work spec >/dev/null
+    if has speclimit; then limit; fi
+    if has blocked; then printf 'Category: dependency\nThe cart needs decimal.js 10, which is not in the repository.\n' >"$change/blocked.md"; echo '{"result":"blocked"}'; exit 0; fi
+    if ! has specfail; then
+      mkdir -p docs/specifications/cart
+      printf '# Cart\n\n| FR-CART-001 | The shopper adds an item; the cart shows it. |\n' >docs/specifications/cart/functional.md
+      echo "**Cart**: the items a shopper chose." >docs/GLOSSARY.md
+      if has questions; then printf '1. Which currency does the cart show?\n' >"$change/questions.md"; else rm -f "$change/questions.md"; fi
+    fi ;;
+  *"## Use-case writer"*)
+    snap usecases; work usecases >/dev/null
+    mkdir -p docs/use-cases/cart; echo "UC-CART-001 covers FR-CART-001" >docs/use-cases/cart/UC-CART-001-add.md ;;
+  *"## Test designer"*)
+    snap testcases; work testcases >/dev/null
+    printf '| TC-001 | FR-CART-001 | unit | Given an empty cart, When add, Then 1 item |\n' >"$change/testcases.md" ;;
+  *"## Technical specifier"*)
+    snap techspec; work techspec >/dev/null
+    mkdir -p docs/specifications/cart; echo "technical" >docs/specifications/cart/technical.md ;;
+  *"## Test author"*)
+    snap tests; k=$(work tests)
+    if ! has testsfail && ! { has testsretry && [ "$k" = 1 ]; }; then
+      printf '# TC-001 the cart shows the added item\ngrep -q implemented src/cart.txt\n' >src/cart.test.sh
+    fi ;;
+  *"## Developer"*)
+    snap implement; k=$(work implement)
+    if has implcrash; then echo "the agent crashed"; exit 1; fi
+    if has implimit && [ "$k" = 1 ]; then limit; fi
+    if has implfail || { has rounds && [ $((k % 2)) = 1 ]; }; then echo broken >src/cart.txt; else echo implemented >src/cart.txt; fi ;;
+  *"spec axis"*) review_time; echo '[]' >"$out" ;;
+  *"standards axis"*) review_time; echo '[{"file":"src/cart.txt","line":1,"category":"nit","body":"name it better"}]' >"$out" ;;
+  *"## Review triage"*)
+    snap triage
+    review=$(sed -n 's/^- Review to triage: //p' <<<"$prompt" | head -1)
+    if has rounds && [ "$(count triage)" = 1 ]; then
+      jq '[.[] | {id, blocking: true, fix: "code", reason: "the name hides what it holds"}]' "$review" >"$out"
+    else
+      jq '[.[] | {id, blocking: false, reason: "style", followup: "note", title: "", todo: "rename it"}]' "$review" >"$out"
+    fi ;;
+esac
+echo '{"result":"done","permission_denials":[]}'

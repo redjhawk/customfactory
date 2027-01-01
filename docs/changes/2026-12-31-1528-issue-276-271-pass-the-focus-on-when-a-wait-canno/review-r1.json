@@ -1,0 +1,42 @@
+[
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 843,
+    "category": "bug",
+    "body": "FR-OWNERWAIT-009: \"When the state, sub-issues or dependencies of an issue on the walk cannot be read, that path goes on: the wait counts as going on without the owner and has no cause line.\" (issue rule 6). Here `read(blockers, n)` can never return null, because the `blockers` reader never throws. `nativeBlockers` returns [] when `dependencies/blocked_by` fails (line ~1217), and `awaitedReaders.blockers` drops every body dependency whose state is UNKNOWN (`.filter((b) => b.state !== 'UNKNOWN')`, line 1258). So an unreadable dependency disappears instead of making its path go on. Wrong results follow: (a) unlaunched #242 has `Blocked by #9, #10`, #9 is held and #10's state cannot be read. Only #9 is visited, #228 is counted as blocked, the focus passes on and `#228 waits for #9: label factory-hold` is printed, although the unreadable path should keep the wait going. (b) The native read of #242's dependencies fails and its body names a held #9: same wrong result. TC-030 only checks a single unreadable dependency, where dropping it gives an empty list and GOES_ON by accident, so the test would also pass with this wrong implementation. Suggested fix: give ownerWaits a dependency reader that reports failures. For example, keep the UNKNOWN entries (or make `blockers` throw when the native read fails or any state is UNKNOWN) and treat an UNKNOWN dependency, or a throw, as GOES_ON in `step`. Keep today's filtering for `awaitedIssues` if it needs it. Add a test for a held dependency next to an unreadable one.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 779,
+    "category": "simplify",
+    "body": "holdReason re-implements the `not launched` reason order of launchCandidates/gateByPriority (author, excluding label, hold, skip label, priority state), as its own doc comment admits. Two copies of one ordering can drift (shotgun surgery). Suggest extracting the shared reason computation and calling it from both places, or add a test that pins both to the same order.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 802,
+    "category": "readability",
+    "body": "ownerWaits is a ~60-line function with a nested visit/step mutual recursion, a per-waiter memo, a `splits` set mutated as a side effect inside step and read in visit, and a 5-field result. Hard to follow and to test. Suggest moving the path walk into a small named helper (`reach(n, path)` returning {goesOn, held, cycles}) and keeping ownerWaits for the aggregation into blocked/held/cycles; make the `splits` side effect explicit or return split info from the walk.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 802,
+    "category": "nit",
+    "body": "The parameter `holdReason: heldWhy` renames the injected function to avoid shadowing the exported holdReason; the same name with two meanings in one module is confusing. Name the parameter `heldBy` or `holdOf` in both the signature and the call site in main().",
+    "axis": "standards",
+    "id": "R1-04"
+  },
+  {
+    "file": "core/bin/supervisor.mjs",
+    "line": 804,
+    "category": "readability",
+    "body": "Result shapes `{ goesOn, held: new Map(), cycles: [] }` are built inline in four places (GOES_ON, cycle hit, in-factory wait, held issue). Suggest small constructors (`goesOn()`, `stops({held, cycles})`) so the shape is defined once. GOES_ON also shares one Map/array instance across uses, which is fragile if anyone mutates it.",
+    "axis": "standards",
+    "id": "R1-05"
+  }
+]

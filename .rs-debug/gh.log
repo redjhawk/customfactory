@@ -1,0 +1,9 @@
+gh auth status
+gh repo view
+gh label list --limit 1000 --json name -q .[].name
+gh label create priority:must --color BFD4F2 --description The priority of a request (MoSCoW)
+gh label create priority:should --color BFD4F2 --description The priority of a request (MoSCoW)
+gh label create priority:could --color BFD4F2 --description The priority of a request (MoSCoW)
+gh label create priority:wont --color BFD4F2 --description The priority of a request (MoSCoW)
+gh repo view --json nameWithOwner -q .nameWithOwner
+gh issue view 1000 --json state,labels

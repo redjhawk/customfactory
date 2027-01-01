@@ -13,6 +13,7 @@ import {
   requestFocus, unblocked, blockersOf, limitRows, jobMinutes, parseTimeLimit, waitLines, waitsForPerson, relaunchText,
   descendantsDone, releaseOf, closingComment, closingMarker, closePlan,
   installedVersion, parseVersion, planUpdateRetries,
+  holdReason, ownerWaits, ownerWaitLines,
 } from '../core/bin/supervisor.mjs';
 
 const NOW = '2026-11-22T12:00:00Z';
@@ -2281,4 +2282,193 @@ test('#251 TC-029 an update retry whose start was refused takes no place and is 
   const d = decide(gaveUp213('1.4.0', { comments: [mergeStop(290, 'merge-failed', '1.4.0'), gaveUpUnder(100, '1.4.0'),
     updateRetried(5, '1.4.0', '1.6.0'), updateRetryFailed(4, '1.6.0')] }));
   assert.deepEqual([d.action, d.busy, d.to], ['update-retry', false, '1.6.0']);
+});
+
+// ---- #276: a wait that cannot end without the owner (holdReason, ownerWaits, ownerWaitLines) ----
+
+// holdReason of one issue never in the factory: #242 by the owner, of request #281 whose labels are given.
+const heldWhy = ({ labels = ['type:use-case'], author = 'owner', body = '', request = 281, requestLabels = ['type:request', 'priority:could'] } = {}) =>
+  holdReason({ number: 242, labels, author, body }, {
+    trusted: ['owner'], rules: queueRules({}), requestOf: (n) => (n === 242 ? request : null),
+    requestLabels: (r) => (r === request ? requestLabels : []),
+  });
+
+test('#276 TC-001 an issue labelled factory-hold is held by "label factory-hold"', () => {
+  assert.equal(heldWhy({ labels: ['type:use-case', 'factory-hold'] }), 'label factory-hold');
+});
+
+test('#276 TC-002 an issue whose request has no priority is held by "no priority"', () => {
+  assert.equal(heldWhy({ requestLabels: ['type:request'] }), 'no priority');
+});
+
+test('#276 TC-003 an issue whose request is priority:wont is held by "priority won\'t"', () => {
+  assert.equal(heldWhy({ requestLabels: ['type:request', 'priority:wont'] }), 'priority won\'t');
+});
+
+test('#276 TC-004 an issue whose request has two priority labels is held by "conflicting priority labels"', () => {
+  assert.equal(heldWhy({ requestLabels: ['type:request', 'priority:must', 'priority:could'] }), 'conflicting priority labels');
+});
+
+test('#276 TC-005 an issue with another excluding label (question) or a triage label is held by that label', () => {
+  assert.deepEqual([heldWhy({ labels: ['type:use-case', 'question'] }), heldWhy({ labels: ['type:use-case', 'needs-triage'] })],
+    ['label question', 'label needs-triage']);
+});
+
+test('#276 TC-006 an issue by an untrusted author is held by "author not trusted"', () => {
+  assert.equal(heldWhy({ author: 'stranger' }), 'author not trusted');
+});
+
+test('#276 TC-021 an issue with a launchable priority, or of no request, or only blocked by another issue, is not held', () => {
+  assert.deepEqual([heldWhy(), heldWhy({ request: null }), heldWhy({ body: '## Blocked by\n\n- #9' })], [null, null, null]);
+});
+
+// ownerWaits over a small graph. waiting: { stopped waiting issue: the issue it waits for }; open: the open issues;
+// inFactory: those with a stage label; waits: those that wait for a person as today; subs / deps: { n: [numbers] }
+// (a number not in open is closed); held: { n: cause }; failSubs / failDeps: the issues whose read throws.
+const walkOwner = ({ waiting = {}, open = [], inFactory = [], waits = [], subs = {}, deps = {}, held = {}, failSubs = [], failDeps = [] }) => {
+  const all = new Set([...open, ...Object.keys(waiting).map(Number)]);
+  const states = (ns = []) => ns.map((number) => ({ number, state: all.has(number) ? 'OPEN' : 'CLOSED' }));
+  return ownerWaits({
+    waiting: new Map(Object.entries(waiting).map(([w, on]) => [Number(w), on])),
+    open: new Map([...all].map((n) => [n, { number: n, labels: [], author: 'owner', body: '' }])),
+    inFactory: new Set([...inFactory, ...Object.keys(waiting).map(Number)]),
+    waits: new Set(waits),
+    subIssues: (n) => { if (failSubs.includes(n)) throw new Error('HTTP 502: Bad Gateway'); return states(subs[n]); },
+    blockers: (n) => { if (failDeps.includes(n)) throw new Error('HTTP 502: Bad Gateway'); return states(deps[n]); },
+    holdReason: (i) => held[i.number] ?? null,
+  });
+};
+const HOLD = 'label factory-hold';
+const blockedOf = (r) => [...r.blocked].sort((a, b) => a - b);
+const linesOf = (graph) => ownerWaitLines(walkOwner(graph));
+
+test('#276 TC-001 a stopped issue waiting for a held issue never launched is blocked, with the held issue and its cause', () => {
+  const r = walkOwner({ waiting: { 228: 242 }, open: [242], held: { 242: HOLD } });
+  assert.deepEqual({ blocked: blockedOf(r), held: r.held, cycles: r.cycles },
+    { blocked: [228], held: [{ waiter: 228, held: 242, why: HOLD }], cycles: [] });
+});
+
+test('#276 TC-001 the cause line of a held issue reads "#228 waits for #242: label factory-hold"', () => {
+  assert.deepEqual(linesOf({ waiting: { 228: 242 }, open: [242], held: { 242: HOLD } }), ['#228 waits for #242: label factory-hold']);
+});
+
+test('#276 TC-002 the cause line carries the cause holdReason gives: "#228 waits for #242: no priority"', () => {
+  assert.deepEqual(linesOf({ waiting: { 228: 242 }, open: [242], held: { 242: 'no priority' } }), ['#228 waits for #242: no priority']);
+});
+
+test('#276 TC-007 a split issue is followed to its open sub-issues; a closed sub-issue and the split issue are not named', () => {
+  assert.deepEqual(linesOf({ waiting: { 228: 151 }, open: [151, 242], subs: { 151: [242, 244] }, held: { 242: HOLD } }),
+    ['#228 waits for #242: label factory-hold']);
+});
+
+test('#276 TC-008 the open dependency of an issue never launched is followed: #228 waits for #9, held behind #242', () => {
+  assert.deepEqual(linesOf({ waiting: { 228: 242 }, open: [242, 9], deps: { 242: [9] }, held: { 9: HOLD } }),
+    ['#228 waits for #9: label factory-hold']);
+});
+
+test('#276 TC-009 a chain through another stopped waiting issue: both are blocked, one line each, by the waiting issue', () => {
+  const graph = { waiting: { 243: 242, 228: 243 }, open: [242], held: { 242: HOLD } };
+  assert.deepEqual([blockedOf(walkOwner(graph)), linesOf(graph)],
+    [[228, 243], ['#228 waits for #242: label factory-hold', '#243 waits for #242: label factory-hold']]);
+});
+
+test('#276 TC-010 a waiting issue that reaches two held issues gets one line per held issue, the lowest first', () => {
+  assert.deepEqual(linesOf({ waiting: { 228: 151 }, open: [151, 242, 243], subs: { 151: [243, 242] }, held: { 242: HOLD, 243: HOLD } }),
+    ['#228 waits for #242: label factory-hold', '#228 waits for #243: label factory-hold']);
+});
+
+test('#276 TC-011 two waiting issues of one request, each reaching its held issue, are both blocked, #228 first', () => {
+  const graph = { waiting: { 229: 243, 228: 242 }, open: [242, 243], held: { 242: HOLD, 243: HOLD } };
+  assert.deepEqual([blockedOf(walkOwner(graph)), linesOf(graph)],
+    [[228, 229], ['#228 waits for #242: label factory-hold', '#229 waits for #243: label factory-hold']]);
+});
+
+test('#276 TC-012 two issues that wait for each other are both blocked, in one cycle written once, lowest first', () => {
+  const r = walkOwner({ waiting: { 12: 15, 15: 12 } });
+  assert.deepEqual({ blocked: blockedOf(r), held: r.held, cycles: r.cycles },
+    { blocked: [12, 15], held: [], cycles: [{ members: [12, 15], waiters: [] }] });
+});
+
+test('#276 TC-012 the line of two issues that wait for each other reads "#12, #15 wait for each other"', () => {
+  assert.deepEqual(linesOf({ waiting: { 12: 15, 15: 12 } }), ['#12, #15 wait for each other']);
+});
+
+test('#276 TC-013 the cycle line does not depend on the order the waiting issues are read in', () => {
+  assert.deepEqual(linesOf({ waiting: { 15: 12, 12: 15 } }), ['#12, #15 wait for each other']);
+});
+
+test('#276 TC-014 a cycle through a chain of three issues is one line naming the three', () => {
+  assert.deepEqual(linesOf({ waiting: { 18: 12, 12: 15, 15: 18 } }), ['#12, #15, #18 wait for each other']);
+});
+
+test('#276 TC-015 an issue that waits for itself is blocked, with the line "#12 waits for itself"', () => {
+  const graph = { waiting: { 12: 12 } };
+  assert.deepEqual([blockedOf(walkOwner(graph)), linesOf(graph)], [[12], ['#12 waits for itself']]);
+});
+
+test('#276 TC-016 an issue outside the cycle that leads to it is blocked and named as waiting for the cycle', () => {
+  const graph = { waiting: { 20: 12, 12: 15, 15: 12 } };
+  assert.deepEqual([blockedOf(walkOwner(graph)), walkOwner(graph).cycles, linesOf(graph)],
+    [[12, 15, 20], [{ members: [12, 15], waiters: [20] }],
+      ['#12, #15 wait for each other', '#20 waits for #12, #15, which wait for each other']]);
+});
+
+test('#276 TC-017 a cycle through a split issue names its issues, not the split issue', () => {
+  assert.deepEqual(linesOf({ waiting: { 12: 151, 15: 12 }, open: [151], subs: { 151: [15] } }), ['#12, #15 wait for each other']);
+});
+
+test('#276 TC-018 a wait for an issue in the factory that goes on (running, queued, resumed) is not blocked', () => {
+  const r = walkOwner({ waiting: { 228: 242 }, open: [242], inFactory: [242] });
+  assert.deepEqual([blockedOf(r), ownerWaitLines(r)], [[], []]);
+});
+
+test('#276 TC-021 a wait for an issue never launched, not held and with no open dependency is not blocked', () => {
+  const r = walkOwner({ waiting: { 228: 242 }, open: [242] });
+  assert.deepEqual([blockedOf(r), ownerWaitLines(r)], [[], []]);
+});
+
+test('#276 TC-022 a split issue with one held sub-issue and one that can be launched leaves the wait going on', () => {
+  const r = walkOwner({ waiting: { 228: 151 }, open: [151, 242, 243], subs: { 151: [242, 243] }, held: { 242: HOLD } });
+  assert.deepEqual([blockedOf(r), ownerWaitLines(r)], [[], []]);
+});
+
+test('#276 TC-023 a dependency that goes on (running) beside a held one leaves the wait going on', () => {
+  const r = walkOwner({ waiting: { 228: 242 }, open: [242, 9, 10], inFactory: [10], deps: { 242: [9, 10] }, held: { 9: HOLD } });
+  assert.deepEqual([blockedOf(r), ownerWaitLines(r)], [[], []]);
+});
+
+test('#276 TC-024 a cycle with a way out (an issue never launched, not held) goes on: no cycle, nothing blocked', () => {
+  const r = walkOwner({ waiting: { 12: 15, 15: 151 }, open: [151, 30], subs: { 151: [12, 30] } });
+  assert.deepEqual([blockedOf(r), r.cycles, ownerWaitLines(r)], [[], [], []]);
+});
+
+test('#276 TC-027 a wait for an issue that waits for a person as today is not blocked here and gets no line', () => {
+  const r = walkOwner({ waiting: { 228: 229 }, open: [229], inFactory: [229], waits: [229] });
+  assert.deepEqual([blockedOf(r), ownerWaitLines(r)], [[], []]);
+});
+
+test('#276 TC-028 sub-issues of a split issue that cannot be read leave the wait going on', () => {
+  const r = walkOwner({ waiting: { 228: 151 }, open: [151, 242], subs: { 151: [242] }, held: { 242: HOLD }, failSubs: [151] });
+  assert.deepEqual([blockedOf(r), ownerWaitLines(r)], [[], []]);
+});
+
+test('#276 TC-029 a held issue whose state cannot be read leaves the wait going on', () => {
+  const r = walkOwner({ waiting: { 228: 242 }, open: [242], held: { 242: HOLD }, failSubs: [242] });
+  assert.deepEqual([blockedOf(r), ownerWaitLines(r)], [[], []]);
+});
+
+test('#276 TC-030 dependencies of an issue never launched that cannot be read leave the wait going on', () => {
+  const r = walkOwner({ waiting: { 228: 242 }, open: [242, 9], deps: { 242: [9] }, held: { 9: HOLD }, failDeps: [242] });
+  assert.deepEqual([blockedOf(r), ownerWaitLines(r)], [[], []]);
+});
+
+test('#276 TC-031 an unreadable sub-issue beside a held one leaves the wait going on', () => {
+  const r = walkOwner({ waiting: { 228: 151 }, open: [151, 242, 243], subs: { 151: [242, 243] }, held: { 242: HOLD, 243: HOLD },
+    failSubs: [243] });
+  assert.deepEqual([blockedOf(r), ownerWaitLines(r)], [[], []]);
+});
+
+test('#276 TC-032 an unreadable path of one waiting issue does not hide the cause of another', () => {
+  const graph = { waiting: { 228: 242, 229: 243 }, open: [242, 243], held: { 242: HOLD, 243: HOLD }, failSubs: [243] };
+  assert.deepEqual([blockedOf(walkOwner(graph)), linesOf(graph)], [[228], ['#228 waits for #242: label factory-hold']]);
 });

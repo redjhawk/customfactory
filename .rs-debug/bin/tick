@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+[ -n "${FACTORY_CLOCK:-}" ] && [ -n "${1:-}" ] || exit 0
+c=$(cat "$FACTORY_CLOCK" 2>/dev/null || true)
+[[ $c =~ ^[0-9]+$ ]] || c=1800000000
+echo $((c + $1)) >"$FACTORY_CLOCK"

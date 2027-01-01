@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# Stub gh. Each issue's comments are in $PCDIR/comments-<issue>.json ([{id, body}]). Every write is recorded in
+# $PCDIR/events as "<seq> <create|edit|delete|comment|issue-body> <issue> <id>", its body in $PCDIR/body-<seq>.
+# `pr create` takes RS_PR seconds of the clock, `pr merge` RS_MERGE seconds.
+echo "gh $*" >>"$GHLOG"
+P=$PCDIR
+store() { printf '%s/comments-%s.json' "$P" "$1"; }
+next() { local f="$P/$1" n; n=$(cat "$f" 2>/dev/null || echo "$2"); n=$((n + 1)); echo "$n" >"$f"; echo "$n"; }
+record() { local s; s=$(next seq 0); echo "$s $1 $2 $3" >>"$P/events"; printf '%s' "$4" >"$P/body-$s"; }
+add() {
+  local f id; f=$(store "$1"); [ -s "$f" ] || echo '[]' >"$f"; id=$(next comment-id 5000)
+  jq --argjson id "$id" --arg b "$2" '. + [{id: $id, body: $b}]' "$f" >"$f.tmp" && mv "$f.tmp" "$f"; echo "$id"
+}
+issue_of_comment() {
+  local f; for f in "$P"/comments-*.json; do
+    [ -e "$f" ] || continue
+    if jq -e --argjson id "$1" 'any(.[]; .id == $id)' "$f" >/dev/null; then f=${f##*/comments-}; echo "${f%.json}"; return 0; fi
+  done; return 1
+}
+issue_body() { cat "$P/issue-body-$1" 2>/dev/null || echo "As a shopper I want to add items."; }
+
+if [ "$1" = api ]; then
+  shift; method="" path="" body="" has_body=0 filter=""
+  while [ $# -gt 0 ]; do
+    case $1 in
+      -X|--method) method=$2; shift ;;
+      -F|-f|--field|--raw-field)
+        case $2 in body=@-) body=$(cat); has_body=1 ;; body=@*) body=$(cat "${2#body=@}"); has_body=1 ;; body=*) body=${2#body=}; has_body=1 ;; esac
+        shift ;;
+      --input) if [ "$2" = - ]; then body=$(jq -r '.body // ""'); else body=$(jq -r '.body // ""' "$2"); fi; has_body=1; shift ;;
+      -q|--jq) filter=$2; shift ;;
+      -H|--header|-t|--template|--cache|--hostname|-p|--preview) shift ;;
+      -*) ;;
+      *) [ -n "$path" ] || path=${1#/} ;;
+    esac
+    shift
+  done
+  if [ -z "$method" ]; then if [ "$has_body" = 1 ]; then method=POST; else method=GET; fi; fi
+  out='{}'
+  if [[ $path =~ issues/([0-9]+)/comments$ ]]; then
+    n=${BASH_REMATCH[1]}
+    if [ "$method" = GET ]; then out=$(cat "$(store "$n")" 2>/dev/null || echo '[]')
+    else
+      id=$(add "$n" "$body"); record create "$n" "$id" "$body"
+      out=$(jq -cn --argjson id "$id" --arg b "$body" '{id: $id, body: $b}')
+    fi
+  elif [[ $path =~ issues/comments/([0-9]+)$ ]]; then
+    id=${BASH_REMATCH[1]}
+    if ! n=$(issue_of_comment "$id"); then echo '{"message":"Not Found"}'; echo "HTTP 404: Not Found" >&2; exit 1; fi
+    f=$(store "$n")
+    case $method in
+      PATCH|POST|PUT)
+        jq --argjson id "$id" --arg b "$body" 'map(if .id == $id then .body = $b else . end)' "$f" >"$f.tmp" && mv "$f.tmp" "$f"
+        record edit "$n" "$id" "$body"
+        out=$(jq -cn --argjson id "$id" --arg b "$body" '{id: $id, body: $b}') ;;
+      DELETE) jq --argjson id "$id" 'map(select(.id != $id))' "$f" >"$f.tmp" && mv "$f.tmp" "$f"; record delete "$n" "$id" ""; out='' ;;
+      *) out=$(jq -c --argjson id "$id" '.[] | select(.id == $id)' "$f") ;;
+    esac
+  elif [[ $path =~ actions/jobs/[0-9]+/logs$ ]]; then out='2026-11-28T10:00:01.0000000Z src/cart.txt:1: trailing whitespace'
+  elif [[ $path =~ issues/[0-9]+/sub_issues ]]; then if [ "$method" = GET ]; then out='[]'; fi
+  elif [[ $path =~ issues/[0-9]+/parent$ ]]; then exit 1
+  elif [[ $path =~ issues/([0-9]+)$ ]]; then
+    n=${BASH_REMATCH[1]}
+    if [ "$has_body" = 1 ]; then printf '%s' "$body" >"$P/issue-body-$n"; record issue-body "$n" "-" "$body"; fi
+    out=$(jq -cn --argjson n "$n" '{id: 900, number: $n}')
+  fi
+  if [ -n "$filter" ]; then jq -r "$filter" <<<"$out"; elif [ -n "$out" ]; then printf '%s\n' "$out"; fi
+  exit 0
+fi
+
+case "$1 $2" in
+  "repo view") if [[ " $* " == *visibility* ]]; then echo "owner/repo PUBLIC"; else echo owner/repo; fi ;;
+  "secret list") printf 'FACTORY_TOKEN\nCLAUDE_CODE_OAUTH_TOKEN\n' ;;
+  "issue view")
+    n=$3
+    if [[ " $* " == *" number,title,body,author,comments "* ]]; then
+      jq -cn --argjson n "$n" --arg b "$(issue_body "$n")" '{number: $n, title: "Add items to the cart", body: $b, author: {login: "owner"}, comments: []}'
+    elif [[ " $* " == *" body,author "* ]]; then jq -cn --arg b "$(issue_body "$n")" '{body: $b, author: {login: "owner"}}'
+    elif [[ " $* " == *" title "* ]]; then echo "Add items to the cart"
+    elif [[ " $* " == *" state "* ]]; then echo OPEN
+    elif [[ " $* " == *" labels "* ]]; then cat "$P/labels-$n" 2>/dev/null || true; fi ;;
+  "issue comment")
+    n=$3; body=""; shift 3
+    while [ $# -gt 0 ]; do case $1 in --body-file) if [ "$2" = - ]; then body=$(cat); else body=$(cat "$2"); fi; shift ;; --body|-b) body=$2; shift ;; esac; shift; done
+    id=$(add "$n" "$body"); record comment "$n" "$id" "$body" ;;
+  "issue create") n=$(next issue-number 200); echo "https://github.com/owner/repo/issues/$n" ;;
+  "issue edit") cat >/dev/null 2>&1 || true ;;
+  "pr list"|"issue list"|"issue close"|"label create") ;;
+  "pr create") tick "${RS_PR:-}"; echo "https://github.com/owner/repo/pull/12" ;;
+  "pr view") echo OPEN ;;
+  "pr checks") echo '[{"name":"lint","bucket":"pass","link":""}]' ;;
+  "pr merge") tick "${RS_MERGE:-}" ;;
+  "pr comment") cat >/dev/null 2>&1 || true ;;
+esac
+exit 0

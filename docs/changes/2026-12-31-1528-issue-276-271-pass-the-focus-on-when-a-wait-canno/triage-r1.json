@@ -1,0 +1,37 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Confirmed: awaitedReaders' blockers (supervisor.mjs:1254-1258) drops dependencies whose state is UNKNOWN and nativeBlockers (1212-1218) turns a failed read into [], so the `deps == null` branch of ownerWaits (843-844) is never reached in production. A held dependency next to an unreadable one therefore blocks the wait and prints a cause line, against FR-OWNERWAIT-009 and issue rule 6. The tests pass the readers in directly and fail sub-issue reads (TC-031), so none covers this case.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "holdReason does repeat the reason order of launchCandidates/gateByPriority (supervisor.mjs:774-789). Both copies agree today and the tests pin holdReason's results, so nothing is wrong now. It is a duplication that could drift later.",
+    "followup": "note",
+    "todo": "**Problem:** `holdReason` (`core/bin/supervisor.mjs:779`) re-implements the `not launched` reason order of `launchCandidates`/`gateByPriority` (author, excluding label, factory-hold, skip label, request priority).\n\n**Suggested work:** extract one shared reason function and call it from both places, or add a test that checks both give the same reason for the same issue."
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "This is a readability point about ownerWaits (supervisor.mjs:802-862). It reports no wrong behaviour, and the function is tested through its injected readers.",
+    "followup": "note",
+    "todo": "**Problem:** `ownerWaits` (`core/bin/supervisor.mjs:802`) mixes the path walk (visit/step recursion, a per-waiter memo, a `splits` set changed as a side effect) with the aggregation into blocked/held/cycles.\n\n**Suggested work:** move the walk into a named helper that returns `{goesOn, held, cycles}` and split info, and keep `ownerWaits` for the aggregation."
+  },
+  {
+    "id": "R1-04",
+    "blocking": false,
+    "reason": "Renaming the parameter `holdReason: heldWhy` is a naming nit. It has no effect on behaviour.",
+    "followup": "note",
+    "todo": "**Problem:** the `ownerWaits` parameter `holdReason` (`core/bin/supervisor.mjs:802`, call site in `main`) has the same name as the exported `holdReason` function and is renamed locally to `heldWhy`.\n\n**Suggested work:** name the parameter `heldBy` in the signature and at the call site."
+  },
+  {
+    "id": "R1-05",
+    "blocking": false,
+    "reason": "The result shapes are built inline in a few places. The shared GOES_ON object is never mutated: combine builds new Maps and arrays, and the aggregation only reads results. So there is no bug today.",
+    "followup": "note",
+    "todo": "**Problem:** the `{ goesOn, held, cycles }` results are built inline in four places in `ownerWaits` (`core/bin/supervisor.mjs:804-842`), and one `GOES_ON` instance is shared across uses.\n\n**Suggested work:** add small constructors such as `goesOn()` and `stops({ held, cycles })`, and freeze `GOES_ON` or build a new one each time."
+  }
+]

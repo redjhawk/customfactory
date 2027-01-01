@@ -1,0 +1,26 @@
+[
+  {
+    "file": ".rs-debug/bin/claude",
+    "line": 1,
+    "category": "refactor-pr",
+    "body": "Blocking finding R3-01 is not fixed. Its triage asked for the `.rs-debug/` scratch folder to be removed from the pull request because #276 does not ask for it and it is outside the paths the code stages may edit. The round 3 commit (04208b5) changes only one sentence of core/docs/WORKFLOW.md, deletes blocking.md and updates state.json. The change folder has no `delete.txt`, and `git diff origin/main...HEAD --stat` still lists all the `.rs-debug/` files: bin/claude, bin/gh, bin/bwrap, bin/socat, bin/tick, the bare origin.git with its objects and refs, repo, gh.log, run-1000.log, clock-1000 and summary-1000.md. If merged, the factory repository would ship a fake `claude` and `gh` and a second git repository. Fix: write every `.rs-debug/` path (one per line, from the stat above) to `<change folder>/delete.txt` so the pipeline removes them.",
+    "axis": "spec",
+    "id": "R4-01"
+  },
+  {
+    "file": "core/docs/WORKFLOW.md",
+    "line": 123,
+    "category": "bug",
+    "body": "Blocking finding R3-02 is not addressed. Its triage says the CI `test` job of #294 exits 1 after `# pass 309 # fail 0`, so a step of tests/run.sh other than the node tests fails (a syntax check, shellcheck, a `tests/*.test.sh` file such as the new tests/supervisor-owner-waits.test.sh, or the changelog guard). The triage asks the developer to find and fix that step, or to report it when the cause is in a locked test. Since 26f14de, the developer's only change outside the change folder is this sentence, where 'the open sub-issues of split issues' becomes 'the open sub-issues of an issue divided into sub-issues'. That is documentation wording. It touches no code, no test and no runner step, and the developer left no note naming the failing step. blocking.md was deleted anyway. Nothing in the diff shows the checks will pass now, and the merge of main (48c4683) also changed core/bin/supervisor.mjs and added tests/supervisor-held-issues.test.sh, which is one more reason to check the whole suite. Fix: run tests/run.sh on the merged branch, name the step that exits non-zero, and fix its cause in core/ (or report it if it lies in a locked test file) before marking the round done.",
+    "axis": "spec",
+    "id": "R4-02"
+  },
+  {
+    "file": ".rs-debug/bin/claude",
+    "line": 1,
+    "category": "standard",
+    "body": "Blocking finding R3-01/R3-03 is not fixed. `git diff origin/main...HEAD` still adds 105 files under `.rs-debug/` (fake `claude`, `gh`, `bwrap`, `socat`, a bare `origin.git`, logs of a run of issue #1000). The round 3 commit 04208b5 only changed `core/docs/WORKFLOW.md`, `blocking.md` and `state.json`, and no `delete.txt` was written. `.rs-debug/` is outside the paths the code stages may edit (AGENTS.md / run context), and nothing refers to it. Fix: list every `.rs-debug/` path in `<change folder>/delete.txt` so the pipeline removes the folder from the pull request.",
+    "axis": "standards",
+    "id": "R4-03"
+  }
+]

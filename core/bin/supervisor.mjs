@@ -33,7 +33,10 @@
 // time: use cases of another request wait while the request in focus has an issue in the factory
 // (FACTORY_QUEUE_BY_REQUEST=off: no). When every open issue of the request in focus waits for a person and it has
 // no ready use case, the focus passes to the next request; it comes back once the request has work again and ranks
-// first. The factory's own work belongs to an AI
+// first. A stopped issue whose wait only reaches a held issue (never launched, held back by factory-hold, an excluding
+// label, its request's priority or an untrusted author) or a circular wait (issues that wait for each other) waits for
+// the owner too; the summary names the cause (`#228 waits for #242: label factory-hold`, `#12, #15 wait for each
+// other`). The factory's own work belongs to an AI
 // request (type:ai-request), a request with the priority the factory gave it at creation, which the owner may change:
 // a base bug goes ahead of everything, and at the same priority owner requests go before AI requests.
 // The free places go, in this order, to issues whose wait has ended, update retries, base bugs, awaited issues, then
@@ -770,6 +773,113 @@ export function awaitedReason(issue, trusted) {
   return label ? `label ${label}` : null;
 }
 
+/**
+ * The cause of an open issue never in the factory that the owner holds back, or null: its `not launched` reason, in
+ * the order launchCandidates and gateByPriority give it (author, excluding label, factory-hold, skip label, the
+ * request's priority). A missing required label or an open dependency is no hold: those end without the owner.
+ */
+export function holdReason(issue, { trusted, rules, requestOf, requestLabels }) {
+  const why = awaitedReason(issue, trusted);
+  if (why) return why;
+  if (issue.labels.includes(HOLD_LABEL)) return WHY.hold;
+  const skip = issue.labels.find((l) => rules.skip.includes(l));
+  if (skip) return `label ${skip}`;
+  const r = requestOf(issue.number);
+  if (r == null) return null;
+  const { state } = priorityOf(requestLabels(r));
+  return ['none', 'wont', 'conflict'].includes(state) ? WHY[state] : null;
+}
+
+/**
+ * The stopped waiting issues whose wait cannot end without the owner. waiting, open, inFactory, subIssues and blockers
+ * as for awaitedIssues; waits: the issues that wait for a person (waitsForPerson); holdReason(issue): the cause of a
+ * held issue never in the factory, or null. Each wait is followed through further stopped waiting issues, the open
+ * sub-issues of split issues and the open dependencies of issues never launched. It cannot end without the owner when
+ * no path goes on and the paths end at held issues or come back to an issue of their own path. A path goes on at an
+ * issue that is closed, in the factory and not waiting for a person, never launched with no hold and no open
+ * dependency, or whose sub-issues or dependencies cannot be read.
+ * Returns { blocked: Set, held: [{ waiter, held, why }] by waiter then held, cycles: [{ members, waiters }] }: each
+ * cycle once, its members (split issues left out) ascending, waiters the blocked issues outside it that reach it.
+ */
+export function ownerWaits({ waiting, open, inFactory, waits, subIssues, blockers, holdReason: heldWhy }) {
+  const isOpen = (x) => String(x.state).toUpperCase() === 'OPEN';
+  const GOES_ON = { goesOn: true, held: new Map(), cycles: [] };
+  const splits = new Set();
+  const combine = (results) => {
+    if (results.some((r) => r.goesOn)) return GOES_ON;
+    const held = new Map();
+    const cycles = [];
+    for (const r of results) {
+      for (const [h, why] of r.held) held.set(h, why);
+      cycles.push(...r.cycles);
+    }
+    return { goesOn: false, held, cycles };
+  };
+  const read = (f, n) => { try { return f(n); } catch { return null; } };
+  const blocked = new Set();
+  const held = [];
+  const cycles = new Map();
+  for (const [w, first] of waiting) {
+    const memo = new Map();
+    const visit = (n, path) => {
+      if (path.includes(n)) {
+        const members = path.slice(path.indexOf(n)).filter((m) => !splits.has(m)).sort((a, b) => a - b);
+        return { goesOn: false, held: new Map(), cycles: members.length ? [members] : [] };
+      }
+      if (!memo.has(n)) memo.set(n, step(n, [...path, n]));
+      return memo.get(n);
+    };
+    const step = (n, path) => {
+      if (!open.has(n)) return GOES_ON;
+      if (waiting.has(n)) return visit(waiting.get(n), path);
+      const subs = read(subIssues, n);
+      if (subs == null) return GOES_ON;
+      if (subs.length) {
+        splits.add(n);
+        const openSubs = subs.filter(isOpen);
+        return openSubs.length ? combine(openSubs.map((s) => visit(s.number, path))) : GOES_ON;
+      }
+      if (inFactory.has(n)) return waits.has(n) ? { goesOn: false, held: new Map(), cycles: [] } : GOES_ON;
+      const why = heldWhy(open.get(n));
+      if (why != null) return { goesOn: false, held: new Map([[n, why]]), cycles: [] };
+      const deps = read(blockers, n);
+      if (deps == null || deps.some((b) => String(b.state).toUpperCase() === 'UNKNOWN')) return GOES_ON;
+      const openDeps = deps.filter((b) => isOpen(b) && b.number !== n);
+      return openDeps.length ? combine(openDeps.map((b) => visit(b.number, path))) : GOES_ON;
+    };
+    const result = visit(first, [w]);
+    if (result.goesOn || (result.held.size === 0 && result.cycles.length === 0)) continue;
+    blocked.add(w);
+    for (const [h, why] of result.held) held.push({ waiter: w, held: h, why });
+    for (const members of result.cycles) {
+      const key = members.join(',');
+      if (!cycles.has(key)) cycles.set(key, { members, waiters: [] });
+      const c = cycles.get(key);
+      if (!members.includes(w) && !c.waiters.includes(w)) c.waiters.push(w);
+    }
+  }
+  held.sort((a, b) => a.waiter - b.waiter || a.held - b.held);
+  for (const c of cycles.values()) c.waiters.sort((a, b) => a - b);
+  return { blocked, held, cycles: [...cycles.values()].sort((a, b) => a.members[0] - b.members[0]) };
+}
+
+/**
+ * The summary lines that name the cause of each wait of ownerWaits: `#W waits for #H: <cause>` per held issue, then
+ * `#A, #B wait for each other` (`#A waits for itself`) per cycle, then `#W waits for #A, #B, which wait for each
+ * other` per issue outside a cycle that reaches it.
+ */
+export function ownerWaitLines({ held, cycles }) {
+  const list = (ns) => ns.map((n) => `#${n}`).join(', ');
+  const cycleText = (m) => (m.length === 1 ? 'waits for itself' : 'wait for each other');
+  const outside = cycles.flatMap((c) => c.waiters.map((w) => ({ w, c })))
+    .sort((a, b) => a.w - b.w || a.c.members[0] - b.c.members[0]);
+  return [
+    ...held.map((h) => `#${h.waiter} waits for #${h.held}: ${h.why}`),
+    ...cycles.map((c) => `${list(c.members)} ${cycleText(c.members)}`),
+    ...outside.map(({ w, c }) => `#${w} waits for ${list(c.members)}, which ${cycleText(c.members)}`),
+  ];
+}
+
 /** The text a `not launched` line of an awaited issue ends with: `; #A, #B wait for it`. */
 export const waitersSuffix = (waiters) => `; ${waiters.map((n) => `#${n}`).join(', ')} wait for it`;
 
@@ -1103,11 +1213,16 @@ export function launchIssue(repo, l) {
 // GitHub's issue dependencies (blocked_by); an API that is not there (older GitHub Enterprise) counts as none.
 function nativeBlockers(repo, issue) {
   try {
-    return ghJson(['api', `repos/${repo}/issues/${issue}/dependencies/blocked_by`, '--paginate'])
-      .map((b) => ({ number: b.number, state: String(b.state).toUpperCase() }));
+    return readNativeBlockers(repo, issue);
   } catch {
     return [];
   }
+}
+
+// The native dependencies of #issue; throws when they cannot be read.
+function readNativeBlockers(repo, issue) {
+  return ghJson(['api', `repos/${repo}/issues/${issue}/dependencies/blocked_by`, '--paginate'])
+    .map((b) => ({ number: b.number, state: String(b.state).toUpperCase() }));
 }
 
 function issueState(repo, issue, cache) {
@@ -1124,23 +1239,45 @@ export function blockersOf(repo, open) {
 }
 
 /**
- * The readers of awaitedIssues, cached per pass. subIssues(n) throws when they cannot be read; blockers(n) gives the
- * native and the body dependencies of open #n, leaving out those whose state cannot be read.
+ * The readers of awaitedIssues and ownerWaits, cached per pass, failures included. subIssues(n) throws when they
+ * cannot be read; blockers(n) gives the native and the body dependencies of open #n, leaving out those whose state
+ * cannot be read (a failed native read counts as none); ownerBlockers(n) gives the same dependencies but throws when
+ * the native read fails or the state of one cannot be read, so that ownerWaits lets that path go on.
  */
 function awaitedReaders(repo, openByNumber) {
   const subs = new Map();
+  const deps = new Map();
   const states = new Map([...openByNumber.keys()].map((n) => [n, 'OPEN']));
   const subIssues = (n) => {
     if (!subs.has(n)) {
-      subs.set(n, ghJson(['api', `repos/${repo}/issues/${n}/sub_issues?per_page=100`]) // at most 100 per issue
-        .map((s) => ({ number: s.number, state: String(s.state).toUpperCase() })));
+      try {
+        subs.set(n, { value: ghJson(['api', `repos/${repo}/issues/${n}/sub_issues?per_page=100`]) // at most 100 per issue
+          .map((s) => ({ number: s.number, state: String(s.state).toUpperCase() })) });
+      } catch (error) { subs.set(n, { error }); }
     }
-    return subs.get(n);
+    const { value, error } = subs.get(n);
+    if (error) throw error;
+    return value;
   };
-  const blockers = (n) => [...nativeBlockers(repo, n),
-    ...blockersInBody(openByNumber.get(n)?.body).map((b) => ({ number: b, state: issueState(repo, b, states) }))]
-    .filter((b) => b.state !== 'UNKNOWN');
-  return { subIssues, blockers };
+  const allBlockers = (n) => {
+    if (!deps.has(n)) {
+      let native = [];
+      let nativeFailed = false;
+      try { native = readNativeBlockers(repo, n); } catch { nativeFailed = true; }
+      const body = blockersInBody(openByNumber.get(n)?.body).map((b) => ({ number: b, state: issueState(repo, b, states) }));
+      deps.set(n, { list: [...native, ...body], nativeFailed });
+    }
+    return deps.get(n);
+  };
+  const blockers = (n) => allBlockers(n).list.filter((b) => b.state !== 'UNKNOWN');
+  const ownerBlockers = (n) => {
+    const { list, nativeFailed } = allBlockers(n);
+    if (nativeFailed) throw new Error(`the dependencies of #${n} cannot be read`);
+    const unknown = list.find((b) => b.state === 'UNKNOWN');
+    if (unknown) throw new Error(`the state of #${unknown.number} cannot be read`);
+    return list;
+  };
+  return { subIssues, blockers, ownerBlockers };
 }
 
 function openIssues(repo) {
@@ -1495,24 +1632,29 @@ function main() {
     const requestOf = lookupRequests();
     // The awaited issues go ahead of the request in focus; an issue in the factory they lead to counts for no request.
     const openByNumber = new Map(open.map((i) => [i.number, i]));
+    const waiting = new Map(decisions.filter((d) => d.waitingOn != null).map((d) => [d.issue, d.waitingOn]));
+    const staged = new Set(open.filter((i) => i.labels.some(isStageLabel)).map((i) => i.number));
+    const readers = awaitedReaders(repo, openByNumber);
     const walk = awaitedIssues({
-      waiting: new Map(decisions.filter((d) => d.waitingOn != null).map((d) => [d.issue, d.waitingOn])),
-      open: openByNumber,
-      inFactory: new Set(open.filter((i) => i.labels.some(isStageLabel)).map((i) => i.number)),
-      ...awaitedReaders(repo, openByNumber),
+      waiting, open: openByNumber, inFactory: staged, ...readers,
       onError: (n, e) => awaitedLines.push(`awaited: #${n} not followed, ${firstLine(e)}`),
     });
     awaited = walk.awaited;
+    // A wait that cannot end without the owner counts as one for a person when the focus is chosen.
+    const rules = queueRules();
+    const owner = ownerWaits({ waiting, open: openByNumber, inFactory: staged, waits,
+      subIssues: readers.subIssues, blockers: readers.ownerBlockers,
+      holdReason: (i) => holdReason(i, { trusted, rules, requestOf, requestLabels: requestOf.labels }) });
     const inFactory = issues.map((i) => i.number).filter((n) => !walk.reachedInFactory.has(n));
     const plan = planQueue({ candidates: fresh.candidates, requestOf, requestLabels: requestOf.labels, inFactory,
-      blockers: blockersOf(repo, open), byRequest: (process.env.FACTORY_QUEUE_BY_REQUEST ?? '').trim() !== 'off', waits,
-      awaited });
+      blockers: blockersOf(repo, open), byRequest: (process.env.FACTORY_QUEUE_BY_REQUEST ?? '').trim() !== 'off',
+      waits: new Set([...waits, ...owner.blocked]), awaited });
     notes = plan.notes;
     // With no free place (or the usage limit awaited) the ready issues are not launched: each gets a line instead.
     const ready = launchable ? []
       : plan.candidates.map((i) => ({ number: i.number, why: limited ? 'waiting for the usage limit' : 'no free place' }));
     if (launchable) {
-      focusLines = waitLines(plan.waitingRequests, plan.focus);
+      focusLines = [...waitLines(plan.waitingRequests, plan.focus), ...ownerWaitLines(owner)];
       candidates = plan.candidates;
       ranks = plan.ranks;
       kinds = plan.kinds;

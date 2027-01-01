@@ -1,0 +1,23 @@
+[
+  {
+    "id": "R3-01",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Confirmed: `git show --stat ad3729d` adds 104 files under `.rs-debug/` (fake claude/gh/bwrap/socat, a bare origin.git, logs of a run of issue #1000). Nothing outside the folder refers to it, #276 does not ask for it, and `.rs-debug/` is outside the paths the code stages may edit. This is unrelated work mixed into the pull request.",
+    "followup": "none"
+  },
+  {
+    "id": "R3-02",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Confirmed: blocking.md (930ba66) shows the CI `test` job exits 1 after `# pass 309 # fail 0`. So `tests/run.sh` returns 1 before its last node step, at a syntax check, the shellcheck inside run.sh, hand-picked-issues, a `tests/*.test.sh` file or the changelog guard. The round 2 commit ad3729d only deletes blocking.md and adds `.rs-debug/`, with no change in core/, tests/ or evals/, so nothing addresses the red checks. The developer must find the failing step (the new tests/supervisor-owner-waits.test.sh and its shellcheck are the first suspects). If the cause is in a locked test file, the developer reports it rather than editing it.",
+    "followup": "none"
+  },
+  {
+    "id": "R3-03",
+    "blocking": false,
+    "reason": "Same finding as R3-01 (the `.rs-debug/` folder in ad3729d), which is already blocking with the same fix. The extra `.gitignore` suggestion is outside the paths the code stages may edit, so it cannot be part of this pull request.",
+    "followup": "note",
+    "todo": "**Problem:** a local debug run of the test harness left `.rs-debug/` in the repository root, and the pipeline committed it (commit ad3729d, PR #294).\n\n**Suggested work:** add `.rs-debug/` to `.gitignore` (or make the harness write its debug run under `$TMPDIR`) so a later run cannot commit it again. File: `.gitignore`."
+  }
+]
