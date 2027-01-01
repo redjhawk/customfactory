@@ -37,3 +37,9 @@ Non-blocking review findings. Issues were opened only for those with a named con
 **Problem:** `nativeBlockers` and `readNativeBlockers` (`core/bin/supervisor.mjs:1212-1224`), plus `blockers`, `ownerBlockers` and `allBlockers` in `awaitedReaders` (`core/bin/supervisor.mjs:1260-1277`), are near-duplicate names for one read of the dependencies.
 
 **Suggested work:** use a single reader that returns `{ list, nativeFailed }` and let `blockersOf`, `blockers` and `ownerBlockers` each work out their own view from it.
+
+## R3-03 Problem:** a local debug run of the test harness left `.rs-debug/` in the repository root,
+
+**Problem:** a local debug run of the test harness left `.rs-debug/` in the repository root, and the pipeline committed it (commit ad3729d, PR #294).
+
+**Suggested work:** add `.rs-debug/` to `.gitignore` (or make the harness write its debug run under `$TMPDIR`) so a later run cannot commit it again. File: `.gitignore`.

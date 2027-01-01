@@ -1,0 +1,14 @@
+# Blocking review findings (round 3)
+
+## R3-01 [spec] `.rs-debug/bin/claude:1`
+
+Round 2's implementation commit (ad3729d) adds 104 files under `.rs-debug/` and nothing else: stub `claude`, `gh`, `bwrap`, `socat` and `tick` scripts, a whole bare git repository (`.rs-debug/origin.git/` with its hooks, objects and refs for `ai-dev/issue-1000`), a nested `.rs-debug/repo`, and the logs `gh.log`, `run-1000.log` and `clock-1000`. These are scratch files left over from a local debug run of the test harness. Issue #276 does not ask for them, no test or script refers to `.rs-debug` (grep finds nothing outside the folder), and the folder is outside the paths the code stages may edit (`core/** skills/** templates/** tools/** tests/** evals/** examples/** install.sh changelog.d/*.md README.md docs/*.md`). Merged, they would ship a fake `claude` and `gh` and a second git repository inside the factory repository. Fix: list every `.rs-debug/` path in `delete.txt` so the folder is removed from the pull request, and keep debug runs in `$TMPDIR`.
+
+Triage: Confirmed: `git show --stat ad3729d` adds 104 files under `.rs-debug/` (fake claude/gh/bwrap/socat, a bare origin.git, logs of a run of issue #1000). Nothing outside the folder refers to it, #276 does not ask for it, and `.rs-debug/` is outside the paths the code stages may edit. This is unrelated work mixed into the pull request.
+
+## R3-02 [spec] `.rs-debug/run-1000.log:2`
+
+Round 2 went back to implementation because the checks of #294 fail: `blocking.md` (930ba66) says the `test` job exits with code 1 after `# pass 309 # fail 0` (so a bash test file or a step other than `node --test` fails), and it reports a failing `evals` job. The round 2 implementation commit (ad3729d) deletes `blocking.md` but changes nothing in `core/`, `tests/` or `evals/`. Its only other content is the `.rs-debug/` scratch folder, whose log shows a debug run of an unrelated issue (#1000). Nothing in the diff since afb8a5e deals with the cause, so the checks can be expected to fail again, and the change cannot merge on a red CI. Fix: run `tests/run.sh` to find the failing bash test (a non-zero exit with no node failures points at a `tests/*.test.sh` file or at the runner), fix that cause in the code, and check the evals job's failing case before deleting `blocking.md`.
+
+Triage: Confirmed: blocking.md (930ba66) shows the CI `test` job exits 1 after `# pass 309 # fail 0`. So `tests/run.sh` returns 1 before its last node step, at a syntax check, the shellcheck inside run.sh, hand-picked-issues, a `tests/*.test.sh` file or the changelog guard. The round 2 commit ad3729d only deletes blocking.md and adds `.rs-debug/`, with no change in core/, tests/ or evals/, so nothing addresses the red checks. The developer must find the failing step (the new tests/supervisor-owner-waits.test.sh and its shellcheck are the first suspects). If the cause is in a locked test file, the developer reports it rather than editing it.
+
