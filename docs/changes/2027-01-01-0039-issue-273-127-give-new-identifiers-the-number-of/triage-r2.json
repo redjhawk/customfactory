@@ -1,0 +1,12 @@
+[
+  {
+    "id": "R2-01",
+    "blocking": false,
+    "reason": "Confirmed, but the code is right: core/bin/gates.sh:13 and :27 accept a digit-first subject (`[A-Z0-9]`), so FR-ISSUEID-009 holds. What is left is stale documentation: docs/specifications/issue-identifiers/technical.md:20 still shows `[A-Z]`, and code stages may not edit it. There is also a missing regression test, and tests are locked now. Neither one changes how the merged code behaves, but both leave the round-1 fix unguarded.",
+    "followup": "issue",
+    "consequence": "The technical specification documents the pattern that caused the round-1 regression, and no test uses a digit-first subject. A later change to the identifier grammar that follows the spec would break existing IDs like `FR-2FA-001` again, and no test would catch it.",
+    "kind": "improvement",
+    "title": "Guard digit-first subjects in identifier grammar (spec and test)",
+    "todo": "**Problem:** `docs/specifications/issue-identifiers/technical.md:20` documents `ID_TOKEN='(FR|UC|TS)-[A-Z][A-Z0-9-]*[A-Z0-9]'`, but `core/bin/gates.sh:13` and `:27` use `[A-Z0-9]` so that existing IDs with a digit-first subject (`FR-2FA-001`) stay valid. `tests/gates.test.sh` has no digit-first case, so nothing guards this.\n\n**Suggested work:** change line 20 of the technical specification to `(FR|UC|TS)-[A-Z0-9][A-Z0-9-]*[A-Z0-9]` and say that a subject may start with a digit. Add a gate test with a subject such as `FR-2FA-001` (and `FR-2FA-273-01`) read by `requirement_ids`, `gate_usecases`, `gate_testcases` and `requirements_kept`."
+  }
+]
