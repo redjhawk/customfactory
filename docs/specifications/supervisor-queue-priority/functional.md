@@ -65,7 +65,7 @@ Today the supervisor orders its queue by the optional `priority:high`/`priority:
 - Every exclusion reason above appears on a `not launched` line of the issue it concerns.
 - The launch comment the supervisor posts on a launched issue no longer quotes a `priority:high`/`priority:low` label.
 - `factory supervise --dry-run` prints the same summary and launches, labels and comments nothing.
-- The queue and exclusion lines appear when the supervisor has a free place to launch, as today.
+- The exclusion lines appear on every pass, also with no free place or during a usage limit (FR-HELDLIST); the queue line shows an order only when the supervisor has a free place to launch.
 
 ## Failure flows
 

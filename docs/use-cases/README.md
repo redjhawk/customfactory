@@ -347,6 +347,17 @@ Specification: `docs/specifications/awaited-issue-first/functional.md`
 - [UC-AWAITED-009](awaited-issue-first/UC-AWAITED-009-unreadable-issue-on-the-walk.md): an unreadable issue on the walk makes nothing behind it awaited (FR-AWAITED-014)
 - [UC-AWAITED-010](awaited-issue-first/UC-AWAITED-010-learn-the-awaited-issue-rules-from-the-documentation.md): learn the awaited issue rules from the documentation (FR-AWAITED-016 to 019)
 
+## Held issues listed
+
+Specification: `docs/specifications/held-issues-listed/functional.md`
+
+- [UC-HELDLIST-001](held-issues-listed/UC-HELDLIST-001-full-factory-lists-every-issue-not-launched.md): a full factory lists every issue not launched, with its reason (FR-HELDLIST-001, 003, 004, 006 to 009, 012)
+- [UC-HELDLIST-002](held-issues-listed/UC-HELDLIST-002-usage-limit-is-the-reason-of-ready-issues.md): the usage limit is the reason of the ready issues (FR-HELDLIST-002, 003, 005 to 009)
+- [UC-HELDLIST-003](held-issues-listed/UC-HELDLIST-003-free-place-keeps-the-queue-order.md): with a free place the queue order stays as it is (FR-HELDLIST-010)
+- [UC-HELDLIST-004](held-issues-listed/UC-HELDLIST-004-max-active-zero-lists-ready-issues.md): `FACTORY_MAX_ACTIVE=0` lists the ready issues (FR-HELDLIST-001, 004, 011)
+- [UC-HELDLIST-005](held-issues-listed/UC-HELDLIST-005-preview-the-held-issues-with-dry-run.md): preview the held issues with `--dry-run` (FR-HELDLIST-012, 013)
+- [UC-HELDLIST-006](held-issues-listed/UC-HELDLIST-006-learn-the-held-issue-lines-from-the-documentation.md): learn the held issue lines from the documentation (FR-HELDLIST-014 to 016)
+
 ## Setup
 
 - [UC-SETUP-001](setup/UC-SETUP-001-prepare-runner-flat-configuration.md): prepare the runner for a flat configuration (FR-SETUP-001)

@@ -274,15 +274,16 @@ issues "$(iss 118 type:request,priority:should)" "$(iss 1181 type:use-case,facto
 subs '{"118": [1181, 1182], "200": [2001]}'
 running 1181
 pass --dry-run
-no_queue() {
-  if grep -qE '^queue:.*order' "$FIX/out"; then echo "a queue order with no free place: $(grep -E '^queue:' "$FIX/out")"; fi
-  if grep -qE "${TAB}(not launched|note)${TAB}" "$FIX/out"; then echo "exclusion lines with no free place:"; grep -E "${TAB}(not launched|note)${TAB}" "$FIX/out"; fi
-}
+no_order() { if grep -qE '^queue:.*order' "$FIX/out"; then echo "a queue order with no free place: $(grep -E '^queue:' "$FIX/out")"; fi; }
+# Since #277 the issues not launched are listed also with no free place.
+whole_line() { grep -qxF -- "$1" "$FIX/out" || printf 'no summary line "%s":\n%s\n' "$1" "$(cat "$FIX/out")"; }
 p=""
 add exit_ok
-add no_queue
+add no_order
+add whole_line "#1182${TAB}not launched${TAB}no free place"
+add whole_line "#2001${TAB}not launched${TAB}no priority"
 add no_writes
-expect "TC-036 with no free place, --dry-run prints no queue and no exclusion lines, and writes nothing" "$p"
+expect "TC-036 with no free place, --dry-run prints no queue order, lists #1182 \"no free place\" and #2001 \"no priority\", and writes nothing" "$p"
 
 new_fixture
 issues "$(iss 118 type:request,priority:must)" "$(iss 1181 type:use-case)" "$(iss 1182 type:use-case)"
